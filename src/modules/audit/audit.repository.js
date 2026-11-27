@@ -117,6 +117,83 @@ export async function insertAuditLogsIdempotentBatch(auditDb, entries) {
 }
 
 /**
+ * Map a raw `audit_logs` row to the API camelCase shape.
+ *
+ * @param {Record<string, unknown>} row
+ */
+function mapAuditLogRow(row) {
+  return {
+    id: row.id,
+    actorUserId: row.actor_user_id ?? null,
+    action: row.action,
+    entityType: row.entity_type,
+    entityId: row.entity_id,
+    oldValues: row.old_values ?? null,
+    newValues: row.new_values ?? null,
+    ipAddress: row.ip_address ?? null,
+    requestId: row.request_id ?? null,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * List central `DB_AUDIT.audit_logs` entries with bounded pagination and filters.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} auditDb
+ * @param {{ limit: number, offset: number, action?: string, entityType?: string, actorUserId?: string, requestId?: string, fromDate?: string, toDate?: string }} filters
+ */
+export async function listAuditLogsPaginated(auditDb, filters) {
+  const where = [];
+  const params = [];
+
+  if (filters.action) {
+    where.push('action = ?');
+    params.push(filters.action);
+  }
+  if (filters.entityType) {
+    where.push('entity_type = ?');
+    params.push(filters.entityType);
+  }
+  if (filters.actorUserId) {
+    where.push('actor_user_id = ?');
+    params.push(filters.actorUserId);
+  }
+  if (filters.requestId) {
+    where.push('request_id = ?');
+    params.push(filters.requestId);
+  }
+  if (filters.fromDate) {
+    where.push('created_at >= ?');
+    params.push(filters.fromDate);
+  }
+  if (filters.toDate) {
+    where.push('created_at <= ?');
+    params.push(filters.toDate);
+  }
+
+  const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+  const [countRes, rowsRes] = await auditDb.batch([
+    auditDb.prepare(`SELECT COUNT(*) AS total FROM audit_logs ${clause}`).bind(...params),
+    auditDb
+      .prepare(
+        `SELECT id, actor_user_id, action, entity_type, entity_id,
+                old_values, new_values, ip_address, request_id, created_at
+         FROM audit_logs
+         ${clause}
+         ORDER BY created_at DESC
+         LIMIT ? OFFSET ?`
+      )
+      .bind(...params, filters.limit, filters.offset),
+  ]);
+
+  return {
+    total: Number(countRes.results[0]?.total ?? 0),
+    logs: (rowsRes.results || []).map(mapAuditLogRow),
+  };
+}
+
+/**
  * Read a bounded batch of `PENDING` events from a domain `audit_outbox` table.
  *
  * @param {import('@cloudflare/workers-types').D1Database} domainDb

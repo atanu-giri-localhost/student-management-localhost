@@ -1,12 +1,14 @@
+import { sortRolesCanonically } from '@/lib/portals';
+
 /**
  * Direct Cloudflare D1 (`DB_IDENTITY`) repository for `users`, `roles`, and `user_roles`.
  */
 
 function mapUserRow(row) {
   if (!row) return null;
-  const roles =
+  const rawRoles =
     typeof row.role_names === 'string' && row.role_names.length > 0
-      ? Array.from(new Set(row.role_names.split(',').filter(Boolean)))
+      ? row.role_names.split(',').filter(Boolean)
       : [];
 
   return {
@@ -14,7 +16,7 @@ function mapUserRow(row) {
     phoneNormalized: row.phone_normalized,
     email: row.email ?? null,
     isActive: row.is_active === 1,
-    roles,
+    roles: sortRolesCanonically(rawRoles),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

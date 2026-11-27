@@ -34,6 +34,7 @@ export async function POST(request) {
     const { rawSessionToken, session } = await verifyOtpService(identityDb, workerEnv, {
       phoneNormalized: parsed.data.phone,
       otp: parsed.data.otp,
+      portal: parsed.data.portal ?? null,
       userAgent,
       clientIp,
     });
@@ -51,6 +52,8 @@ export async function POST(request) {
           email: session.email,
           isActive: session.isActive,
         },
+        activeRole: session.activeRole,
+        assignedRoles: session.assignedRoles,
         roles: session.roles,
         profiles: session.profiles,
         session: {

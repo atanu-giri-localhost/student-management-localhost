@@ -1,7 +1,7 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
+import { Button } from '@/components/ui/button';
 import { LogoutIcon, MenuIcon } from '@/components/ui/icons';
 
 /**
@@ -41,7 +41,7 @@ export function Topbar({
         <h1 className="truncate text-base font-semibold text-slate-900 sm:text-lg dark:text-slate-100">{title}</h1>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
         {rightSlot}
         <ThemeToggle />
         {userLabel ? (

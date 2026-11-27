@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
@@ -15,14 +16,22 @@ import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
 export default function StudentDashboardPage() {
-  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
+  const {
+    sessionData,
+    loading,
+    errorMsg,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'student' });
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
   const [attendanceRecords, setAttendanceRecords] = useState([]);
   const [examResults, setExamResults] = useState([]);
   const [timetableSlots, setTimetableSlots] = useState([]);
 
-  const isAuthorized = hasAnyRole(sessionData, ['STUDENT', 'SUPER_ADMIN', 'COACHING_ADMIN']);
+  const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
   const studentId = sessionData?.profiles?.studentId || null;
 
   useEffect(() => {
@@ -47,7 +56,8 @@ export default function StudentDashboardPage() {
         setExamResults(Array.isArray(rawResults) ? rawResults : []);
       }
       if (ttRes.status === 'fulfilled') {
-        setTimetableSlots(Array.isArray(ttRes.value?.data) ? ttRes.value.data : []);
+        const rawSlots = ttRes.value?.data?.slots ?? ttRes.value?.data;
+        setTimetableSlots(Array.isArray(rawSlots) ? rawSlots : []);
       }
       if ([attRes, resRes, ttRes].every((r) => r.status === 'rejected')) {
         setDataError('Unable to load student portal summary.');
@@ -81,21 +91,28 @@ export default function StudentDashboardPage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'STUDENT';
-
   if (!isAuthorized) {
     return (
       <PortalShell
-        roleName={primaryRole}
-        roleLabel={primaryRole.replace(/_/g, ' ')}
+        roleName="STUDENT"
+        roleLabel="Student"
         pageTitle="Student Dashboard"
         activePath="/student/dashboard"
         userLabel={sessionData.user.phoneNormalized}
         onLogout={handleLogout}
+        assignedRoles={sessionData.assignedRoles}
+        activeRole={sessionData.activeRole}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
       >
-        <ErrorBanner
-          title="Access restricted"
-          message="Student privileges are required to view this portal."
+        <PortalRoleGuard
+          sessionData={sessionData}
+          allowedRoles={['STUDENT']}
+          targetPortalKey="student"
+          targetPortalLabel="Student"
+          onSwitchPortal={switchPortal}
+          switchingPortal={switchingPortal}
+          restrictedMessage="Student privileges are required to view this portal."
         />
       </PortalShell>
     );
@@ -105,12 +122,16 @@ export default function StudentDashboardPage() {
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName="STUDENT"
       roleLabel="Student"
       pageTitle="Student Dashboard"
       activePath="/student/dashboard"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
       <div className="space-y-6">
         <SectionHeader

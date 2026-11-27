@@ -1,14 +1,19 @@
 import { z } from 'zod';
-import { e164PhoneSchema, nonEmptyTrimmedString, uuidSchema } from '@/lib/validation/common';
+import { e164PhoneSchema, nonEmptyTrimmedString, paginationSchema, uuidSchema } from '@/lib/validation/common';
 
 export const RELATIONSHIP_TYPES = ['Father', 'Mother', 'Guardian'];
 export const VERIFICATION_STATUSES = ['VERIFIED', 'PENDING'];
 
 export const parentIdSchema = uuidSchema;
 
+export const listParentsQuerySchema = paginationSchema.extend({
+  search: z.string().trim().max(100).optional(),
+});
+
 export const createParentProfileSchema = z
   .object({
-    userId: uuidSchema,
+    userId: uuidSchema.optional(),
+    loginPhone: e164PhoneSchema.optional(),
     fullName: nonEmptyTrimmedString(150, 'Full name'),
     phoneNormalized: e164PhoneSchema,
     email: z.string().trim().email('Invalid email address.').max(255).nullable().optional(),

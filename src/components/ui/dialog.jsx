@@ -46,10 +46,10 @@ export function Dialog({ open, onClose, title, description, className, children 
         role="dialog"
         aria-modal="true"
         aria-label={title}
-          className={cn(
-            'relative z-10 w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900',
-            className
-          )}
+        className={cn(
+          'relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900',
+          className
+        )}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
           <div>

@@ -5,11 +5,13 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { formatINR } from '@/lib/money/format';
+import { hasAnyRole } from '@/lib/portals';
 
 const SERVICE_HEALTH = [
   { service: 'D1 Database', status: 'Connected', variant: 'success' },
@@ -29,15 +31,20 @@ const QUICK_LINKS = [
   { label: 'Finance', href: '/admin/finance', desc: 'Invoices & payments' },
   { label: 'Reports', href: '/admin/reports', desc: 'Analytics & exports' },
   { label: 'Audit Logs', href: '/admin/audit-logs', desc: 'System activity trail' },
+  { label: 'Users & Admins', href: '/admin/users', desc: 'Accounts & roles' },
 ];
 
 export default function AdminDashboardPage() {
-  const { sessionData, loading: sessionLoading, errorMsg: sessionError, handleRetry, handleLogout } = useSession();
-  const students = useApiList('/api/v1/students?pageSize=1');
-  const teachers = useApiList('/api/v1/teachers?pageSize=1');
-  const invoices = useApiList('/api/v1/finance/invoices?pageSize=50');
-  const payments = useApiList('/api/v1/finance/payments?pageSize=50');
-  const exams = useApiList('/api/v1/examinations?pageSize=1');
+  const { sessionData, loading: sessionLoading, errorMsg: sessionError, switchingPortal, handleRetry, handleLogout, switchPortal } = useSession({ portalKey: 'admin' });
+  const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
+  const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
+  const students = useApiList(isAuthorized ? '/api/v1/students?pageSize=1' : null);
+  const teachers = useApiList(isAuthorized ? '/api/v1/teachers?pageSize=1' : null);
+  const parents = useApiList(isAuthorized ? '/api/v1/parents?pageSize=1' : null);
+  const users = useApiList(isAuthorized && isSuperAdmin ? '/api/v1/users?pageSize=1' : null);
+  const invoices = useApiList(isAuthorized ? '/api/v1/finance/invoices?pageSize=50' : null);
+  const payments = useApiList(isAuthorized ? '/api/v1/finance/payments?pageSize=50' : null);
+  const exams = useApiList(isAuthorized ? '/api/v1/examinations?pageSize=1' : null);
 
   if (sessionLoading) {
     return (
@@ -55,36 +62,57 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'SUPER_ADMIN';
-  const isSuperAdmin = primaryRole === 'SUPER_ADMIN';
-  const loading = students.loading || teachers.loading || invoices.loading || payments.loading || exams.loading;
+  const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
+  const loading = students.loading || teachers.loading || parents.loading || (isSuperAdmin && users.loading) || invoices.loading || payments.loading || exams.loading;
   const collected = payments.data.reduce((s, p) => s + (p.amountPaidPaise || 0), 0);
   const invoiced = invoices.data.reduce((s, i) => s + (i.totalAmountPaise || 0), 0);
+  const outstanding = Math.max(invoiced - collected, 0);
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle={isSuperAdmin ? 'Super Admin Dashboard' : 'Admin Dashboard'}
       activePath="/admin/dashboard"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader
-          title={isSuperAdmin ? 'Super Admin Dashboard' : 'Admin Dashboard'}
-          description={
-            isSuperAdmin
-              ? 'Full institutional overview: users, fees, and system health.'
-              : 'Manage students, staff, academics, attendance, and fees.'
-          }
-        />
+      <PortalRoleGuard
+        sessionData={sessionData}
+        allowedRoles={['SUPER_ADMIN', 'COACHING_ADMIN']}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
+      >
+        <div className="space-y-6">
+          <SectionHeader
+            title={isSuperAdmin ? 'Super Admin Dashboard' : 'Admin Dashboard'}
+            description={
+              isSuperAdmin
+                ? 'Full institutional overview: users, fees, and system health.'
+                : 'Manage students, staff, academics, attendance, and fees.'
+            }
+          />
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard title="Total Students" value={loading ? '—' : students.total} subtitle="Active enrollments" />
+            <StatCard title="Teachers" value={loading ? '—' : teachers.total} subtitle="Assigned faculty" />
+            <StatCard title="Parents" value={loading ? '—' : parents.total} subtitle="Guardian profiles" />
+            <StatCard
+              title="Users"
+              value={isSuperAdmin ? (loading ? '—' : users.total) : 'Restricted'}
+              subtitle={isSuperAdmin ? 'Login accounts' : 'Super Admin only'}
+            />
+          </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard title="Total Students" value={loading ? '—' : students.total} subtitle="Active enrollments" />
-          <StatCard title="Teachers" value={loading ? '—' : teachers.total} subtitle="Assigned faculty" />
           <StatCard title="Invoices" value={loading ? '—' : invoices.total} subtitle="Generated" />
+          <StatCard title="Payments" value={loading ? '—' : payments.total} subtitle="Recorded" />
           <StatCard title="Examinations" value={loading ? '—' : exams.total} subtitle="All types" />
+          <StatCard title="Outstanding (loaded)" value={loading ? '—' : formatINR(outstanding)} subtitle="Invoiced − collected" />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
@@ -93,7 +121,7 @@ export default function AdminDashboardPage() {
               <CardTitle>Fee Collection (loaded)</CardTitle>
               <CardDescription>Totals from the most recent 50 invoices and payments.</CardDescription>
             </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2">
+            <CardContent className="grid gap-4 sm:grid-cols-3">
               <div className="rounded-lg border border-slate-100 p-4 dark:border-slate-700">
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Invoiced</p>
                 <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">{loading ? '—' : formatINR(invoiced)}</p>
@@ -101,6 +129,10 @@ export default function AdminDashboardPage() {
               <div className="rounded-lg border border-slate-100 p-4 dark:border-slate-700">
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Collected</p>
                 <p className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{loading ? '—' : formatINR(collected)}</p>
+              </div>
+              <div className="rounded-lg border border-slate-100 p-4 dark:border-slate-700">
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Outstanding</p>
+                <p className="mt-1 text-2xl font-bold text-rose-600 dark:text-rose-400">{loading ? '—' : formatINR(outstanding)}</p>
               </div>
             </CardContent>
           </Card>
@@ -127,7 +159,7 @@ export default function AdminDashboardPage() {
             <CardDescription>Navigate to any institutional module.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {QUICK_LINKS.map((link) => (
+            {QUICK_LINKS.filter((link) => isSuperAdmin || (link.href !== '/admin/audit-logs' && link.href !== '/admin/users')).map((link) => (
               <a
                 key={link.label}
                 href={link.href}
@@ -152,7 +184,7 @@ export default function AdminDashboardPage() {
             </div>
             <div className="flex flex-col gap-1">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Role</span>
-              <span className="font-medium text-slate-900 dark:text-slate-100">{primaryRole.replace(/_/g, ' ')}</span>
+              <span className="font-medium text-slate-900 dark:text-slate-100">{adminRole.replace(/_/g, ' ')}</span>
             </div>
             <div className="flex flex-col gap-1">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Session</span>
@@ -165,6 +197,7 @@ export default function AdminDashboardPage() {
           </CardContent>
         </Card>
       </div>
+      </PortalRoleGuard>
     </PortalShell>
   );
 }

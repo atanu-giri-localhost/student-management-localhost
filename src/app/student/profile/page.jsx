@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,12 +14,20 @@ import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
 export default function StudentProfilePage() {
-  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
+  const {
+    sessionData,
+    loading,
+    errorMsg,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'student' });
   const [profile, setProfile] = useState(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
-  const isAuthorized = hasAnyRole(sessionData, ['STUDENT', 'SUPER_ADMIN', 'COACHING_ADMIN']);
+  const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
   const studentId = sessionData?.profiles?.studentId || null;
 
   useEffect(() => {
@@ -68,21 +77,28 @@ export default function StudentProfilePage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'STUDENT';
-
   if (!isAuthorized) {
     return (
       <PortalShell
-        roleName={primaryRole}
-        roleLabel={primaryRole.replace(/_/g, ' ')}
+        roleName="STUDENT"
+        roleLabel="Student"
         pageTitle="Student Profile"
         activePath="/student/profile"
         userLabel={sessionData.user.phoneNormalized}
         onLogout={handleLogout}
+        assignedRoles={sessionData.assignedRoles}
+        activeRole={sessionData.activeRole}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
       >
-        <ErrorBanner
-          title="Access restricted"
-          message="Student privileges are required to view this page."
+        <PortalRoleGuard
+          sessionData={sessionData}
+          allowedRoles={['STUDENT']}
+          targetPortalKey="student"
+          targetPortalLabel="Student"
+          onSwitchPortal={switchPortal}
+          switchingPortal={switchingPortal}
+          restrictedMessage="Student privileges are required to view this page."
         />
       </PortalShell>
     );
@@ -90,12 +106,16 @@ export default function StudentProfilePage() {
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName="STUDENT"
       roleLabel="Student"
       pageTitle="Student Profile"
       activePath="/student/profile"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
       <div className="space-y-6">
         <SectionHeader
@@ -127,7 +147,7 @@ export default function StudentProfilePage() {
               />
               <StatCard
                 title="Status"
-                value={profile.status || 'ACTIVE'}
+                value={profile.lifecycleStatus || 'ACTIVE'}
                 subtitle="Enrollment lifecycle"
               />
               <StatCard
@@ -164,7 +184,7 @@ export default function StudentProfilePage() {
                 <div>
                   <span className="text-slate-500 dark:text-slate-400">Address: </span>
                   <span className="font-medium text-slate-900 dark:text-slate-100">
-                    {profile.address || '—'}
+                    {profile.residentialAddress || '—'}
                   </span>
                 </div>
               </CardContent>

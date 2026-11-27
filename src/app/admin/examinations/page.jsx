@@ -1,19 +1,27 @@
 'use client';
 
+import { useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Select } from '@/components/ui/select';
 import { useSession } from '@/lib/auth/use-session';
-import { useApiList } from '@/lib/auth/use-api-list';
+import { usePaginatedList } from '@/lib/auth/use-paginated-list';
+import { ListControls } from '@/components/layout/list-controls';
+import { hasAnyRole } from '@/lib/portals';
 
 export default function AdminExaminationsPage() {
-  const { sessionData, loading: sessionLoading, errorMsg: sessionError, handleRetry, handleLogout } = useSession();
-  const { data: exams, total, loading, errorMsg, reload } = useApiList('/api/v1/examinations?pageSize=50');
+  const { sessionData, loading: sessionLoading, errorMsg: sessionError, switchingPortal, handleRetry, handleLogout, switchPortal } = useSession({ portalKey: 'admin' });
+  const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
+  const [filters, setFilters] = useState({ isPublished: '' });
+  const list = usePaginatedList(isAuthorized ? '/api/v1/examinations' : null, { pageSize: 25, filters });
+  const exams = list.data;
 
   if (sessionLoading) {
     return (
@@ -31,24 +39,35 @@ export default function AdminExaminationsPage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'SUPER_ADMIN';
-  const isSuperAdmin = primaryRole === 'SUPER_ADMIN';
+  const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
+  const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
   const published = exams.filter((e) => e.isPublished).length;
+  const loading = list.loading;
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle="Examinations"
       activePath="/admin/examinations"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
+      <PortalRoleGuard
+        sessionData={sessionData}
+        allowedRoles={['SUPER_ADMIN', 'COACHING_ADMIN']}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
+      >
+        <div className="space-y-6">
         <SectionHeader title="Examinations" description="Manage exams, marks entry, and result publication." />
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard title="Total Exams" value={loading ? '—' : total} subtitle="All types" />
+          <StatCard title="Total Exams" value={loading ? '—' : list.total} subtitle="All types" />
           <StatCard title="Published" value={loading ? '—' : published} subtitle="Results visible" />
           <StatCard title="Unpublished" value={loading ? '—' : exams.length - published} subtitle="Draft" />
           <StatCard title="Source" value="D1" subtitle="DB_PERFORMANCE" />
@@ -59,11 +78,31 @@ export default function AdminExaminationsPage() {
             <CardTitle>Exams</CardTitle>
             <CardDescription>Exam schedule and publication status.</CardDescription>
           </CardHeader>
+          <ListControls
+            filters={
+              <Select
+                value={filters.isPublished}
+                onChange={(e) => setFilters((f) => ({ ...f, isPublished: e.target.value }))}
+                className="h-9 w-full sm:w-40"
+                aria-label="Filter by publication"
+              >
+                <option value="">All exams</option>
+                <option value="true">Published</option>
+                <option value="false">Draft</option>
+              </Select>
+            }
+            page={list.page}
+            totalPages={list.totalPages}
+            total={list.total}
+            pageSize={list.pageSize}
+            onPageChange={list.setPage}
+            loading={list.loading}
+          />
           <CardContent className="p-0">
             {loading ? (
               <div className="p-4"><LoadingSkeleton rows={4} /></div>
-            ) : errorMsg ? (
-              <div className="p-4"><ErrorBanner title="Could not load examinations" message={errorMsg} onRetry={reload} /></div>
+            ) : list.errorMsg ? (
+              <div className="p-4"><ErrorBanner title="Could not load examinations" message={list.errorMsg} onRetry={list.reload} /></div>
             ) : exams.length === 0 ? (
               <div className="p-4"><EmptyState title="No examinations" description="Examinations will appear here once they are created." /></div>
             ) : (
@@ -95,6 +134,7 @@ export default function AdminExaminationsPage() {
           </CardContent>
         </Card>
       </div>
+      </PortalRoleGuard>
     </PortalShell>
   );
 }

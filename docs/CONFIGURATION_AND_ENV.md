@@ -2,7 +2,7 @@
 
 **Project:** Student Management System (Coaching Institute + Mess Fee Management)  
 **Deployment Platform:** Cloudflare Workers (`vinext`) · Cloudflare D1 · Cloudflare R2  
-**Document Version:** 2.1 (Phase 1 Verified)  
+**Document Version:** 2.1 (Phase 1 Verified)
 
 ---
 
@@ -86,7 +86,7 @@ bucket_name = "sms-coaching-uploads"
 # ==========================================
 [vars]
 ENVIRONMENT = "development" # Set "production" for production deploy
-APP_NAME = "Apex Coaching Institute SMS"
+APP_NAME = "Shri Ramkrishna Bhaban SMS"
 DEFAULT_ACADEMIC_SESSION = "2026-2027"
 DEFAULT_DUE_DAY_OF_MONTH = 10
 WHATSAPP_PROVIDER = "MOCK" # META, TWILIO, or MOCK
@@ -99,10 +99,11 @@ WHATSAPP_PROVIDER = "MOCK" # META, TWILIO, or MOCK
 ```
 
 ### Supporting Root Tooling Configuration
-* **`vite.config.js`:** Configures `vinext()` alongside `@cloudflare/vite-plugin` (`cloudflare({ viteEnvironment: { name: 'rsc', childEnvironments: ['ssr'] } })`) and maps `@` -> `./src`.
-* **`next.config.mjs`:** Sets `images: { unoptimized: true }` for Workers execution.
-* **`postcss.config.mjs` & `src/app/globals.css`:** Configures Tailwind CSS v4 (`@tailwindcss/postcss` and `@import "tailwindcss";`).
-* **`jsconfig.json`:** Enforces JavaScript-only (`checkJs: false`) across `src/**/*.js`, `src/**/*.jsx`, and `tests/**/*.js` with `@/*` -> `./src/*`.
+
+- **`vite.config.js`:** Configures `vinext()` alongside `@cloudflare/vite-plugin` (`cloudflare({ viteEnvironment: { name: 'rsc', childEnvironments: ['ssr'] } })`) and maps `@` -> `./src`.
+- **`next.config.mjs`:** Sets `images: { unoptimized: true }` for Workers execution.
+- **`postcss.config.mjs` & `src/app/globals.css`:** Configures Tailwind CSS v4 (`@tailwindcss/postcss` and `@import "tailwindcss";`).
+- **`jsconfig.json`:** Enforces JavaScript-only (`checkJs: false`) across `src/**/*.js`, `src/**/*.jsx`, and `tests/**/*.js` with `@/*` -> `./src/*`.
 
 ---
 
@@ -115,8 +116,8 @@ Copy `.env.example` to `.env.local` and `.dev.vars.example` to `.dev.vars` (for 
 # APPLICATION & RUNTIME (.env.local)
 # ==========================================
 NODE_ENV=development
-APP_NAME="Apex Student Management System"
-NEXT_PUBLIC_INSTITUTE_NAME="Apex Coaching Institute"
+APP_NAME="Student Management System"
+NEXT_PUBLIC_INSTITUTE_NAME="Shri Ramkrishna Bhaban"
 NEXT_PUBLIC_APP_URL="http://localhost:3000"
 
 # ==========================================
@@ -180,6 +181,7 @@ npm run db:reset:local
 ```
 
 **Migration & Seed Rules:**
+
 1. Include `PRAGMA foreign_keys = ON;` and explicit intra-DB `REFERENCES ... ON DELETE RESTRICT/CASCADE`, `UNIQUE`, and `CHECK` constraints directly in `migrations/<domain>/*.sql`. Never create cross-D1 foreign keys, and never put `BEGIN`/`COMMIT` inside migration or seed files.
 2. Keep applied migrations immutable; fix mistakes with follow-up numbered migrations (`0002_*.sql`). Legacy single-D1 files are archived in `docs/archive/single-d1/`.
 3. Keep synthetic development fixtures in `seeds/01_identity.sql`..`seeds/08_audit.sql` outside `migrations/` and apply locally via `npm run db:seed:local` so `npm run db:migrate:prod` never runs seed data in production.
@@ -189,14 +191,14 @@ npm run db:reset:local
 ## 4. Security, Cookie & CORS Configuration
 
 1. **Session Cookie Directives:**
-   * `HttpOnly: true` (inaccessible to client JavaScript to eliminate XSS token theft).
-   * `SameSite: 'Lax'` (protects against CSRF on state-changing requests).
-   * `Secure: true` in production (enforced over HTTPS).
-   * `Path: '/'`.
+   - `HttpOnly: true` (inaccessible to client JavaScript to eliminate XSS token theft).
+   - `SameSite: 'Lax'` (protects against CSRF on state-changing requests).
+   - `Secure: true` in production (enforced over HTTPS).
+   - `Path: '/'`.
 2. **Rate Limiting Policy:**
-   * OTP Requests: Max 5 requests per hour per IP. 60-second cooldown per phone number.
-   * OTP Verification: Max 3 failed attempts per challenge before invalidation.
+   - OTP Requests: Max 5 requests per hour per IP. 60-second cooldown per phone number.
+   - OTP Verification: Max 3 failed attempts per challenge before invalidation.
 3. **Storage Security (R2):**
-   * Uploads are validated for allowed MIME types (`image/jpeg`, `image/png`, `image/webp`, `application/pdf`).
-   * Maximum file size: 5 MB.
-   * R2 objects are private by default; access is mediated through authorized Next.js route handlers.
+   - Uploads are validated for allowed MIME types (`image/jpeg`, `image/png`, `image/webp`, `application/pdf`).
+   - Maximum file size: 5 MB.
+   - R2 objects are private by default; access is mediated through authorized Next.js route handlers.

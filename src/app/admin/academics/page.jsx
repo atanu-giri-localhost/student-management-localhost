@@ -6,15 +6,19 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
 import { useApiList } from '@/lib/auth/use-api-list';
+import { hasAnyRole } from '@/lib/portals';
 
 export default function AdminAcademicsPage() {
-  const { sessionData, loading: sessionLoading, errorMsg: sessionError, handleRetry, handleLogout } = useSession();
-  const sessions = useApiList('/api/v1/academic-sessions?pageSize=50');
-  const classes = useApiList('/api/v1/classes?pageSize=50');
+  const { sessionData, loading: sessionLoading, errorMsg: sessionError, switchingPortal, handleRetry, handleLogout, switchPortal } = useSession({ portalKey: 'admin' });
+  const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
+  const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=50' : null);
+  const classes = useApiList(isAuthorized ? '/api/v1/classes?pageSize=50' : null);
+  const subjects = useApiList(isAuthorized ? '/api/v1/subjects?pageSize=50' : null);
 
   if (sessionLoading) {
     return (
@@ -32,26 +36,37 @@ export default function AdminAcademicsPage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'SUPER_ADMIN';
-  const isSuperAdmin = primaryRole === 'SUPER_ADMIN';
-  const loading = sessions.loading || classes.loading;
+  const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
+  const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
+  const loading = sessions.loading || classes.loading || subjects.loading;
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle="Academics"
       activePath="/admin/academics"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
+      <PortalRoleGuard
+        sessionData={sessionData}
+        allowedRoles={['SUPER_ADMIN', 'COACHING_ADMIN']}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
+      >
+        <div className="space-y-6">
         <SectionHeader title="Academics" description="Manage academic sessions, classes, and subjects." />
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard title="Active Session" value={loading ? '—' : (sessions.data.find((s) => s.isActive)?.name ?? 'None')} subtitle="Current" />
           <StatCard title="Sessions" value={loading ? '—' : sessions.total} subtitle="Total" />
           <StatCard title="Classes" value={loading ? '—' : classes.total} subtitle="Across sessions" />
+          <StatCard title="Subjects" value={loading ? '—' : subjects.total} subtitle="Curriculum" />
           <StatCard title="Source" value="D1" subtitle="DB_ACADEMICS" />
         </div>
 
@@ -119,7 +134,43 @@ export default function AdminAcademicsPage() {
             </CardContent>
           </Card>
         </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Subjects</CardTitle>
+            <CardDescription>Curriculum subjects available for class mapping.</CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            {subjects.loading ? (
+              <div className="p-4"><LoadingSkeleton rows={3} /></div>
+            ) : subjects.errorMsg ? (
+              <div className="p-4"><ErrorBanner title="Could not load subjects" message={subjects.errorMsg} onRetry={subjects.reload} /></div>
+            ) : subjects.data.length === 0 ? (
+              <div className="p-4"><EmptyState title="No subjects" description="Subjects will appear here once created." /></div>
+            ) : (
+              <div className="w-full overflow-x-auto">
+                <table className="w-full min-w-full border-collapse text-left text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3">Code</th>
+                      <th className="px-4 py-3">Name</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    {subjects.data.map((sub) => (
+                      <tr key={sub.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
+                        <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{sub.code}</td>
+                        <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{sub.name}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
+      </PortalRoleGuard>
     </PortalShell>
   );
 }

@@ -1,20 +1,29 @@
 'use client';
 
+import { useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Select } from '@/components/ui/select';
 import { useSession } from '@/lib/auth/use-session';
 import { useApiList } from '@/lib/auth/use-api-list';
+import { usePaginatedList } from '@/lib/auth/use-paginated-list';
+import { ListControls } from '@/components/layout/list-controls';
+import { hasAnyRole } from '@/lib/portals';
 
 export default function AdminAttendancePage() {
-  const { sessionData, loading: sessionLoading, errorMsg: sessionError, handleRetry, handleLogout } = useSession();
-  const summary = useApiList('/api/v1/attendance/summary?pageSize=50');
-  const registers = useApiList('/api/v1/attendance/daily/registers?pageSize=50');
+  const { sessionData, loading: sessionLoading, errorMsg: sessionError, switchingPortal, handleRetry, handleLogout, switchPortal } = useSession({ portalKey: 'admin' });
+  const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
+  const classes = useApiList(isAuthorized ? '/api/v1/classes?pageSize=100' : null);
+  const [filters, setFilters] = useState({ classId: '' });
+  const summary = usePaginatedList(isAuthorized ? '/api/v1/attendance/summary' : null, { pageSize: 25, filters });
+  const registers = usePaginatedList(isAuthorized ? '/api/v1/attendance/daily/registers' : null, { pageSize: 25 });
 
   if (sessionLoading) {
     return (
@@ -32,8 +41,8 @@ export default function AdminAttendancePage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'SUPER_ADMIN';
-  const isSuperAdmin = primaryRole === 'SUPER_ADMIN';
+  const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
+  const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
   const loading = summary.loading || registers.loading;
   const avgPct = summary.data.length
     ? Math.round(summary.data.reduce((s, r) => s + r.attendancePercentage, 0) / summary.data.length)
@@ -41,14 +50,24 @@ export default function AdminAttendancePage() {
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle="Attendance"
       activePath="/admin/attendance"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
+      <PortalRoleGuard
+        sessionData={sessionData}
+        allowedRoles={['SUPER_ADMIN', 'COACHING_ADMIN']}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
+      >
+        <div className="space-y-6">
         <SectionHeader title="Attendance" description="Monitor dual attendance registers: daily and period-wise." />
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -63,6 +82,29 @@ export default function AdminAttendancePage() {
             <CardTitle>Attendance Summary</CardTitle>
             <CardDescription>Per-enrollment attendance breakdown.</CardDescription>
           </CardHeader>
+          <ListControls
+            filters={
+              <Select
+                value={filters.classId}
+                onChange={(e) => setFilters((f) => ({ ...f, classId: e.target.value }))}
+                className="h-9 w-full sm:w-48"
+                aria-label="Filter by class"
+              >
+                <option value="">All classes</option>
+                {classes.data.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}{c.section ? ` - ${c.section}` : ''}
+                  </option>
+                ))}
+              </Select>
+            }
+            page={summary.page}
+            totalPages={summary.totalPages}
+            total={summary.total}
+            pageSize={summary.pageSize}
+            onPageChange={summary.setPage}
+            loading={summary.loading}
+          />
           <CardContent className="p-0">
             {summary.loading ? (
               <div className="p-4"><LoadingSkeleton rows={4} /></div>
@@ -104,6 +146,14 @@ export default function AdminAttendancePage() {
             <CardTitle>Daily Registers</CardTitle>
             <CardDescription>Daily attendance registers across classes.</CardDescription>
           </CardHeader>
+          <ListControls
+            page={registers.page}
+            totalPages={registers.totalPages}
+            total={registers.total}
+            pageSize={registers.pageSize}
+            onPageChange={registers.setPage}
+            loading={registers.loading}
+          />
           <CardContent className="p-0">
             {registers.loading ? (
               <div className="p-4"><LoadingSkeleton rows={3} /></div>
@@ -136,6 +186,7 @@ export default function AdminAttendancePage() {
           </CardContent>
         </Card>
       </div>
+      </PortalRoleGuard>
     </PortalShell>
   );
 }

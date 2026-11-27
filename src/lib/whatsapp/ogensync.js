@@ -18,7 +18,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
  * @param {{ otpCode: string, expiryMinutes: number, instituteName?: string }} params
  * @returns {string}
  */
-export function buildOtpMessageText({ otpCode, expiryMinutes, instituteName = 'Apex Coaching Institute' }) {
+export function buildOtpMessageText({ otpCode, expiryMinutes, instituteName = 'Shri Ramkrishna Bhaban' }) {
   return `Your ${instituteName} login OTP is ${otpCode}. Valid for ${expiryMinutes} minutes. Do not share this code with anyone.`;
 }
 
@@ -54,7 +54,7 @@ export function createOgensyncWhatsAppProvider(config) {
 
   const baseUrl = (config.baseUrl || DEFAULT_OGENSYNC_BASE_URL).replace(/\/+$/, '');
   const apiKey = config.apiKey.trim();
-  const instituteName = config.instituteName || 'Apex Coaching Institute';
+  const instituteName = config.instituteName || 'Shri Ramkrishna Bhaban';
   const fetchFn = config.fetchFn || fetch;
 
   /**

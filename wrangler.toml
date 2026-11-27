@@ -18,49 +18,49 @@ run_worker_first = ["/*", "!/_next/static/*", "!/*/_next/static/*"]
 [[d1_databases]]
 binding = "DB_IDENTITY"
 database_name = "sms-d1-identity"
-database_id = "00000000-0000-0000-0000-000000000001"
+database_id = "846517df-e12a-4a57-baa7-00c044ea8b92"
 migrations_dir = "migrations/identity"
 
 [[d1_databases]]
 binding = "DB_STUDENTS"
 database_name = "sms-d1-students"
-database_id = "00000000-0000-0000-0000-000000000002"
+database_id = "64d450cc-9ef9-4f44-907e-201d9a2fa9e5"
 migrations_dir = "migrations/students"
 
 [[d1_databases]]
 binding = "DB_ACADEMICS"
 database_name = "sms-d1-academics"
-database_id = "00000000-0000-0000-0000-000000000003"
+database_id = "d600a0e5-d70d-4c6b-afd6-1253a0dd0b3e"
 migrations_dir = "migrations/academics"
 
 [[d1_databases]]
 binding = "DB_ATTENDANCE"
 database_name = "sms-d1-attendance"
-database_id = "00000000-0000-0000-0000-000000000004"
+database_id = "12879495-0df3-450f-b8f2-5cb3fe7a7998"
 migrations_dir = "migrations/attendance"
 
 [[d1_databases]]
 binding = "DB_PERFORMANCE"
 database_name = "sms-d1-performance"
-database_id = "00000000-0000-0000-0000-000000000005"
+database_id = "fe5b63b0-94be-4c22-9389-b51153997b31"
 migrations_dir = "migrations/performance"
 
 [[d1_databases]]
 binding = "DB_FINANCE"
 database_name = "sms-d1-finance"
-database_id = "00000000-0000-0000-0000-000000000006"
+database_id = "f8177322-1e24-4125-96c5-a7a5061f20b1"
 migrations_dir = "migrations/finance"
 
 [[d1_databases]]
 binding = "DB_TIMETABLE"
 database_name = "sms-d1-timetable"
-database_id = "00000000-0000-0000-0000-000000000007"
+database_id = "079bae0b-1adc-4ac5-989d-c56d3638160a"
 migrations_dir = "migrations/timetable"
 
 [[d1_databases]]
 binding = "DB_AUDIT"
 database_name = "sms-d1-audit"
-database_id = "00000000-0000-0000-0000-000000000008"
+database_id = "bf5a28e8-4858-4bd1-8f4c-7636ac05bbd0"
 migrations_dir = "migrations/audit"
 
 # ==========================================
@@ -75,8 +75,8 @@ bucket_name = "sms-coaching-uploads"
 # ==========================================
 [vars]
 ENVIRONMENT = "development"
-APP_NAME = "Apex Coaching Institute SMS"
+APP_NAME = "Shri Ramkrishna Bhaban SMS"
 DEFAULT_ACADEMIC_SESSION = "2026-2027"
 DEFAULT_DUE_DAY_OF_MONTH = 10
-WHATSAPP_PROVIDER = "MOCK"
+WHATSAPP_PROVIDER = "OGENSYNC"
 OGENSYNC_BASE_URL = "https://transport.ogensync.com"

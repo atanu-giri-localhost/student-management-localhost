@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
@@ -13,12 +14,20 @@ import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
 export default function StudentResultsPage() {
-  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
+  const {
+    sessionData,
+    loading,
+    errorMsg,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'student' });
   const [results, setResults] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
-  const isAuthorized = hasAnyRole(sessionData, ['STUDENT', 'SUPER_ADMIN', 'COACHING_ADMIN']);
+  const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
   const studentId = sessionData?.profiles?.studentId || null;
 
   useEffect(() => {
@@ -69,21 +78,28 @@ export default function StudentResultsPage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'STUDENT';
-
   if (!isAuthorized) {
     return (
       <PortalShell
-        roleName={primaryRole}
-        roleLabel={primaryRole.replace(/_/g, ' ')}
+        roleName="STUDENT"
+        roleLabel="Student"
         pageTitle="Exam Results"
         activePath="/student/results"
         userLabel={sessionData.user.phoneNormalized}
         onLogout={handleLogout}
+        assignedRoles={sessionData.assignedRoles}
+        activeRole={sessionData.activeRole}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
       >
-        <ErrorBanner
-          title="Access restricted"
-          message="Student privileges are required to view this page."
+        <PortalRoleGuard
+          sessionData={sessionData}
+          allowedRoles={['STUDENT']}
+          targetPortalKey="student"
+          targetPortalLabel="Student"
+          onSwitchPortal={switchPortal}
+          switchingPortal={switchingPortal}
+          restrictedMessage="Student privileges are required to view this page."
         />
       </PortalShell>
     );
@@ -91,12 +107,16 @@ export default function StudentResultsPage() {
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName="STUDENT"
       roleLabel="Student"
       pageTitle="Exam Results"
       activePath="/student/results"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
       <div className="space-y-6">
         <SectionHeader
@@ -127,24 +147,52 @@ export default function StudentResultsPage() {
                 />
               ) : (
                 <div className="space-y-2">
-                  {results.map((item, idx) => (
-                    <div
-                      key={item.id || item.examinationId || idx}
-                      className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
-                    >
-                      <div>
-                        <p className="font-medium text-slate-900 dark:text-slate-100">
-                          {item.examinationName || item.subjectName || 'Examination'}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {item.marksObtained !== undefined
-                            ? `Marks: ${item.marksObtained}/${item.maxMarks ?? '—'}`
-                            : 'Result published'}
-                        </p>
+                  {results.map((item, idx) => {
+                    const gradeLabel =
+                      typeof item.grade === 'string'
+                        ? item.grade
+                        : item.grade?.gradeLabel || item.grade?.label || null;
+                    const badgeLabel =
+                      gradeLabel ||
+                      (item.overallPassed !== undefined
+                        ? item.overallPassed
+                          ? 'PASS'
+                          : item.incomplete
+                            ? 'INCOMPLETE'
+                            : 'FAIL'
+                        : item.status || 'PUBLISHED');
+                    const badgeVariant =
+                      item.overallPassed === false
+                        ? item.incomplete
+                          ? 'warning'
+                          : 'danger'
+                        : 'success';
+
+                    return (
+                      <div
+                        key={item.id || item.examination?.id || item.examinationId || idx}
+                        className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+                      >
+                        <div>
+                          <p className="font-medium text-slate-900 dark:text-slate-100">
+                            {item.examination?.name || item.examinationName || item.subjectName || 'Examination'}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {item.totalMarksObtained !== undefined
+                              ? `Marks: ${item.totalMarksObtained}/${item.gradedMaxMarks ?? '—'}${
+                                  item.percentage !== null && item.percentage !== undefined
+                                    ? ` (${item.percentage}%)`
+                                    : ''
+                                }`
+                              : item.marksObtained !== undefined
+                                ? `Marks: ${item.marksObtained}/${item.maxMarks ?? '—'}`
+                                : 'Result published'}
+                          </p>
+                        </div>
+                        <Badge variant={badgeVariant}>{badgeLabel}</Badge>
                       </div>
-                      <Badge variant="success">{item.grade || item.status || 'PUBLISHED'}</Badge>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </CardContent>

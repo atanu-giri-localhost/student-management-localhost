@@ -16,6 +16,7 @@ export const ROLE_PORTAL_NAVIGATION = {
     { label: 'Finance & Mess Fees', href: '/admin/finance' },
     { label: 'Reports', href: '/admin/reports' },
     { label: 'Audit Logs', href: '/admin/audit-logs' },
+    { label: 'Users & Admins', href: '/admin/users' },
   ],
   COACHING_ADMIN: [
     { label: 'Dashboard', href: '/admin/dashboard' },
@@ -60,9 +61,12 @@ export const ROLE_PORTAL_NAVIGATION = {
 /**
  * Return navigation items for a given role name.
  *
- * @param {string} roleName
+ * @param {string | null | undefined} roleName
  * @returns {{ label: string, href: string }[]}
  */
 export function getNavItemsForRole(roleName) {
+  if (!roleName || typeof roleName !== 'string') {
+    return [];
+  }
   return ROLE_PORTAL_NAVIGATION[roleName] ?? [];
 }

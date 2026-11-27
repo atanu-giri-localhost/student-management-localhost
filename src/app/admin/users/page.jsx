@@ -1,0 +1,498 @@
+'use client';
+
+import { useState } from 'react';
+import { ErrorBanner } from '@/components/data-display/error-banner';
+import { EmptyState } from '@/components/data-display/empty-state';
+import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { SectionHeader } from '@/components/layout/SectionHeader';
+import { StatCard } from '@/components/data-display/stat-card';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
+import { PortalShell } from '@/components/layout/portal-shell';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
+import { useSession } from '@/lib/auth/use-session';
+import { usePaginatedList } from '@/lib/auth/use-paginated-list';
+import { useApiSubmit } from '@/lib/auth/use-api-submit';
+import { ListControls } from '@/components/layout/list-controls';
+import { hasAnyRole } from '@/lib/portals';
+
+const ALL_ROLES = [
+  { value: 'SUPER_ADMIN', label: 'Super Admin' },
+  { value: 'COACHING_ADMIN', label: 'Coaching Admin' },
+  { value: 'TEACHER', label: 'Teacher' },
+  { value: 'PARENT', label: 'Parent' },
+  { value: 'STUDENT', label: 'Student' },
+];
+
+const EMPTY_FORM = { phone: '', email: '', roles: ['COACHING_ADMIN'], isActive: true };
+
+function toggleRoleValue(roles, roleValue) {
+  return roles.includes(roleValue) ? roles.filter((r) => r !== roleValue) : [...roles, roleValue];
+}
+
+function RoleCheckboxes({ selectedRoles, onToggle, idPrefix }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {ALL_ROLES.map((role) => {
+        const checked = selectedRoles.includes(role.value);
+        const inputId = `${idPrefix}-${role.value.toLowerCase()}`;
+        return (
+          <label
+            key={role.value}
+            htmlFor={inputId}
+            className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <input
+              id={inputId}
+              type="checkbox"
+              checked={checked}
+              onChange={() => onToggle(role.value)}
+              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+            />
+            <span>{role.label}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function RegisterUserDialog({ open, onClose, onCreated }) {
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [validationMsg, setValidationMsg] = useState('');
+  const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  function set(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  function handleRoleToggle(roleValue) {
+    setValidationMsg('');
+    setForm((f) => ({ ...f, roles: toggleRoleValue(f.roles, roleValue) }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (form.roles.length === 0) {
+      setValidationMsg('Select at least one role.');
+      return;
+    }
+    try {
+      await submit('/api/v1/users', {
+        phone: form.phone.trim(),
+        email: form.email.trim() || null,
+        roles: form.roles,
+        isActive: form.isActive,
+      });
+      setForm(EMPTY_FORM);
+      setValidationMsg('');
+      onCreated();
+      onClose();
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Create User"
+      description="Register a login account and assign one or more portal roles."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {validationMsg || errorMsg ? (
+          <p className="text-sm text-rose-600 dark:text-rose-400">{validationMsg || errorMsg}</p>
+        ) : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="aphone">Phone (login)</Label>
+            <Input
+              id="aphone"
+              value={form.phone}
+              onChange={(e) => set('phone', e.target.value)}
+              required
+              placeholder="+91…"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="aemail">Email</Label>
+            <Input
+              id="aemail"
+              type="email"
+              value={form.email}
+              onChange={(e) => set('email', e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Assigned Roles</Label>
+            <RoleCheckboxes
+              selectedRoles={form.roles}
+              onToggle={handleRoleToggle}
+              idPrefix="create-role"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={form.isActive}
+                onChange={(e) => set('isActive', e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+              />
+              Account is active
+            </label>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={loading || form.roles.length === 0}>
+            {loading ? 'Creating…' : 'Create User'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function EditUserDialog({ user, open, onClose, onSaved }) {
+  const [form, setForm] = useState(() => ({
+    phone: user?.phoneNormalized || '',
+    email: user?.email || '',
+    roles: Array.isArray(user?.roles) ? [...user.roles] : [],
+  }));
+  const [validationMsg, setValidationMsg] = useState('');
+  const { submit, loading, errorMsg } = useApiSubmit('PATCH');
+
+  function set(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  function handleRoleToggle(roleValue) {
+    setValidationMsg('');
+    setForm((f) => ({ ...f, roles: toggleRoleValue(f.roles, roleValue) }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!user?.id) return;
+    if (form.roles.length === 0) {
+      setValidationMsg('Select at least one role.');
+      return;
+    }
+    try {
+      await submit(`/api/v1/users/${user.id}`, {
+        phone: form.phone.trim(),
+        email: form.email.trim() || null,
+        roles: form.roles,
+      });
+      onSaved?.();
+      onClose();
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Edit User & Roles"
+      description={user ? `Update login details and assigned roles for ${user.phoneNormalized}.` : ''}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {validationMsg || errorMsg ? (
+          <p className="text-sm text-rose-600 dark:text-rose-400">{validationMsg || errorMsg}</p>
+        ) : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="ephone">Phone (login)</Label>
+            <Input
+              id="ephone"
+              value={form.phone}
+              onChange={(e) => set('phone', e.target.value)}
+              required
+              placeholder="+91…"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="eemail">Email</Label>
+            <Input
+              id="eemail"
+              type="email"
+              value={form.email}
+              onChange={(e) => set('email', e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Assigned Roles</Label>
+            <RoleCheckboxes
+              selectedRoles={form.roles}
+              onToggle={handleRoleToggle}
+              idPrefix="edit-role"
+            />
+          </div>
+        </div>
+        <p className="text-xs text-amber-700 dark:text-amber-300">
+          Changing phone or roles revokes all active sessions for this user.
+        </p>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={loading || form.roles.length === 0}>
+            {loading ? 'Saving…' : 'Save Changes'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function DeactivateUserDialog({ user, open, onClose, onDeactivated }) {
+  const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  async function handleConfirm() {
+    if (!user?.id) return;
+    try {
+      await submit(`/api/v1/users/${user.id}/deactivate`);
+      onDeactivated?.();
+      onClose();
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Deactivate User"
+      description="Deactivating a user immediately revokes their active sessions and blocks OTP sign-in."
+    >
+      <div className="space-y-4">
+        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {user ? (
+          <p className="text-sm text-slate-700 dark:text-slate-300">
+            Are you sure you want to deactivate{' '}
+            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+              {user.phoneNormalized}
+            </span>
+            ?
+          </p>
+        ) : null}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="button" variant="destructive" onClick={handleConfirm} disabled={loading}>
+            {loading ? 'Deactivating…' : 'Confirm Deactivation'}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+export default function AdminUsersPage() {
+  const {
+    sessionData,
+    loading: sessionLoading,
+    errorMsg: sessionError,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'super_admin' });
+  const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN']);
+  const [filters, setFilters] = useState({ role: '', isActive: '' });
+  const list = usePaginatedList(isAuthorized ? '/api/v1/users' : null, {
+    search: true,
+    pageSize: 25,
+    filters,
+  });
+  const users = list.data;
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
+  const [deactivateTarget, setDeactivateTarget] = useState(null);
+
+  if (sessionLoading) {
+    return (
+      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+        <LoadingSkeleton rows={4} />
+      </main>
+    );
+  }
+
+  if (sessionError || !sessionData) {
+    return (
+      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+        <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
+      </main>
+    );
+  }
+
+  return (
+    <PortalShell
+      roleName="SUPER_ADMIN"
+      roleLabel="Super Administrator"
+      pageTitle="Users & Admins"
+      activePath="/admin/users"
+      userLabel={sessionData.user.phoneNormalized}
+      onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
+    >
+      {!isAuthorized ? (
+        <PortalRoleGuard
+          sessionData={sessionData}
+          allowedRoles={['SUPER_ADMIN']}
+          targetPortalKey="super_admin"
+          targetPortalLabel="Super Admin"
+          onSwitchPortal={switchPortal}
+          switchingPortal={switchingPortal}
+          restrictedMessage="User management is restricted to Super Admins."
+        />
+      ) : (
+        <div className="space-y-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <SectionHeader title="Users & Admins" description="Manage login accounts and assign multi-portal roles (Super Admin only)." />
+            <Button onClick={() => setDialogOpen(true)} className="shrink-0">Create User</Button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard title="Total Users" value={list.loading ? '—' : list.total} subtitle="All accounts" />
+            <StatCard title="Loaded" value={list.loading ? '—' : users.length} subtitle="On this page" />
+            <StatCard title="Source" value="D1" subtitle="DB_IDENTITY" />
+            <StatCard title="Access" value="Super Admin" subtitle="Restricted" />
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>All Users</CardTitle>
+              <CardDescription>Login accounts and their assigned roles.</CardDescription>
+            </CardHeader>
+            <ListControls
+              filters={
+                <>
+                  <Select
+                    value={filters.role}
+                    onChange={(e) => setFilters((f) => ({ ...f, role: e.target.value }))}
+                    className="h-9 w-full sm:w-40"
+                    aria-label="Filter by role"
+                  >
+                    <option value="">All roles</option>
+                    <option>SUPER_ADMIN</option>
+                    <option>COACHING_ADMIN</option>
+                    <option>TEACHER</option>
+                    <option>STUDENT</option>
+                    <option>PARENT</option>
+                  </Select>
+                  <Select
+                    value={filters.isActive}
+                    onChange={(e) => setFilters((f) => ({ ...f, isActive: e.target.value }))}
+                    className="h-9 w-full sm:w-36"
+                    aria-label="Filter by active status"
+                  >
+                    <option value="">Any status</option>
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
+                  </Select>
+                </>
+              }
+              searchInput={list.searchInput}
+              onSearchChange={list.setSearchInput}
+              searchPlaceholder="Search by phone or email…"
+              page={list.page}
+              totalPages={list.totalPages}
+              total={list.total}
+              pageSize={list.pageSize}
+              onPageChange={list.setPage}
+              loading={list.loading}
+            />
+            <CardContent className="p-0">
+              {list.loading ? (
+                <div className="p-4"><LoadingSkeleton rows={4} /></div>
+              ) : list.errorMsg ? (
+                <div className="p-4"><ErrorBanner title="Could not load users" message={list.errorMsg} onRetry={list.reload} /></div>
+              ) : users.length === 0 ? (
+                <div className="p-4"><EmptyState title="No users" description="User accounts will appear here once created." /></div>
+              ) : (
+                <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-full border-collapse text-left text-sm">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                      <tr>
+                        <th className="px-4 py-3">Phone</th>
+                        <th className="px-4 py-3">Email</th>
+                        <th className="px-4 py-3">Roles</th>
+                        <th className="px-4 py-3">Created</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                      {users.map((u) => {
+                        const isSelf = u.id === sessionData.user.id;
+                        return (
+                          <tr key={u.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
+                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{u.phoneNormalized}</td>
+                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{u.email || '—'}</td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap gap-1">
+                                {(u.roles || []).map((r) => <Badge key={r} variant="info">{r}</Badge>)}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{u.createdAt ? u.createdAt.slice(0, 10) : '—'}</td>
+                            <td className="px-4 py-3"><Badge variant={u.isActive ? 'success' : 'default'}>{u.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge></td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="flex justify-end gap-2">
+                                <Button variant="outline" size="sm" onClick={() => setEditTarget(u)}>
+                                  Edit Roles
+                                </Button>
+                                {u.isActive && !isSelf ? (
+                                  <Button variant="destructive" size="sm" onClick={() => setDeactivateTarget(u)}>
+                                    Deactivate
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      <RegisterUserDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onCreated={list.reload} />
+      {editTarget ? (
+        <EditUserDialog
+          key={editTarget.id}
+          user={editTarget}
+          open
+          onClose={() => setEditTarget(null)}
+          onSaved={list.reload}
+        />
+      ) : null}
+      <DeactivateUserDialog
+        user={deactivateTarget}
+        open={Boolean(deactivateTarget)}
+        onClose={() => setDeactivateTarget(null)}
+        onDeactivated={list.reload}
+      />
+    </PortalShell>
+  );
+}

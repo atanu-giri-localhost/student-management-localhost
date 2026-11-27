@@ -70,6 +70,7 @@ export async function PATCH(request, context) {
     const updated = await updateStudentService(dbStudents, auth.session, parsedId.data, parsedBody.data, {
       clientIp: getClientIp(request),
       requestId,
+      workerEnv: auth.workerEnv,
     });
     return jsonOk(updated, { requestId });
   } catch (error) {

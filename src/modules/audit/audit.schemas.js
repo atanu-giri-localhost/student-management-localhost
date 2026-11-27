@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { D1_BINDINGS } from '@/lib/cloudflare/bindings';
+import { isoDateSchema, paginationSchema, uuidSchema } from '@/lib/validation/common';
 
 export const AUDIT_OUTBOX_DOMAINS = Object.freeze([
   D1_BINDINGS.IDENTITY,
@@ -26,3 +27,23 @@ export const reconcileAuditSchema = z
     maxAttempts: z.coerce.number().int().min(1).max(20).default(5),
   })
   .strict();
+
+export const AUDIT_ACTIONS = [
+  'CREATE',
+  'UPDATE',
+  'DELETE',
+  'CORRECTION',
+  'ALLOCATION',
+  'REVERSAL',
+  'REVOKE',
+  'UNLINK',
+];
+
+export const listAuditLogsQuerySchema = paginationSchema.extend({
+  action: z.enum(AUDIT_ACTIONS).optional(),
+  entityType: z.string().trim().max(64).optional(),
+  actorUserId: uuidSchema.optional(),
+  requestId: z.string().trim().max(64).optional(),
+  fromDate: isoDateSchema.optional(),
+  toDate: isoDateSchema.optional(),
+});

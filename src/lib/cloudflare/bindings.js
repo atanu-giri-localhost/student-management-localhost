@@ -5,7 +5,13 @@
 
 /**
  * Resolve the request-scoped Cloudflare Worker `env` object.
- * Falls back gracefully when executed outside the Cloudflare Workers runtime.
+ *
+ * In the Cloudflare Workers runtime (including vinext dev via
+ * `@cloudflare/vite-plugin`), `cloudflare:workers` provides `env`
+ * with all D1/R2 bindings from `wrangler.toml`.
+ *
+ * Falls back to `process.env` for non-binding config values when
+ * executed outside the Workers runtime (e.g. plain Node scripts).
  *
  * @param {Record<string, unknown>} [explicitEnv]
  * @returns {Promise<Record<string, unknown>>}
@@ -14,12 +20,21 @@ export async function resolveWorkerEnv(explicitEnv) {
   if (explicitEnv && typeof explicitEnv === 'object') {
     return explicitEnv;
   }
+
   try {
     const cloudflareWorkers = await import('cloudflare:workers');
-    return cloudflareWorkers?.env ?? {};
+    if (cloudflareWorkers?.env && typeof cloudflareWorkers.env === 'object') {
+      return cloudflareWorkers.env;
+    }
   } catch {
-    return {};
+    // cloudflare:workers not available outside Workers runtime
   }
+
+  if (typeof process !== 'undefined' && process.env) {
+    return process.env;
+  }
+
+  return {};
 }
 
 /**
