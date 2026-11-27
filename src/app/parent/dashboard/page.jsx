@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
@@ -24,16 +25,23 @@ const PARENT_QUICK_LINKS = [
 ];
 
 export default function ParentDashboardPage() {
-  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
+  const {
+    sessionData,
+    loading,
+    errorMsg,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'parent' });
   const [children, setChildren] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
-  const isAuthorized = hasAnyRole(sessionData, ['PARENT', 'SUPER_ADMIN', 'COACHING_ADMIN']);
-  const isParentRole = hasAnyRole(sessionData, ['PARENT']);
+  const isAuthorized = hasAnyRole(sessionData, ['PARENT']);
 
   useEffect(() => {
-    if (!sessionData || !isParentRole) return;
+    if (!sessionData || !isAuthorized) return;
 
     let cancelled = false;
     async function loadChildren() {
@@ -57,7 +65,7 @@ export default function ParentDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [sessionData, isParentRole]);
+  }, [sessionData, isAuthorized]);
 
   if (loading) {
     return (
@@ -79,21 +87,28 @@ export default function ParentDashboardPage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'PARENT';
-
   if (!isAuthorized) {
     return (
       <PortalShell
-        roleName={primaryRole}
-        roleLabel={primaryRole.replace(/_/g, ' ')}
+        roleName="PARENT"
+        roleLabel="Parent"
         pageTitle="Parent Dashboard"
         activePath="/parent/dashboard"
         userLabel={sessionData.user.phoneNormalized}
         onLogout={handleLogout}
+        assignedRoles={sessionData.assignedRoles}
+        activeRole={sessionData.activeRole}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
       >
-        <ErrorBanner
-          title="Access restricted"
-          message="Parent privileges are required to view this portal."
+        <PortalRoleGuard
+          sessionData={sessionData}
+          allowedRoles={['PARENT']}
+          targetPortalKey="parent"
+          targetPortalLabel="Parent"
+          onSwitchPortal={switchPortal}
+          switchingPortal={switchingPortal}
+          restrictedMessage="Parent privileges are required to view this portal."
         />
       </PortalShell>
     );
@@ -101,12 +116,16 @@ export default function ParentDashboardPage() {
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName="PARENT"
       roleLabel="Parent"
       pageTitle="Parent Dashboard"
       activePath="/parent/dashboard"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
       <div className="space-y-6">
         <SectionHeader
@@ -129,7 +148,7 @@ export default function ParentDashboardPage() {
           />
           <StatCard
             title="Role"
-            value={primaryRole.replace(/_/g, ' ')}
+            value="Parent"
             subtitle="Read-only guardian access"
           />
         </div>

@@ -7,6 +7,13 @@ import { apiFetch } from '@/lib/http/api-client';
 let cachedSessionPromise = null;
 let cachedSessionData = null;
 
+function buildLoginRedirectPath(portalKey) {
+  if (typeof portalKey === 'string' && portalKey.trim().length > 0) {
+    return `/login?portal=${encodeURIComponent(portalKey.trim())}`;
+  }
+  return '/login';
+}
+
 /**
  * Clear in-memory session deduplication cache (used on logout or explicit retry).
  */
@@ -37,27 +44,71 @@ async function fetchSessionOnce(forceRefresh = false) {
 }
 
 /**
- * Client-side session hydration hook backed by `GET /api/v1/auth/session`
- * and `POST /api/v1/auth/logout`.
+ * Non-throwing probe for an active authenticated session (`GET /api/v1/auth/session`).
+ * Returns the session payload when signed in, or `null` when unauthenticated or unavailable.
+ *
+ * @returns {Promise<Record<string, unknown> | null>}
+ */
+export async function probeActiveSession() {
+  try {
+    return await fetchSessionOnce(true);
+  } catch {
+    resetClientSessionCache();
+    return null;
+  }
+}
+
+/**
+ * Switch the authenticated caller's active portal on the server (`POST /api/v1/auth/session/portal`)
+ * and synchronize the client session cache.
+ *
+ * @param {string} portalKey
+ */
+export async function switchClientSessionPortal(portalKey) {
+  const payload = await apiFetch('/api/v1/auth/session/portal', {
+    method: 'POST',
+    body: JSON.stringify({ portal: portalKey }),
+  });
+  const nextSession = payload?.data ?? null;
+  cachedSessionData = nextSession;
+  cachedSessionPromise = null;
+  return nextSession;
+}
+
+/**
+ * Client-side session hydration hook backed by `GET /api/v1/auth/session`,
+ * `POST /api/v1/auth/session/portal`, and `POST /api/v1/auth/logout`.
  *
  * Note: Server-side RBAC on every `/api/v1/*` route remains authoritative.
  *
- * @param {{ redirectOnUnauthenticated?: boolean }} [options]
+ * @param {{ redirectOnUnauthenticated?: boolean, portalKey?: string | null }} [options]
  */
 export function useSession(options = {}) {
-  const { redirectOnUnauthenticated = false } = options;
+  const { redirectOnUnauthenticated = false, portalKey = null } = options;
   const router = useRouter();
   const [sessionData, setSessionData] = useState(cachedSessionData);
   const [loading, setLoading] = useState(!cachedSessionData);
+  const [switchingPortal, setSwitchingPortal] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const loginRedirectPath = buildLoginRedirectPath(portalKey);
 
   const applySessionResult = useCallback(
     (data) => {
+      if (!data) {
+        setSessionData(null);
+        setErrorMsg('Your session has expired or you are not signed in.');
+        setLoading(false);
+        if (redirectOnUnauthenticated) {
+          router.replace(loginRedirectPath);
+        }
+        return;
+      }
       setSessionData(data);
       setErrorMsg('');
       setLoading(false);
     },
-    []
+    [loginRedirectPath, redirectOnUnauthenticated, router]
   );
 
   const applySessionError = useCallback(
@@ -67,14 +118,14 @@ export function useSession(options = {}) {
       if (err?.status === 401) {
         setErrorMsg('Your session has expired or you are not signed in.');
         if (redirectOnUnauthenticated) {
-          router.replace('/login');
+          router.replace(loginRedirectPath);
         }
       } else {
         setErrorMsg(err?.message || 'Unable to verify session. Please try again.');
       }
       setLoading(false);
     },
-    [redirectOnUnauthenticated, router]
+    [loginRedirectPath, redirectOnUnauthenticated, router]
   );
 
   useEffect(() => {
@@ -106,15 +157,29 @@ export function useSession(options = {}) {
     } finally {
       resetClientSessionCache();
       setSessionData(null);
-      router.replace('/login');
+      router.replace(loginRedirectPath);
     }
-  }, [router]);
+  }, [loginRedirectPath, router]);
+
+  const switchPortal = useCallback(async (nextPortalKey) => {
+    setSwitchingPortal(true);
+    setErrorMsg('');
+    try {
+      const updatedSession = await switchClientSessionPortal(nextPortalKey);
+      setSessionData(updatedSession);
+      return updatedSession;
+    } finally {
+      setSwitchingPortal(false);
+    }
+  }, []);
 
   return {
     sessionData,
     loading,
     errorMsg,
+    switchingPortal,
     handleRetry,
     handleLogout,
+    switchPortal,
   };
 }

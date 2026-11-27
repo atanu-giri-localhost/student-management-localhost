@@ -1,11 +1,57 @@
 import { getClientIp, requireAuth } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { assertSameOrigin } from '@/lib/http/csrf';
-import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
-import { parseJsonBody } from '@/lib/validation/common';
+import { createRequestId, jsonError, jsonOk, jsonPaginated } from '@/lib/http/response';
+import { formatZodIssues, parseJsonBody } from '@/lib/validation/common';
 import { assertCanManageParents } from '@/modules/parents/parents.permissions';
-import { createParentProfileSchema } from '@/modules/parents/parents.schemas';
-import { createParentProfileService, ParentsServiceError } from '@/modules/parents/parents.service';
+import { createParentProfileSchema, listParentsQuerySchema } from '@/modules/parents/parents.schemas';
+import { createParentProfileService, listParentsService, ParentsServiceError } from '@/modules/parents/parents.service';
+
+/**
+ * List parent profiles (`GET /api/v1/parents`) — Admin only.
+ *
+ * @param {Request} request
+ */
+export async function GET(request) {
+  const requestId = createRequestId(request);
+  const auth = await requireAuth(request, { requestId });
+  if (!auth.ok) return auth.response;
+
+  const permissionError = assertCanManageParents(auth.session, requestId);
+  if (permissionError) return permissionError;
+
+  const sp = new URL(request.url).searchParams;
+  const parsed = listParentsQuerySchema.safeParse({
+    page: sp.get('page') ?? undefined,
+    pageSize: sp.get('pageSize') ?? undefined,
+    search: sp.get('search') ?? undefined,
+  });
+  if (!parsed.success) {
+    return jsonError('VALIDATION_ERROR', 'Invalid parent list query parameters.', {
+      status: 400,
+      details: formatZodIssues(parsed.error),
+      requestId,
+    });
+  }
+
+  try {
+    const dbStudents = getDomainDb(auth.workerEnv, D1_BINDINGS.STUDENTS);
+    const { parents, total } = await listParentsService(dbStudents, parsed.data);
+    return jsonPaginated(
+      parents,
+      { page: parsed.data.page, pageSize: parsed.data.pageSize, total },
+      { requestId }
+    );
+  } catch (error) {
+    if (error instanceof ParentsServiceError) {
+      return jsonError(error.code, error.message, { status: error.status, requestId });
+    }
+    return jsonError('PARENTS_LIST_FAILED', 'Unable to list parent profiles.', {
+      status: 500,
+      requestId,
+    });
+  }
+}
 
 export async function POST(request) {
   const requestId = createRequestId(request);

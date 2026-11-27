@@ -156,15 +156,28 @@ export async function requireAuth(request, options = {}) {
       };
     }
 
+    const assignedRoles = Array.isArray(identitySession.assignedRoles)
+      ? identitySession.assignedRoles
+      : Array.isArray(identitySession.roles)
+        ? identitySession.roles
+        : [];
+    const rawActiveRole = identitySession.activeRole ?? null;
+    const validActiveRole =
+      rawActiveRole && assignedRoles.includes(rawActiveRole) ? rawActiveRole : null;
+    const effectiveRoles = validActiveRole ? [validActiveRole] : assignedRoles;
+
     const profiles = await hydrateUserProfiles(workerEnv, {
       userId: identitySession.userId,
-      roles: identitySession.roles,
+      roles: effectiveRoles,
     });
 
     return {
       ok: true,
       session: {
         ...identitySession,
+        activeRole: validActiveRole,
+        assignedRoles,
+        roles: effectiveRoles,
         profiles,
       },
       identityDb,
@@ -183,15 +196,20 @@ export async function requireAuth(request, options = {}) {
 
 /**
  * Verify that an authenticated session holds at least one of `allowedRoles`.
+ * When `session.activeRole` is set, authorization evaluates solely against `[session.activeRole]`.
  * Returns `null` if authorized or a `403 FORBIDDEN` Response otherwise.
  *
- * @param {{ roles: string[] }} session
+ * @param {{ activeRole?: string | null, roles: string[] }} session
  * @param {string[]} allowedRoles
  * @param {string} [requestId]
  * @returns {Response | null}
  */
 export function requireRole(session, allowedRoles, requestId) {
-  const userRoles = Array.isArray(session?.roles) ? session.roles : [];
+  const userRoles = session?.activeRole
+    ? [session.activeRole]
+    : Array.isArray(session?.roles)
+      ? session.roles
+      : [];
   const hasPermission = allowedRoles.some((role) => userRoles.includes(role));
 
   if (!hasPermission) {

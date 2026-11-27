@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { BottomNav } from '@/components/layout/bottom-nav';
 import { getNavItemsForRole } from '@/components/layout/nav-config';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { Sidebar } from '@/components/layout/sidebar';
@@ -34,6 +35,8 @@ export function PortalShell({
   children,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Keep Sidebar navigation strictly locked to the current portal's roleName.
   const navItems = getNavItemsForRole(roleName);
 
   return (
@@ -58,10 +61,14 @@ export function PortalShell({
             rightSlot={topbarRightSlot}
           />
         </header>
-        <main className="flex-1">
-          <PageContainer size="standard" padding="default">{children}</PageContainer>
+        <main className="flex-1 pb-20 lg:pb-0">
+          <PageContainer size="standard" padding="default">
+            {children}
+          </PageContainer>
         </main>
       </div>
+
+      <BottomNav items={navItems} activePath={activePath} />
     </div>
   );
 }

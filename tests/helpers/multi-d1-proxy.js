@@ -1,11 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { getPlatformProxy } from 'wrangler';
 import { D1_BINDINGS, getAllDomainDbs } from '@/lib/cloudflare/bindings';
 
-const WRANGLER_BIN = path.resolve(process.cwd(), 'node_modules/.bin/wrangler');
+const require = createRequire(import.meta.url);
+const WRANGLER_BIN = path.resolve(
+  path.dirname(require.resolve('wrangler/package.json')),
+  'bin/wrangler.js'
+);
 
 export const DOMAIN_D1_SPECS = Object.freeze([
   { key: 'IDENTITY', binding: D1_BINDINGS.IDENTITY, dbName: 'sms-d1-identity', seedFile: './seeds/01_identity.sql', tables: 6 },
@@ -19,10 +24,15 @@ export const DOMAIN_D1_SPECS = Object.freeze([
 ]);
 
 function runLocalWrangler(args) {
-  execFileSync(WRANGLER_BIN, args, {
+  execFileSync(process.execPath, [WRANGLER_BIN, ...args], {
     cwd: process.cwd(),
     stdio: 'pipe',
-    env: { ...process.env, CI: 'true' },
+    env: {
+      ...process.env,
+      CI: 'true',
+      WRANGLER_WRITE_LOGS: 'false',
+      WRANGLER_SEND_METRICS: 'false',
+    },
   });
 }
 

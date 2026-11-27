@@ -5,8 +5,10 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
+import { hasAnyRole } from '@/lib/portals';
 
 const STATS = [
   { label: 'Reports', value: '6', subtitle: 'Available' },
@@ -16,16 +18,16 @@ const STATS = [
 ];
 
 const REPORTS = [
-  { name: 'Attendance Summary', desc: 'Daily & period attendance across classes', href: '#' },
-  { name: 'Fee Collection', desc: 'Invoices, payments, outstanding by class', href: '#' },
-  { name: 'Student Performance', desc: 'Exam marks and averages per subject', href: '#' },
-  { name: 'Parent Linkage', desc: 'Verified guardians and linked students', href: '#' },
-  { name: 'Teacher Assignments', desc: 'Faculty, subjects, and class ownership', href: '#' },
-  { name: 'Audit Trail', desc: 'System activity and change history', href: '#' },
+  { name: 'Student Roster', desc: 'All students with lifecycle and class filters', href: '/api/v1/reports/students?format=csv', cta: 'Export CSV' },
+  { name: 'Attendance Summary', desc: 'Daily & period attendance across classes', href: '/api/v1/reports/attendance?format=csv', cta: 'Export CSV' },
+  { name: 'Examinations', desc: 'Exams by session, type, and publish state', href: '/api/v1/reports/examinations?format=csv', cta: 'Export CSV' },
+  { name: 'Outstanding Fees', desc: 'Unpaid and partially paid invoices', href: '/api/v1/reports/fees/outstanding?format=csv', cta: 'Export CSV' },
+  { name: 'Fee Collection', desc: 'Posted and reversed payments', href: '/api/v1/reports/fees/collection?format=csv', cta: 'Export CSV' },
+  { name: 'Audit Trail', desc: 'System activity and change history', href: '/admin/audit-logs', cta: 'View Logs' },
 ];
 
 export default function AdminReportsPage() {
-  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
+  const { sessionData, loading, errorMsg, switchingPortal, handleRetry, handleLogout, switchPortal } = useSession({ portalKey: 'admin' });
 
   if (loading) {
     return (
@@ -47,19 +49,29 @@ export default function AdminReportsPage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'SUPER_ADMIN';
-  const isSuperAdmin = primaryRole === 'SUPER_ADMIN';
+  const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
+  const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle="Reports"
       activePath="/admin/reports"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
+      <PortalRoleGuard
+        sessionData={sessionData}
+        allowedRoles={['SUPER_ADMIN', 'COACHING_ADMIN']}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
+      >
+        <div className="space-y-6">
         <SectionHeader
           title="Reports"
           description="Generate and export institutional analytics and data."
@@ -83,13 +95,14 @@ export default function AdminReportsPage() {
                   href={r.href}
                   className="inline-flex h-9 items-center justify-center rounded-lg bg-blue-600 px-4 text-xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
                 >
-                  Export CSV
+                  {r.cta || 'Export CSV'}
                 </a>
               </CardContent>
             </Card>
           ))}
         </div>
       </div>
+      </PortalRoleGuard>
     </PortalShell>
   );
 }

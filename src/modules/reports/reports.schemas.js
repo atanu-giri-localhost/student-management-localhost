@@ -1,0 +1,58 @@
+import { z } from 'zod';
+import { isoDateSchema, paginationSchema, uuidSchema } from '@/lib/validation/common';
+import { STUDENT_LIFECYCLE_STATUSES } from '@/modules/students/students.schemas';
+import { INVOICE_STATUSES } from '@/modules/finance/finance.schemas';
+
+/**
+ * Query schemas for read-only reporting endpoints under `/api/v1/reports/*`.
+ *
+ * `format` selects between a paginated JSON envelope (`json`) and a downloadable
+ * CSV export (`csv`). `pageSize` is bounded for JSON; CSV exports use a larger
+ * server-side cap applied in the route layer.
+ */
+
+const formatSchema = z.enum(['json', 'csv']).default('json');
+
+export const reportStudentsQuerySchema = paginationSchema.extend({
+  format: formatSchema,
+  search: z.string().trim().max(100).optional(),
+  lifecycleStatus: z.enum(STUDENT_LIFECYCLE_STATUSES).optional(),
+  classId: uuidSchema.optional(),
+  academicSessionId: uuidSchema.optional(),
+  rollNumber: z.string().trim().max(20).optional(),
+});
+
+export const reportAttendanceQuerySchema = paginationSchema.extend({
+  format: formatSchema,
+  academicSessionId: uuidSchema.optional(),
+  classId: uuidSchema.optional(),
+  subjectId: uuidSchema.optional(),
+  registerType: z.enum(['DAILY', 'PERIOD']).optional(),
+  fromDate: isoDateSchema.optional(),
+  toDate: isoDateSchema.optional(),
+});
+
+export const reportExaminationsQuerySchema = paginationSchema.extend({
+  format: formatSchema,
+  academicSessionId: uuidSchema.optional(),
+  examType: z.string().trim().max(50).optional(),
+  isPublished: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+});
+
+export const reportFeesOutstandingQuerySchema = paginationSchema.extend({
+  format: formatSchema,
+  studentId: uuidSchema.optional(),
+  enrollmentId: uuidSchema.optional(),
+  status: z.enum(INVOICE_STATUSES).optional(),
+  billingYear: z.coerce.number().int().min(2000).max(2100).optional(),
+  billingMonth: z.coerce.number().int().min(1).max(12).optional(),
+});
+
+export const reportFeeCollectionQuerySchema = paginationSchema.extend({
+  format: formatSchema,
+  studentId: uuidSchema.optional(),
+  status: z.enum(['POSTED', 'REVERSED']).optional(),
+});

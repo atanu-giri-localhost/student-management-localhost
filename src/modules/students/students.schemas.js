@@ -15,11 +15,15 @@ export const studentIdSchema = uuidSchema;
 export const listStudentsQuerySchema = paginationSchema.extend({
   search: z.string().trim().max(100).optional(),
   lifecycleStatus: z.enum(STUDENT_LIFECYCLE_STATUSES).optional(),
+  classId: uuidSchema.optional(),
+  academicSessionId: uuidSchema.optional(),
+  rollNumber: z.string().trim().max(20).optional(),
 });
 
 export const createStudentSchema = z
   .object({
     userId: uuidSchema.nullable().optional(),
+    loginPhone: e164PhoneSchema.nullable().optional(),
     admissionNumber: nonEmptyTrimmedString(50, 'Admission number'),
     fullName: nonEmptyTrimmedString(150, 'Full name'),
     dateOfBirth: isoDateSchema,
@@ -37,6 +41,8 @@ export const createStudentSchema = z
 
 export const updateStudentSchema = z
   .object({
+    userId: uuidSchema.nullable().optional(),
+    loginPhone: e164PhoneSchema.nullable().optional(),
     fullName: nonEmptyTrimmedString(150, 'Full name').optional(),
     dateOfBirth: isoDateSchema.optional(),
     gender: z.enum(STUDENT_GENDERS).optional(),
@@ -55,5 +61,38 @@ export const updateStudentSchema = z
 export const studentLifecycleSchema = z
   .object({
     lifecycleStatus: z.enum(STUDENT_LIFECYCLE_STATUSES),
+  })
+  .strict();
+
+export const ENROLLMENT_STATUSES = ['ACTIVE', 'PROMOTED', 'REPEATED', 'TRANSFERRED', 'LEFT'];
+
+export const enrollmentIdSchema = uuidSchema;
+
+export const listEnrollmentsQuerySchema = paginationSchema.extend({
+  studentId: uuidSchema.optional(),
+  academicSessionId: uuidSchema.optional(),
+  classId: uuidSchema.optional(),
+  enrollmentStatus: z.enum(ENROLLMENT_STATUSES).optional(),
+});
+
+export const createEnrollmentSchema = z
+  .object({
+    studentId: uuidSchema,
+    academicSessionId: uuidSchema,
+    classId: uuidSchema,
+    rollNumber: z.string().trim().max(20).nullable().optional(),
+    enrollmentStatus: z.enum(ENROLLMENT_STATUSES).default('ACTIVE'),
+    startDate: isoDateSchema,
+    endDate: isoDateSchema.nullable().optional(),
+  })
+  .strict();
+
+export const promoteEnrollmentSchema = z
+  .object({
+    academicSessionId: uuidSchema,
+    classId: uuidSchema,
+    rollNumber: z.string().trim().max(20).nullable().optional(),
+    startDate: isoDateSchema,
+    newStatus: z.enum(['PROMOTED', 'REPEATED', 'ACTIVE']).default('PROMOTED'),
   })
   .strict();

@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
@@ -23,13 +24,21 @@ const TEACHER_QUICK_LINKS = [
 ];
 
 export default function TeacherDashboardPage() {
-  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
+  const {
+    sessionData,
+    loading,
+    errorMsg,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'teacher' });
   const [assignments, setAssignments] = useState([]);
   const [slots, setSlots] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
-  const isAuthorized = hasAnyRole(sessionData, ['TEACHER', 'SUPER_ADMIN', 'COACHING_ADMIN']);
+  const isAuthorized = hasAnyRole(sessionData, ['TEACHER']);
   const teacherProfileId = sessionData?.profiles?.teacherProfileId || null;
 
   useEffect(() => {
@@ -40,7 +49,7 @@ export default function TeacherDashboardPage() {
       setDataLoading(true);
       setDataError('');
       try {
-        const requests = [apiFetch('/api/v1/teacher-assignments?page=1&pageSize=25')];
+        const requests = [apiFetch('/api/v1/teachers/me/assignments')];
         if (teacherProfileId) {
           requests.push(apiFetch(`/api/v1/timetable/teacher/${teacherProfileId}`));
         }
@@ -49,9 +58,12 @@ export default function TeacherDashboardPage() {
 
         if (assignRes.status === 'fulfilled') {
           setAssignments(Array.isArray(assignRes.value?.data) ? assignRes.value.data : []);
+        } else {
+          setDataError(assignRes.reason?.message || 'Unable to load teacher assignments.');
         }
         if (timetableRes && timetableRes.status === 'fulfilled') {
-          setSlots(Array.isArray(timetableRes.value?.data) ? timetableRes.value.data : []);
+          const rawSlots = timetableRes.value?.data?.slots ?? timetableRes.value?.data;
+          setSlots(Array.isArray(rawSlots) ? rawSlots : []);
         }
       } catch (err) {
         if (!cancelled) {
@@ -88,21 +100,28 @@ export default function TeacherDashboardPage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'TEACHER';
-
   if (!isAuthorized) {
     return (
       <PortalShell
-        roleName={primaryRole}
-        roleLabel={primaryRole.replace(/_/g, ' ')}
+        roleName="TEACHER"
+        roleLabel="Teacher"
         pageTitle="Teacher Dashboard"
         activePath="/teacher/dashboard"
         userLabel={sessionData.user.phoneNormalized}
         onLogout={handleLogout}
+        assignedRoles={sessionData.assignedRoles}
+        activeRole={sessionData.activeRole}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
       >
-        <ErrorBanner
-          title="Access restricted"
-          message="Teacher or administrator privileges are required to view this portal."
+        <PortalRoleGuard
+          sessionData={sessionData}
+          allowedRoles={['TEACHER']}
+          targetPortalKey="teacher"
+          targetPortalLabel="Teacher"
+          onSwitchPortal={switchPortal}
+          switchingPortal={switchingPortal}
+          restrictedMessage="Teacher privileges are required to view this portal."
         />
       </PortalShell>
     );
@@ -110,12 +129,16 @@ export default function TeacherDashboardPage() {
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName="TEACHER"
       roleLabel="Teacher"
       pageTitle="Teacher Dashboard"
       activePath="/teacher/dashboard"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
       <div className="space-y-6">
         <SectionHeader
@@ -146,7 +169,7 @@ export default function TeacherDashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle>Assigned Classes & Subjects</CardTitle>
-            <CardDescription>Loaded from GET /api/v1/teacher-assignments</CardDescription>
+            <CardDescription>Loaded from GET /api/v1/teachers/me/assignments</CardDescription>
           </CardHeader>
           <CardContent>
             {dataLoading ? (
@@ -166,7 +189,9 @@ export default function TeacherDashboardPage() {
                     <span className="font-medium text-slate-900 dark:text-slate-100">
                       {item.className || item.classId} — {item.subjectName || item.subjectId}
                     </span>
-                    <Badge variant="info">{item.assignmentRole || 'TEACHER'}</Badge>
+                    <Badge variant="info">
+                      {item.responsibilityCategory || item.assignmentRole || 'REGULAR_TEACHER'}
+                    </Badge>
                   </div>
                 ))}
               </div>

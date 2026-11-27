@@ -73,6 +73,39 @@ export async function findParentById(dbStudents, parentId) {
 }
 
 /**
+ * List parent profiles with bounded pagination and optional search.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbStudents
+ * @param {{ search?: string, limit: number, offset: number }} filters
+ */
+export async function listParentsPaginated(dbStudents, { search, limit, offset }) {
+  const where = [];
+  const params = [];
+  if (search) {
+    where.push('(full_name LIKE ? OR phone_normalized LIKE ?)');
+    const like = `%${search}%`;
+    params.push(like, like);
+  }
+  const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+  const [countRes, rowsRes] = await dbStudents.batch([
+    dbStudents.prepare(`SELECT COUNT(*) AS total FROM parent_profiles ${clause}`).bind(...params),
+    dbStudents
+      .prepare(
+        `SELECT id, user_id, full_name, phone_normalized, email, relationship_type, created_at
+         FROM parent_profiles
+         ${clause}
+         ORDER BY created_at DESC
+         LIMIT ? OFFSET ?`
+      )
+      .bind(...params, limit, offset),
+  ]);
+  return {
+    total: Number(countRes.results[0]?.total ?? 0),
+    parents: (rowsRes.results || []).map(mapParentRow),
+  };
+}
+
+/**
  * List `VERIFIED` linked children for an authenticated parent (`GET /api/v1/parents/my-children`).
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbStudents

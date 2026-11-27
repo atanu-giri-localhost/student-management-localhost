@@ -1,18 +1,306 @@
 'use client';
 
+import { useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { useSession } from '@/lib/auth/use-session';
+import { useApiList } from '@/lib/auth/use-api-list';
+import { usePaginatedList } from '@/lib/auth/use-paginated-list';
+import { useApiSubmit } from '@/lib/auth/use-api-submit';
+import { ListControls } from '@/components/layout/list-controls';
+import { hasAnyRole } from '@/lib/portals';
+
+const EMPTY_FORM = {
+  linkExisting: false,
+  phone: '',
+  loginPhone: '',
+  email: '',
+  fullName: '',
+  relationshipType: 'Father',
+};
+
+function RegisterParentDialog({ open, onClose, onCreated, isSuperAdmin }) {
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, linkExisting: !isSuperAdmin }));
+  const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  function set(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const phone = form.phone.trim();
+    const loginPhone = form.loginPhone.trim() || phone;
+    const parentPayload = {
+      fullName: form.fullName.trim(),
+      phoneNormalized: phone,
+      email: form.email.trim() || null,
+      relationshipType: form.relationshipType,
+    };
+
+    try {
+      if (form.linkExisting || !isSuperAdmin) {
+        await submit('/api/v1/parents', {
+          ...parentPayload,
+          ...(loginPhone !== phone ? { loginPhone } : {}),
+        });
+      } else {
+        let userId = null;
+        try {
+          const userRes = await submit('/api/v1/users', {
+            phone,
+            email: form.email.trim() || null,
+            roles: ['PARENT'],
+            isActive: true,
+          });
+          userId = userRes?.data?.id ?? null;
+        } catch (err) {
+          if (err?.status !== 409) {
+            throw err;
+          }
+        }
+
+        await submit(
+          '/api/v1/parents',
+          userId ? { ...parentPayload, userId } : parentPayload
+        );
+      }
+
+      setForm({ ...EMPTY_FORM, linkExisting: !isSuperAdmin });
+      onCreated?.();
+      onClose();
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  const linkingExisting = form.linkExisting || !isSuperAdmin;
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Register Parent"
+      description="Create a guardian profile linked to a new or existing registered user phone."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+
+        {isSuperAdmin ? (
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={form.linkExisting}
+              onChange={(e) => set('linkExisting', e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+            />
+            Link to existing registered user (by phone)
+          </label>
+        ) : (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Links to an existing login account by phone. Ask a Super Admin to create new user accounts or grant the PARENT role first.
+          </p>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="pphone">Phone</Label>
+            <Input id="pphone" value={form.phone} onChange={(e) => set('phone', e.target.value)} required placeholder="+91…" />
+          </div>
+          {linkingExisting ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="plogin">Existing Login Phone (optional if same)</Label>
+              <Input
+                id="plogin"
+                value={form.loginPhone}
+                onChange={(e) => set('loginPhone', e.target.value)}
+                placeholder="Same as Phone"
+              />
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <Label htmlFor="pemail">Email</Label>
+              <Input id="pemail" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="pfn">Full Name</Label>
+            <Input id="pfn" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="prel">Relationship</Label>
+            <Select id="prel" value={form.relationshipType} onChange={(e) => set('relationshipType', e.target.value)}>
+              <option>Father</option>
+              <option>Mother</option>
+              <option>Guardian</option>
+            </Select>
+          </div>
+        </div>
+
+        {linkingExisting ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Ensure the target user holds the PARENT role in Users &amp; Admins to access the Parent portal.
+          </p>
+        ) : null}
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={loading}>{loading ? 'Registering…' : 'Register Parent'}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function EditParentDialog({ parent, open, onClose, onSaved }) {
+  const [form, setForm] = useState(() => ({
+    fullName: parent?.fullName || '',
+    phone: parent?.phoneNormalized || '',
+    email: parent?.email || '',
+    relationshipType: parent?.relationshipType || 'Father',
+  }));
+  const { submit, loading, errorMsg } = useApiSubmit('PATCH');
+
+  function set(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!parent?.id) return;
+    try {
+      await submit(`/api/v1/parents/${parent.id}`, {
+        fullName: form.fullName.trim(),
+        phoneNormalized: form.phone.trim(),
+        email: form.email.trim() || null,
+        relationshipType: form.relationshipType,
+      });
+      onSaved?.();
+      onClose();
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Edit Parent" description={parent ? `Update ${parent.fullName}'s profile.` : ''}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="ep-name">Full Name</Label>
+            <Input id="ep-name" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ep-phone">Phone</Label>
+            <Input id="ep-phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} required placeholder="+91…" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ep-email">Email</Label>
+            <Input id="ep-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ep-rel">Relationship</Label>
+            <Select id="ep-rel" value={form.relationshipType} onChange={(e) => set('relationshipType', e.target.value)}>
+              <option>Father</option>
+              <option>Mother</option>
+              <option>Guardian</option>
+            </Select>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={loading}>{loading ? 'Saving…' : 'Save Changes'}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function LinkStudentDialog({ parent, open, onClose, onLinked }) {
+  const students = useApiList(open ? '/api/v1/students?pageSize=100' : null);
+  const [studentId, setStudentId] = useState('');
+  const [isPrimary, setIsPrimary] = useState(true);
+  const [verificationStatus, setVerificationStatus] = useState('VERIFIED');
+  const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!parent?.id || !studentId) return;
+    try {
+      await submit(`/api/v1/parents/${parent.id}/students`, {
+        studentId,
+        isPrimary,
+        verificationStatus,
+      });
+      setStudentId('');
+      onLinked?.();
+      onClose();
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Link Student" description={parent ? `Link a student to ${parent.fullName}.` : ''}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        <div className="space-y-1.5">
+          <Label htmlFor="lstudent">Student</Label>
+          <Select id="lstudent" value={studentId} onChange={(e) => setStudentId(e.target.value)} required>
+            <option value="">Select a student…</option>
+            {students.data.map((s) => (
+              <option key={s.id} value={s.id}>{s.fullName} ({s.admissionNumber})</option>
+            ))}
+          </Select>
+          {students.loading ? <p className="text-xs text-slate-500">Loading students…</p> : null}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="lstatus">Verification</Label>
+            <Select id="lstatus" value={verificationStatus} onChange={(e) => setVerificationStatus(e.target.value)}>
+              <option>VERIFIED</option>
+              <option>PENDING</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="lprimary">Primary</Label>
+            <Select id="lprimary" value={isPrimary ? '1' : '0'} onChange={(e) => setIsPrimary(e.target.value === '1')}>
+              <option value="1">Yes</option>
+              <option value="0">No</option>
+            </Select>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={loading || !studentId}>{loading ? 'Linking…' : 'Link Student'}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
 
 export default function AdminParentsPage() {
-  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
+  const { sessionData, loading: sessionLoading, errorMsg: sessionError, switchingPortal, handleRetry, handleLogout, switchPortal } = useSession({ portalKey: 'admin' });
+  const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
+  const list = usePaginatedList(isAuthorized ? '/api/v1/parents' : null, { search: true, pageSize: 25 });
+  const parents = list.data;
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [linkTarget, setLinkTarget] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
 
-  if (loading) {
+  if (sessionLoading) {
     return (
       <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
         <LoadingSkeleton rows={4} />
@@ -20,49 +308,132 @@ export default function AdminParentsPage() {
     );
   }
 
-  if (errorMsg || !sessionData) {
+  if (sessionError || !sessionData) {
     return (
       <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
-        <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
+        <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
       </main>
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'SUPER_ADMIN';
-  const isSuperAdmin = primaryRole === 'SUPER_ADMIN';
+  const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
+  const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
+  const canManage = isAuthorized;
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle="Parents"
       activePath="/admin/parents"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader title="Parents" description="Manage guardian profiles, verification, and child links." />
+      <PortalRoleGuard
+        sessionData={sessionData}
+        allowedRoles={['SUPER_ADMIN', 'COACHING_ADMIN']}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
+      >
+        <div className="space-y-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <SectionHeader title="Parents" description="Manage guardian profiles and link them to students." />
+            {canManage ? (
+              <Button onClick={() => setRegisterOpen(true)} className="shrink-0">Register Parent</Button>
+            ) : null}
+          </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard title="Total Parents" value={list.loading ? '—' : list.total} subtitle="Guardian profiles" />
+          <StatCard title="Loaded" value={list.loading ? '—' : parents.length} subtitle="On this page" />
           <StatCard title="Source" value="D1" subtitle="DB_STUDENTS" />
-          <StatCard title="Access" value="Read-only" subtitle="MVP parent scope" />
           <StatCard title="Linkage" value="Verified" subtitle="parent_students" />
-          <StatCard title="Status" value="Live" subtitle="Request-scoped" />
         </div>
 
         <Card>
           <CardHeader>
             <CardTitle>Parent Directory</CardTitle>
-            <CardDescription>Guardian accounts and their linked students.</CardDescription>
+            <CardDescription>Guardian accounts. Use “Link Student” to connect a child.</CardDescription>
           </CardHeader>
-          <CardContent>
-            <EmptyState
-              title="Parent directory not yet available"
-              description="A parent list endpoint has not been exposed for administrators yet. Parent profiles are created and verified through the students module."
-            />
+          <ListControls
+            searchInput={list.searchInput}
+            onSearchChange={list.setSearchInput}
+            searchPlaceholder="Search by name or phone…"
+            page={list.page}
+            totalPages={list.totalPages}
+            total={list.total}
+            pageSize={list.pageSize}
+            onPageChange={list.setPage}
+            loading={list.loading}
+          />
+          <CardContent className="p-0">
+            {list.loading ? (
+              <div className="p-4"><LoadingSkeleton rows={4} /></div>
+            ) : list.errorMsg ? (
+              <div className="p-4"><ErrorBanner title="Could not load parents" message={list.errorMsg} onRetry={list.reload} /></div>
+            ) : parents.length === 0 ? (
+              <div className="p-4"><EmptyState title="No parents" description="Register a parent to create a guardian account." /></div>
+            ) : (
+              <div className="w-full overflow-x-auto">
+                <table className="w-full min-w-full border-collapse text-left text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3">Name</th>
+                      <th className="px-4 py-3">Phone</th>
+                      <th className="px-4 py-3">Email</th>
+                      <th className="px-4 py-3">Relationship</th>
+                      <th className="px-4 py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    {parents.map((p) => (
+                      <tr key={p.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
+                        <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{p.fullName}</td>
+                        <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{p.phoneNormalized}</td>
+                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{p.email || '—'}</td>
+                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{p.relationshipType}</td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex justify-end gap-2">
+                            {canManage ? (
+                              <Button variant="outline" size="sm" onClick={() => setEditTarget(p)}>Edit</Button>
+                            ) : null}
+                            {canManage ? (
+                              <Button variant="outline" size="sm" onClick={() => setLinkTarget(p)}>Link Student</Button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
+
+      <RegisterParentDialog
+        key={isSuperAdmin ? 'sa' : 'ca'}
+        open={registerOpen}
+        onClose={() => setRegisterOpen(false)}
+        onCreated={list.reload}
+        isSuperAdmin={isSuperAdmin}
+      />
+      {editTarget ? (
+        <EditParentDialog
+          key={editTarget.id}
+          parent={editTarget}
+          open
+          onClose={() => setEditTarget(null)}
+          onSaved={list.reload}
+        />
+      ) : null}
+      <LinkStudentDialog parent={linkTarget} open={Boolean(linkTarget)} onClose={() => setLinkTarget(null)} onLinked={list.reload} />
+      </PortalRoleGuard>
     </PortalShell>
   );
 }

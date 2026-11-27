@@ -4,6 +4,7 @@ import { recordBestEffortAudit } from '@/modules/audit/audit.service';
 import {
   deleteTeacherAssignmentById,
   findActiveAcademicSessionId,
+  findActiveTeacherAssignmentsForSession,
   findTeacherAssignmentById,
   findTeacherById,
   hasActiveTeacherClassAssignment,
@@ -30,20 +31,53 @@ export class TeachersServiceError extends Error {
   }
 }
 
-async function assertActiveUserExists(workerEnv, userId) {
+async function resolveActiveTeacherUserId(workerEnv, { userId, loginPhone }) {
   const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
-  const userRow = await dbIdentity
-    .prepare('SELECT id, is_active FROM users WHERE id = ? LIMIT 1')
-    .bind(userId)
-    .first();
 
-  if (!userRow || userRow.is_active !== 1) {
-    throw new TeachersServiceError(
-      'VALIDATION_ERROR',
-      'Referenced user account does not exist or is inactive.',
-      400
-    );
+  if (userId) {
+    const userRow = await dbIdentity
+      .prepare('SELECT id, phone_normalized, is_active FROM users WHERE id = ? LIMIT 1')
+      .bind(userId)
+      .first();
+
+    if (!userRow || userRow.is_active !== 1) {
+      throw new TeachersServiceError(
+        'VALIDATION_ERROR',
+        'Referenced user account does not exist or is inactive.',
+        400
+      );
+    }
+    if (loginPhone && userRow.phone_normalized !== loginPhone) {
+      throw new TeachersServiceError(
+        'VALIDATION_ERROR',
+        'Provided userId and loginPhone belong to different user accounts.',
+        400
+      );
+    }
+    return userRow.id;
   }
+
+  if (loginPhone) {
+    const userRow = await dbIdentity
+      .prepare('SELECT id, is_active FROM users WHERE phone_normalized = ? LIMIT 1')
+      .bind(loginPhone)
+      .first();
+
+    if (!userRow || userRow.is_active !== 1) {
+      throw new TeachersServiceError(
+        'VALIDATION_ERROR',
+        'No active user account exists for the specified login phone.',
+        400
+      );
+    }
+    return userRow.id;
+  }
+
+  throw new TeachersServiceError(
+    'VALIDATION_ERROR',
+    'Either userId or loginPhone is required to link a teacher profile.',
+    400
+  );
 }
 
 async function assertPhotoFileExists(workerEnv, photoFileId) {
@@ -85,7 +119,10 @@ export async function listTeachersService(dbAcademics, query) {
  * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function createTeacherService(dbAcademics, workerEnv, actorSession, input, meta) {
-  await assertActiveUserExists(workerEnv, input.userId);
+  const resolvedUserId = await resolveActiveTeacherUserId(workerEnv, {
+    userId: input.userId,
+    loginPhone: input.loginPhone,
+  });
   await assertPhotoFileExists(workerEnv, input.photoFileId);
 
   const timestamp = nowIso();
@@ -95,7 +132,7 @@ export async function createTeacherService(dbAcademics, workerEnv, actorSession,
   try {
     await insertTeacherProfile(dbAcademics, {
       id: teacherId,
-      userId: input.userId,
+      userId: resolvedUserId,
       employeeCode: input.employeeCode,
       fullName: input.fullName,
       qualification: input.qualification ?? null,
@@ -122,7 +159,7 @@ export async function createTeacherService(dbAcademics, workerEnv, actorSession,
     entityType: 'TEACHER_PROFILE',
     entityId: teacherId,
     newValues: {
-      userId: input.userId,
+      userId: resolvedUserId,
       employeeCode: input.employeeCode,
       fullName: input.fullName,
       employmentStatus,
@@ -232,6 +269,28 @@ export async function listTeacherAssignmentsService(dbAcademics, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+}
+
+/**
+ * Return the active session-scoped assignments for the authenticated teacher.
+ * Defaults to the active academic session when none is supplied.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
+ * @param {{ profiles?: { teacherProfileId?: string | null } }} session
+ * @param {string} [academicSessionId]
+ */
+export async function getMyTeacherAssignmentsService(dbAcademics, session, academicSessionId) {
+  const teacherProfileId = session?.profiles?.teacherProfileId;
+  if (!teacherProfileId) {
+    throw new TeachersServiceError('FORBIDDEN', 'No teacher profile is linked to this account.', 403);
+  }
+
+  const resolvedSessionId = academicSessionId || (await findActiveAcademicSessionId(dbAcademics));
+  if (!resolvedSessionId) {
+    return [];
+  }
+
+  return await findActiveTeacherAssignmentsForSession(dbAcademics, teacherProfileId, resolvedSessionId);
 }
 
 /**

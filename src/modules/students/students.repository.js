@@ -67,6 +67,32 @@ export async function listStudentsPaginated(dbStudents, filters) {
     params.push(`%${filters.search}%`, `%${filters.search}%`);
   }
 
+  const enrollmentClauses = [];
+  if (filters.classId) {
+    enrollmentClauses.push('e.class_id = ?');
+  }
+  if (filters.academicSessionId) {
+    enrollmentClauses.push('e.academic_session_id = ?');
+  }
+  if (filters.rollNumber) {
+    enrollmentClauses.push('e.roll_number = ?');
+  }
+  if (enrollmentClauses.length > 0) {
+    const enrollmentParams = [];
+    if (filters.classId) enrollmentParams.push(filters.classId);
+    if (filters.academicSessionId) enrollmentParams.push(filters.academicSessionId);
+    if (filters.rollNumber) enrollmentParams.push(filters.rollNumber);
+    where.push(
+      `EXISTS (
+         SELECT 1 FROM enrollments e
+         WHERE e.student_id = students.id
+           AND e.enrollment_status = 'ACTIVE'
+           AND ${enrollmentClauses.join(' AND ')}
+       )`
+    );
+    params.push(...enrollmentParams);
+  }
+
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
 
   const [countRes, rowsRes] = await dbStudents.batch([
@@ -86,10 +112,49 @@ export async function listStudentsPaginated(dbStudents, filters) {
       .bind(...params, filters.limit, filters.offset),
   ]);
 
+  const students = (rowsRes.results || []).map(mapStudentRow);
+
+  await attachActiveEnrollment(dbStudents, students);
+
   return {
     total: Number(countRes.results[0]?.total ?? 0),
-    students: (rowsRes.results || []).map(mapStudentRow),
+    students,
   };
+}
+
+/**
+ * Hydrate each student with their active enrollment's `classId` and `rollNumber`
+ * using a single bounded `IN (...)` query (page size is capped at 100).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbStudents
+ * @param {Array<Record<string, unknown>>} students
+ */
+async function attachActiveEnrollment(dbStudents, students) {
+  if (!Array.isArray(students) || students.length === 0) return;
+
+  const placeholders = students.map(() => '?').join(', ');
+  const { results } = await dbStudents
+    .prepare(
+      `SELECT student_id, class_id, roll_number
+       FROM enrollments
+       WHERE student_id IN (${placeholders})
+         AND enrollment_status = 'ACTIVE'`
+    )
+    .bind(...students.map((s) => s.id))
+    .all();
+
+  const byStudent = new Map();
+  for (const row of results || []) {
+    if (!byStudent.has(row.student_id)) {
+      byStudent.set(row.student_id, row);
+    }
+  }
+
+  for (const student of students) {
+    const enrollment = byStudent.get(student.id);
+    student.classId = enrollment?.class_id ?? null;
+    student.rollNumber = enrollment?.roll_number ?? null;
+  }
 }
 
 /**
@@ -210,6 +275,7 @@ export async function createStudentBatch(dbStudents, { student, auditStatement }
  */
 export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso, auditStatement }) {
   const columnMap = {
+    userId: 'user_id',
     fullName: 'full_name',
     dateOfBirth: 'date_of_birth',
     gender: 'gender',
@@ -235,6 +301,158 @@ export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso
 
   return await dbStudents.batch([
     dbStudents.prepare(`UPDATE students SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
+    auditStatement,
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Enrollments (session-scoped)
+// ---------------------------------------------------------------------------
+
+function mapEnrollmentRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    studentId: row.student_id,
+    academicSessionId: row.academic_session_id,
+    classId: row.class_id,
+    rollNumber: row.roll_number ?? null,
+    enrollmentStatus: row.enrollment_status,
+    startDate: row.start_date,
+    endDate: row.end_date ?? null,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * List enrollments with bounded pagination and optional filters.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbStudents
+ * @param {{ studentId?: string, academicSessionId?: string, classId?: string, enrollmentStatus?: string, limit: number, offset: number }} filters
+ */
+export async function listEnrollmentsPaginated(dbStudents, filters) {
+  const where = [];
+  const params = [];
+
+  if (filters.studentId) {
+    where.push('student_id = ?');
+    params.push(filters.studentId);
+  }
+  if (filters.academicSessionId) {
+    where.push('academic_session_id = ?');
+    params.push(filters.academicSessionId);
+  }
+  if (filters.classId) {
+    where.push('class_id = ?');
+    params.push(filters.classId);
+  }
+  if (filters.enrollmentStatus) {
+    where.push('enrollment_status = ?');
+    params.push(filters.enrollmentStatus);
+  }
+
+  const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+  const [countRes, rowsRes] = await dbStudents.batch([
+    dbStudents.prepare(`SELECT COUNT(*) AS total FROM enrollments ${clause}`).bind(...params),
+    dbStudents
+      .prepare(
+        `SELECT
+           id, student_id, academic_session_id, class_id, roll_number,
+           enrollment_status, start_date, end_date, created_at
+         FROM enrollments
+         ${clause}
+         ORDER BY start_date DESC, created_at DESC
+         LIMIT ? OFFSET ?`
+      )
+      .bind(...params, filters.limit, filters.offset),
+  ]);
+
+  return {
+    total: Number(countRes.results[0]?.total ?? 0),
+    enrollments: (rowsRes.results || []).map(mapEnrollmentRow),
+  };
+}
+
+/**
+ * Fetch a single enrollment by ID.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbStudents
+ * @param {string} enrollmentId
+ */
+export async function findEnrollmentById(dbStudents, enrollmentId) {
+  const row = await dbStudents
+    .prepare(
+      `SELECT
+         id, student_id, academic_session_id, class_id, roll_number,
+         enrollment_status, start_date, end_date, created_at
+       FROM enrollments
+       WHERE id = ?
+       LIMIT 1`
+    )
+    .bind(enrollmentId)
+    .first();
+  return mapEnrollmentRow(row);
+}
+
+/**
+ * Atomically insert an enrollment and write `DB_STUDENTS.audit_outbox`.
+ */
+export async function createEnrollmentBatch(dbStudents, { enrollment, auditStatement }) {
+  return await dbStudents.batch([
+    dbStudents
+      .prepare(
+        `INSERT INTO enrollments (
+           id, student_id, academic_session_id, class_id, roll_number,
+           enrollment_status, start_date, end_date, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        enrollment.id,
+        enrollment.studentId,
+        enrollment.academicSessionId,
+        enrollment.classId,
+        enrollment.rollNumber ?? null,
+        enrollment.enrollmentStatus,
+        enrollment.startDate,
+        enrollment.endDate ?? null,
+        enrollment.createdAt
+      ),
+    auditStatement,
+  ]);
+}
+
+/**
+ * Atomically close the current enrollment and open a new session enrollment (promotion),
+ * writing a single `DB_STUDENTS.audit_outbox` event.
+ */
+export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeStatus, newEnrollment, auditStatement }) {
+  return await dbStudents.batch([
+    dbStudents
+      .prepare(
+        `UPDATE enrollments
+         SET enrollment_status = ?, end_date = ?
+         WHERE id = ?`
+      )
+      .bind(closeStatus, newEnrollment.startDate, enrollmentId),
+    dbStudents
+      .prepare(
+        `INSERT INTO enrollments (
+           id, student_id, academic_session_id, class_id, roll_number,
+           enrollment_status, start_date, end_date, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        newEnrollment.id,
+        newEnrollment.studentId,
+        newEnrollment.academicSessionId,
+        newEnrollment.classId,
+        newEnrollment.rollNumber ?? null,
+        newEnrollment.enrollmentStatus,
+        newEnrollment.startDate,
+        newEnrollment.endDate ?? null,
+        newEnrollment.createdAt
+      ),
     auditStatement,
   ]);
 }
