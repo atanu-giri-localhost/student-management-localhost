@@ -335,7 +335,7 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
   });
 
   it('persists active_role=STUDENT on verifyOtpService(portal: student) and enforces Student Fee Wall, RBAC isolation, and unpublished exam hiding', async () => {
-    const now = new Date('2026-11-28T01:00:00.000Z');
+    const now = new Date(Date.now() - 600_000);
     const otp = '112233';
     await insertPendingOtpChallenge({
       phoneNormalized: MULTI_ROLE_PHONE,
@@ -438,7 +438,7 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
   });
 
   it('isolates teacher, parent, admin (COACHING_ADMIN), and super_admin portals strictly on verifyOtpService and requireAuth', async () => {
-    const baseTime = new Date('2026-11-28T02:00:00.000Z');
+    const baseTime = new Date(Date.now() - 400_000);
 
     // 1. Teacher portal
     await insertPendingOtpChallenge({
@@ -605,7 +605,7 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
   });
 
   it('rejects unheld portal verify with 403 PORTAL_FORBIDDEN and zero sessions while keeping requestOtpService 200 anti-enumeration', async () => {
-    const reqTime = new Date('2026-11-28T03:00:00.000Z');
+    const reqTime = new Date(Date.now() - 130_000);
     const unregisteredRes = await requestOtpService(identityDb, testEnv, {
       phoneNormalized: '+919000077777',
       clientIp: '10.1.0.30',
@@ -709,7 +709,7 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
   });
 
   it('switches held portals via switchSessionPortalService and POST /api/v1/auth/session/portal and rejects unheld portals with 403', async () => {
-    const now = new Date('2026-11-28T04:00:00.000Z');
+    const now = new Date(Date.now() - 5_000);
 
     await insertPendingOtpChallenge({
       phoneNormalized: MULTI_ROLE_PHONE,

@@ -7,7 +7,7 @@ import {
   findActiveTeacherAssignmentsForSession,
   findTeacherAssignmentById,
   findTeacherById,
-  hasActiveTeacherClassAssignment,
+  hasAnyActiveTeacherClassAssignment,
   insertTeacherAssignment,
   insertTeacherProfile,
   listActiveClassRosterPaginated,
@@ -437,7 +437,7 @@ export async function getTeacherClassRosterService(
     );
   }
 
-  const assigned = await hasActiveTeacherClassAssignment(
+  const assigned = await hasAnyActiveTeacherClassAssignment(
     dbAcademics,
     teacherProfileId,
     targetSessionId,

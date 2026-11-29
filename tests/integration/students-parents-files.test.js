@@ -310,14 +310,26 @@ describe('Phase B4 Students, Parents, R2 Files & Audit Outbox Integration', () =
       );
       expect(studentMetaRes.status).toBe(200);
 
-      // Teacher cannot download student file in B4 (403)
+      // Assigned teacher (Priya -> Class 10) can read active Class 10 Aarav's photo (200), but cannot delete (403)
       const teacherFileRes = await getFileRoute(
         new Request(`http://localhost:3000/api/v1/files/${fileId}`, {
           headers: { cookie: `sms_session=${TEACHER_TOKEN}` },
         }),
         { params: { id: fileId } }
       );
-      expect(teacherFileRes.status).toBe(403);
+      expect(teacherFileRes.status).toBe(200);
+
+      const teacherDelRes = await deleteFileRoute(
+        new Request(`http://localhost:3000/api/v1/files/${fileId}`, {
+          method: 'DELETE',
+          headers: {
+            origin: 'http://localhost:3000',
+            cookie: `sms_session=${TEACHER_TOKEN}`,
+          },
+        }),
+        { params: { id: fileId } }
+      );
+      expect(teacherDelRes.status).toBe(403);
 
       // Admin deletes file -> removes from R2 & D1
       const delRes = await deleteFileRoute(
