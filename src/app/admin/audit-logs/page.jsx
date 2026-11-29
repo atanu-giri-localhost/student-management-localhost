@@ -372,19 +372,19 @@ export default function AdminAuditLogsPage() {
         switchingPortal={switchingPortal}
         restrictedMessage="Audit logs and outbox reconciliation are restricted to Super Admins."
       >
-        <div className="space-y-6">
+        <div className="space-y-3.5 sm:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader
               title="Audit Logs & Outbox Reconciliation"
               description="Immutable DB_AUDIT activity trail and domain outbox delivery controls (Super Admin only)."
-              className="mb-0 flex-1 border-b-0 pb-0"
+              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
             />
             <Button onClick={() => handleReconcile()} disabled={reconciling} className="shrink-0">
               {reconciling ? 'Reconciling…' : 'Reconcile All Outboxes'}
             </Button>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
             <StatCard title="Central Audit Events" value={list.loading ? '—' : list.total} subtitle="In DB_AUDIT" />
             <StatCard
               title="Outbox Pending"
@@ -415,7 +415,7 @@ export default function AdminAuditLogsPage() {
                 Refresh Status
               </Button>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
               {reconcileError ? (
                 <ErrorBanner title="Outbox reconciliation failed" message={reconcileError} />
               ) : null}
@@ -430,13 +430,13 @@ export default function AdminAuditLogsPage() {
               ) : outboxState.loading ? (
                 <LoadingSkeleton rows={2} />
               ) : (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
                   {outboxState.domains.map((d) => (
                     <div
                       key={d.domain}
                       className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
                           {d.domain}
                         </span>
@@ -464,7 +464,7 @@ export default function AdminAuditLogsPage() {
           </Card>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>Activity Trail</CardTitle>
               <CardDescription>Search and inspect redacted old/new change snapshots.</CardDescription>
             </CardHeader>

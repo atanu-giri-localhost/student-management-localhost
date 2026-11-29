@@ -277,8 +277,8 @@ export default function AdminExaminationsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-6">
-          <SectionHeader
+        <div className="space-y-3.5 sm:space-y-6">
+          <SectionHeader className="hidden sm:flex"
             title="Examinations & Performance"
             description="Schedule exams, configure papers, record marks, publish printable report cards, and manage grading scales."
           />
@@ -287,7 +287,7 @@ export default function AdminExaminationsPage() {
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
             <StatCard title="Total Exams" value={totalExamsLookup.loading ? '—' : totalExams} subtitle="All sessions" />
             <StatCard title="Published" value={publishedExamsLookup.loading ? '—' : publishedTotal} subtitle="Visible to students/parents" />
             <StatCard title="Draft" value={totalExamsLookup.loading || publishedExamsLookup.loading ? '—' : draftTotal} subtitle="Unpublished" />
@@ -469,7 +469,7 @@ export default function AdminExaminationsPage() {
 
           {/* TAB 2: EXAM SUBJECTS & MARKS ENTRY */}
           {activeTab === 'marks' ? (
-            <div className="space-y-6">
+            <div className="space-y-3.5 sm:space-y-6">
               <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
@@ -484,7 +484,7 @@ export default function AdminExaminationsPage() {
                     + Add Exam Subject
                   </Button>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="mk-exam">Examination</Label>
@@ -611,13 +611,13 @@ export default function AdminExaminationsPage() {
 
           {/* TAB 3: CLASS RESULTS & REPORT CARDS */}
           {activeTab === 'results' ? (
-            <div className="space-y-6">
+            <div className="space-y-3.5 sm:space-y-6">
               <Card className="print:hidden">
-                <CardHeader>
+                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                   <CardTitle>Class Results Sheet</CardTitle>
                   <CardDescription>Consolidated grades, percentages, and printable student report cards (`OD-09`).</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="res-exam">Examination</Label>
@@ -785,7 +785,7 @@ export default function AdminExaminationsPage() {
 
           {/* TAB 4: GRADING SCALES & DAILY PERFORMANCE */}
           {activeTab === 'scales' ? (
-            <div className="space-y-6">
+            <div className="space-y-3.5 sm:space-y-6">
               <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
@@ -1241,7 +1241,7 @@ function ExamSubjectDialog({ mode, item, exam, classes, subjects, onClose, onSav
             </div>
           </div>
         ) : null}
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
           <div className="space-y-1.5">
             <Label htmlFor="es-date">Exam Date</Label>
             <Input id="es-date" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} required />

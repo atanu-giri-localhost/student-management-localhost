@@ -289,8 +289,8 @@ export default function AdminTimetablePage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-6">
-          <SectionHeader
+        <div className="space-y-3.5 sm:space-y-6">
+          <SectionHeader className="hidden sm:flex"
             title="Timetable & Academic Calendar"
             description="Configure weekly Mon–Sat schedules with conflict detection, manage rooms, and maintain holiday calendars."
           />
@@ -299,7 +299,7 @@ export default function AdminTimetablePage() {
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
             <StatCard title="Active Session" value={activeSession?.name || 'None'} subtitle="Timetable scope" />
             <StatCard title="Scheduled Slots" value={sessionSlots.loading ? '—' : sessionSlots.total} subtitle="In selected session" />
             <StatCard title="Rooms" value={rooms.loading ? '—' : rooms.total} subtitle="Classrooms & labs" />
@@ -354,8 +354,8 @@ export default function AdminTimetablePage() {
                   + Add Slot
                 </Button>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-3">
+              <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
+                <div className="grid grid-cols-3 gap-2 sm:gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="tt-session">Academic Session</Label>
                     <Select id="tt-session" value={effectiveSessionId} onChange={(e) => setMatrixSessionId(e.target.value)}>

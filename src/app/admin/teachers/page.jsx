@@ -346,9 +346,9 @@ export default function AdminTeachersPage() {
           restrictedMessage="Teacher management is restricted to institute administrators."
         />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-3.5 sm:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHeader title="Teachers" description="Manage faculty profiles, photos, and session-scoped class/subject assignments." />
+            <SectionHeader className="hidden sm:flex" title="Teachers" description="Manage faculty profiles, photos, and session-scoped class/subject assignments." />
             <Button onClick={() => setDialogOpen(true)} className="shrink-0">Register Teacher</Button>
           </div>
 
@@ -356,7 +356,7 @@ export default function AdminTeachersPage() {
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
             <StatCard title="Total Teachers" value={totalLookup.loading ? '—' : totalTeachers} subtitle="Faculty profiles" />
             <StatCard title="Active Faculty" value={activeLookup.loading ? '—' : activeTeachers} subtitle="Currently teaching" />
             <StatCard title="Inactive / Left" value={totalLookup.loading || activeLookup.loading ? '—' : inactiveOrLeft} subtitle="Non-active status" />
@@ -364,7 +364,7 @@ export default function AdminTeachersPage() {
           </div>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>Faculty Directory</CardTitle>
               <CardDescription>Click a teacher name to edit profile, upload R2 photo, or manage class/subject assignments.</CardDescription>
             </CardHeader>

@@ -460,8 +460,8 @@ export default function AdminAttendancePage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-6">
-          <SectionHeader
+        <div className="space-y-3.5 sm:space-y-6">
+          <SectionHeader className="hidden sm:flex"
             title="Attendance"
             description="Create, mark, lock/unlock, summarize, and audit dual daily & period attendance registers."
           />
@@ -470,7 +470,7 @@ export default function AdminAttendancePage() {
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
             <StatCard title="Daily Registers" value={dailyRegisters.loading ? '—' : dailyRegisters.total} subtitle="Institutional days" />
             <StatCard title="Period Registers" value={periodRegisters.loading ? '—' : periodRegisters.total} subtitle="Subject sessions" />
             <StatCard
@@ -505,7 +505,7 @@ export default function AdminAttendancePage() {
 
           {/* TAB 1: DAILY REGISTERS */}
           {activeTab === 'daily' ? (
-            <div className="space-y-6">
+            <div className="space-y-3.5 sm:space-y-6">
               <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
@@ -662,7 +662,7 @@ export default function AdminAttendancePage() {
                       </Button>
                     </div>
                   </CardHeader>
-                  <CardContent className="space-y-4">
+                  <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
                     {activeDailyRegister.isLocked ? (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
                         Register is locked. Direct roll call edits are disabled — use <strong>Audit Corrections</strong> or click <strong>Unlock Register</strong>.
@@ -720,7 +720,7 @@ export default function AdminAttendancePage() {
 
           {/* TAB 2: PERIOD REGISTERS */}
           {activeTab === 'period' ? (
-            <div className="space-y-6">
+            <div className="space-y-3.5 sm:space-y-6">
               <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
@@ -890,7 +890,7 @@ export default function AdminAttendancePage() {
                       </Button>
                     </div>
                   </CardHeader>
-                  <CardContent className="space-y-4">
+                  <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
                     {activePeriodRegister.isLocked ? (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
                         Period register is locked. Use Audit Corrections or Unlock Register to modify marks.
@@ -920,7 +920,7 @@ export default function AdminAttendancePage() {
           {/* TAB 3: ATTENDANCE SUMMARY */}
           {activeTab === 'summary' ? (
             <Card>
-              <CardHeader>
+              <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                 <CardTitle>Attendance Summary</CardTitle>
                 <CardDescription>
                   Session-scoped attendance breakdown (`(Present + Late) / Total` per `OD-08`).

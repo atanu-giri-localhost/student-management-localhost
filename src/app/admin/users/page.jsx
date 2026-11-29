@@ -504,7 +504,7 @@ function UserDetailDialog({ userId, open, onClose }) {
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Linked Domain Profiles</p>
             <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <span className="text-slate-600 dark:text-slate-400">Student Profile</span>
                 {detail.profiles?.studentId ? (
                   <Link
@@ -517,7 +517,7 @@ function UserDetailDialog({ userId, open, onClose }) {
                   <span className="text-xs text-slate-400">Not linked</span>
                 )}
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <span className="text-slate-600 dark:text-slate-400">Teacher Profile</span>
                 {detail.profiles?.teacherProfileId ? (
                   <Link
@@ -530,7 +530,7 @@ function UserDetailDialog({ userId, open, onClose }) {
                   <span className="text-xs text-slate-400">Not linked</span>
                 )}
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <span className="text-slate-600 dark:text-slate-400">Parent Profile</span>
                 {detail.profiles?.parentProfileId ? (
                   <Link
@@ -635,12 +635,12 @@ export default function AdminUsersPage() {
           restrictedMessage="User management is restricted to Super Admins."
         />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-3.5 sm:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader
               title="Users & Admins"
               description="Manage login accounts, portal roles, activation status, and active sessions (Super Admin only)."
-              className="mb-0 flex-1 border-b-0 pb-0"
+              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
             />
             <Button onClick={() => setDialogOpen(true)} className="shrink-0">
               Create User
@@ -653,7 +653,7 @@ export default function AdminUsersPage() {
             </p>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
             <StatCard title="Total Users" value={list.loading ? '—' : list.total} subtitle="All accounts" />
             <StatCard
               title="Active Accounts"
@@ -668,7 +668,7 @@ export default function AdminUsersPage() {
           </div>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>All Users</CardTitle>
               <CardDescription>Login accounts, assigned roles, and session controls.</CardDescription>
             </CardHeader>

@@ -219,7 +219,7 @@ export default function AdminTeacherDetailPage() {
             <EmptyState title="Teacher not found" description="This teacher may have been removed or is outside your scope." />
           ) : (
             <>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
                 <StatCard title="Employee Code" value={teacher.employeeCode} subtitle="Permanent ID" />
                 <StatCard title="Status" value={teacher.employmentStatus} subtitle="Employment" />
                 <StatCard title="Assignments" value={String(assignments.length)} subtitle="Total mapped" />
@@ -234,7 +234,7 @@ export default function AdminTeacherDetailPage() {
                   </CardTitle>
                   <CardDescription>Teacher profile and login linkage.</CardDescription>
                 </CardHeader>
-                <CardContent className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4 lg:grid-cols-3">
                   <Field label="Qualification" value={teacher.qualification} />
                   <Field label="Specialization" value={teacher.specialization} />
                   <Field label="Joining Date" value={teacher.joiningDate} mono />

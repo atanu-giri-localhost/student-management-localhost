@@ -168,7 +168,7 @@ export default function TeacherAttendancePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -176,7 +176,7 @@ export default function TeacherAttendancePage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
       </main>
     );
@@ -218,8 +218,8 @@ export default function TeacherAttendancePage() {
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
     >
-      <div className="space-y-6">
-        <SectionHeader title="Attendance" description="Mark daily attendance for your assigned classes." />
+      <div className="space-y-3.5 sm:space-y-6">
+        <SectionHeader className="hidden sm:flex" title="Attendance" description="Mark daily attendance for your assigned classes." />
 
         {assignmentsError ? <ErrorBanner title="Unable to load classes" message={assignmentsError} /> : null}
         {dataError ? <ErrorBanner title="Attendance error" message={dataError} /> : null}
@@ -243,7 +243,7 @@ export default function TeacherAttendancePage() {
           />
         ) : (
           <Card>
-            <CardHeader>
+            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>Mark Daily Attendance</CardTitle>
               <CardDescription>Select a class and date, then mark the roster.</CardDescription>
             </CardHeader>

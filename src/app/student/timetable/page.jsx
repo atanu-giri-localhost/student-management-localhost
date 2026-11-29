@@ -15,6 +15,11 @@ import { hasAnyRole } from '@/lib/portals';
 
 const DAY_NAMES = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+function getDefaultDayOfWeek() {
+  const jsDay = new Date().getDay();
+  return jsDay >= 1 && jsDay <= 6 ? jsDay : 1;
+}
+
 export default function StudentTimetablePage() {
   const {
     sessionData,
@@ -26,6 +31,7 @@ export default function StudentTimetablePage() {
     switchPortal,
   } = useSession({ portalKey: 'student' });
   const [slots, setSlots] = useState([]);
+  const [selectedDay, setSelectedDay] = useState(getDefaultDayOfWeek);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
@@ -74,9 +80,29 @@ export default function StudentTimetablePage() {
     return map;
   }, [slots]);
 
+  const hasSunday = useMemo(
+    () => slots.some((slot) => Number(slot.dayOfWeek) === 7),
+    [slots]
+  );
+
+  const activeDays = useMemo(
+    () => (hasSunday ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6]),
+    [hasSunday]
+  );
+
+  const resolvedSelectedDay = !hasSunday && selectedDay === 7 ? 1 : selectedDay;
+
+  const daySlots = useMemo(
+    () =>
+      slots
+        .filter((slot) => Number(slot.dayOfWeek) === resolvedSelectedDay)
+        .sort((a, b) => Number(a.periodNumber || 0) - Number(b.periodNumber || 0)),
+    [slots, resolvedSelectedDay]
+  );
+
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -84,7 +110,7 @@ export default function StudentTimetablePage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4 sm:py-6">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
@@ -134,10 +160,11 @@ export default function StudentTimetablePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
+      <div className="space-y-3.5 sm:space-y-6">
         <SectionHeader
           title="Timetable"
           description="Your weekly class timetable."
+          className="hidden sm:flex"
         />
 
         {dataError ? <ErrorBanner title="Timetable unavailable" message={dataError} /> : null}
@@ -147,25 +174,102 @@ export default function StudentTimetablePage() {
             title="No student profile linked"
             description="An active student profile is required to view your class timetable."
           />
+        ) : dataLoading ? (
+          <LoadingSkeleton rows={5} />
+        ) : slots.length === 0 ? (
+          <EmptyState
+            title="No timetable slots scheduled"
+            description="Your class timetable has not been published yet."
+          />
         ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>Weekly Schedule</CardTitle>
-              <CardDescription>Your weekly class schedule.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {dataLoading ? (
-                <LoadingSkeleton rows={5} />
-              ) : slots.length === 0 ? (
-                <EmptyState
-                  title="No timetable slots scheduled"
-                  description="Your class timetable has not been published yet."
-                />
+          <>
+            <div className="md:hidden space-y-3">
+              <div
+                role="tablist"
+                aria-label="Select day of week"
+                className={`grid gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-900 ${
+                  hasSunday ? 'grid-cols-7' : 'grid-cols-6'
+                }`}
+              >
+                {activeDays.map((dayNum) => {
+                  const isActive = resolvedSelectedDay === dayNum;
+                  return (
+                    <button
+                      key={dayNum}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setSelectedDay(dayNum)}
+                      className={`rounded-lg py-1.5 text-center text-xs font-medium transition-colors ${
+                        isActive
+                          ? 'bg-blue-600 text-white shadow-sm dark:bg-blue-500'
+                          : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {DAY_NAMES[dayNum]}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {daySlots.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                  No classes scheduled for {DAY_NAMES[resolvedSelectedDay]}.
+                </div>
               ) : (
-                <WeeklyMatrix schedule={scheduleMap} />
+                <div className="space-y-2.5">
+                  {daySlots.map((slot, idx) => {
+                    const subjectLabel = slot.subject?.name || slot.subjectName || slot.subjectId || 'Subject';
+                    const timeRange =
+                      slot.startTime && slot.endTime
+                        ? `${slot.startTime}–${slot.endTime}`
+                        : slot.startTime || null;
+                    const roomLabel = slot.roomName || slot.roomId || null;
+                    const teacherLabel = slot.teacher?.fullName || slot.teacherName || null;
+
+                    return (
+                      <div
+                        key={slot.id || `${slot.dayOfWeek}-${slot.periodNumber}-${idx}`}
+                        className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                      >
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="inline-flex shrink-0 items-center rounded-md bg-blue-50 px-2 py-0.5 font-mono text-xs font-semibold text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
+                              P{slot.periodNumber}
+                            </span>
+                            <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              {subjectLabel}
+                            </span>
+                          </div>
+                          {timeRange ? (
+                            <span className="shrink-0 font-mono text-xs text-slate-500 dark:text-slate-400">
+                              {timeRange}
+                            </span>
+                          ) : null}
+                        </div>
+                        {roomLabel || teacherLabel ? (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
+                            {teacherLabel ? <span>{teacherLabel}</span> : null}
+                            {roomLabel ? <span>Room: {roomLabel}</span> : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+
+            <Card className="hidden md:block">
+              <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+                <CardTitle>Weekly Schedule</CardTitle>
+                <CardDescription>Your weekly class schedule.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <WeeklyMatrix schedule={scheduleMap} />
+              </CardContent>
+            </Card>
+          </>
         )}
       </div>
     </PortalShell>

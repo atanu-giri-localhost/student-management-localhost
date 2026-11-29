@@ -234,12 +234,12 @@ export default function AdminNewStudentPage() {
           restrictedMessage="Student management is restricted to institute administrators."
         />
       ) : (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between gap-3">
+        <div className="space-y-3.5 sm:space-y-6">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
             <SectionHeader
               title="Register Student"
               description="Admit a new student with optional initial class enrollment and guardian linking."
-              className="mb-0 flex-1 border-b-0 pb-0"
+              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
             />
             <Link href="/admin/students" className="shrink-0 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
               ← Back
@@ -247,7 +247,7 @@ export default function AdminNewStudentPage() {
           </div>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>Student Details</CardTitle>
               <CardDescription>Fields marked required must be completed. Upload photos/documents on the student detail page after saving.</CardDescription>
             </CardHeader>

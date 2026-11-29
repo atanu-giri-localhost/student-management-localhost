@@ -65,7 +65,7 @@ export default function TeacherTimetablePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -73,7 +73,7 @@ export default function TeacherTimetablePage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
       </main>
     );
@@ -126,22 +126,22 @@ export default function TeacherTimetablePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader title="My Timetable" description="Your weekly teaching schedule for the active session." />
+      <div className="space-y-3.5 sm:space-y-6">
+        <SectionHeader className="hidden sm:flex" title="My Timetable" description="Your weekly teaching schedule for the active session." />
 
         {dataError ? <ErrorBanner title="Unable to load timetable" message={dataError} /> : null}
         {!teacherProfileId && !dataError ? (
           <ErrorBanner title="No teacher profile" message="A teacher profile is not linked to this account." />
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
           <StatCard title="Weekly Slots" value={dataLoading ? '…' : String(slots.length)} subtitle="Scheduled periods" />
           <StatCard title="Days" value={dataLoading ? '…' : String(days.length)} subtitle="With classes" />
           <StatCard title="Source" value="D1" subtitle="DB_TIMETABLE" />
         </div>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Weekly Schedule</CardTitle>
             <CardDescription>Loaded from GET /api/v1/timetable/teacher/{'{teacherId}'}</CardDescription>
           </CardHeader>

@@ -32,7 +32,7 @@ export default function TeacherPerformancePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -40,7 +40,7 @@ export default function TeacherPerformancePage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
       </main>
     );
@@ -86,17 +86,17 @@ export default function TeacherPerformancePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader title="Performance Records" description="Performance evaluations you have recorded for your classes." />
+      <div className="space-y-3.5 sm:space-y-6">
+        <SectionHeader className="hidden sm:flex" title="Performance Records" description="Performance evaluations you have recorded for your classes." />
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
           <StatCard title="Total" value={list.loading ? '—' : list.total} subtitle="Records" />
           <StatCard title="Loaded" value={list.loading ? '—' : records.length} subtitle="On this page" />
           <StatCard title="Source" value="D1" subtitle="DB_PERFORMANCE" />
         </div>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Evaluations</CardTitle>
             <CardDescription>Loaded from GET /api/v1/performance/records</CardDescription>
           </CardHeader>
