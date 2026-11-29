@@ -74,7 +74,7 @@ export function PortalShell({
           />
         </div>
         <main className="flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-6">
-          <PageContainer size="standard" padding="default">
+          <PageContainer size="full" padding="default">
             {children}
           </PageContainer>
         </main>

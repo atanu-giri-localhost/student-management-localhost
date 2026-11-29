@@ -57,6 +57,11 @@ export default function AdminStudentDetailPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [lifecycle, setLifecycle] = useState('');
   const [editOpen, setEditOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [customPassword, setCustomPassword] = useState('');
+  const [passwordMsg, setPasswordMsg] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordErr, setPasswordErr] = useState('');
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [promoteTarget, setPromoteTarget] = useState(null);
   const [linkGuardianOpen, setLinkGuardianOpen] = useState(false);
@@ -220,13 +225,105 @@ export default function AdminStudentDetailPage() {
             />
             <div className="flex shrink-0 items-center gap-3">
               {student ? (
-                <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
+                <>
+                  {student.userId ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setPasswordErr('');
+                        setPasswordMsg('');
+                        setCustomPassword('');
+                        setPasswordOpen(true);
+                      }}
+                    >
+                      Password
+                    </Button>
+                  ) : null}
+                  <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
+                </>
               ) : null}
               <Link href="/admin/students" className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
                 ← Back
               </Link>
             </div>
           </div>
+
+          {passwordOpen && student ? (
+            <Dialog
+              open
+              onClose={() => setPasswordOpen(false)}
+              title={`Student Password — ${student.fullName}`}
+              description="Initial password is the student's Date of Birth (DDMMYYYY)."
+            >
+              <div className="space-y-4">
+                {passwordErr ? <p className="text-sm text-rose-600 dark:text-rose-400">{passwordErr}</p> : null}
+                {passwordMsg ? <p className="text-sm text-emerald-600 dark:text-emerald-400">{passwordMsg}</p> : null}
+                <div className="space-y-1.5">
+                  <Label htmlFor="stu-new-pass">Set Custom Password</Label>
+                  <Input
+                    id="stu-new-pass"
+                    type="password"
+                    minLength={6}
+                    value={customPassword}
+                    onChange={(e) => setCustomPassword(e.target.value)}
+                    placeholder="At least 6 characters"
+                  />
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 pt-2">
+                  <Button type="button" variant="outline" onClick={() => setPasswordOpen(false)}>
+                    Close
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={passwordBusy}
+                    onClick={async () => {
+                      setPasswordBusy(true);
+                      setPasswordErr('');
+                      setPasswordMsg('');
+                      try {
+                        await apiFetch(`/api/v1/students/${student.id}/password`, {
+                          method: 'POST',
+                          body: JSON.stringify({ resetToDob: true }),
+                        });
+                        setPasswordMsg('Password reset to DOB (DDMMYYYY).');
+                      } catch (err) {
+                        setPasswordErr(err?.message || 'Unable to reset password.');
+                      } finally {
+                        setPasswordBusy(false);
+                      }
+                    }}
+                  >
+                    Reset to DOB
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={passwordBusy || customPassword.length < 6}
+                    onClick={async () => {
+                      setPasswordBusy(true);
+                      setPasswordErr('');
+                      setPasswordMsg('');
+                      try {
+                        await apiFetch(`/api/v1/students/${student.id}/password`, {
+                          method: 'POST',
+                          body: JSON.stringify({ password: customPassword }),
+                        });
+                        setCustomPassword('');
+                        setPasswordMsg('Custom password saved.');
+                      } catch (err) {
+                        setPasswordErr(err?.message || 'Unable to update password.');
+                      } finally {
+                        setPasswordBusy(false);
+                      }
+                    }}
+                  >
+                    {passwordBusy ? 'Saving…' : 'Save Password'}
+                  </Button>
+                </div>
+              </div>
+            </Dialog>
+          ) : null}
 
           {loading ? (
             <LoadingSkeleton rows={6} />

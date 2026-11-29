@@ -1,3 +1,4 @@
+import { formatDobPassword, hashPassword } from '@/lib/auth/crypto';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
@@ -114,10 +115,43 @@ async function resolveStudentLinkedUserId(workerEnv, { userId, loginPhone }) {
  * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function createStudentService(dbStudents, workerEnv, actorSession, input, meta) {
-  const resolvedUserId = await resolveStudentLinkedUserId(workerEnv, {
+  let resolvedUserId = await resolveStudentLinkedUserId(workerEnv, {
     userId: input.userId,
     loginPhone: input.loginPhone,
   });
+
+  if (resolvedUserId === undefined && input.autoCreateLogin) {
+    const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
+    const studentRole = await dbIdentity
+      .prepare("SELECT id FROM roles WHERE name = 'STUDENT' LIMIT 1")
+      .first();
+    if (!studentRole?.id) {
+      throw new StudentsServiceError('INTERNAL_ERROR', 'STUDENT role is not configured in DB_IDENTITY.', 500);
+    }
+
+    const newUserId = crypto.randomUUID();
+    const randomSuffix = String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10, '0');
+    const syntheticPhone = `+99${Date.now().toString().slice(-6)}${randomSuffix.slice(0, 7)}`;
+    const timestampNow = nowIso();
+    const dobPassword = formatDobPassword(input.dateOfBirth);
+    const initialPasswordHash = dobPassword ? await hashPassword(dobPassword) : null;
+
+    await dbIdentity.batch([
+      dbIdentity
+        .prepare(
+          `INSERT INTO users (id, phone_normalized, email, is_active, password_hash, created_at, updated_at)
+           VALUES (?, ?, NULL, 1, ?, ?, ?)`
+        )
+        .bind(newUserId, syntheticPhone, initialPasswordHash, timestampNow, timestampNow),
+      dbIdentity
+        .prepare(
+          `INSERT INTO user_roles (id, user_id, role_id, created_at)
+           VALUES (?, ?, ?, ?)`
+        )
+        .bind(crypto.randomUUID(), newUserId, studentRole.id, timestampNow),
+    ]);
+    resolvedUserId = newUserId;
+  }
 
   if (input.photoFileId) {
     const fileRow = await dbStudents
@@ -170,6 +204,27 @@ export async function createStudentService(dbStudents, workerEnv, actorSession, 
       );
     }
     throw error;
+  }
+
+  if (resolvedUserId && studentFields.dateOfBirth) {
+    try {
+      const dobPassword = formatDobPassword(studentFields.dateOfBirth);
+      if (dobPassword) {
+        const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
+        const initialHash = await hashPassword(dobPassword);
+        await dbIdentity
+          .prepare(
+            `UPDATE users
+             SET password_hash = COALESCE(password_hash, ?),
+                 updated_at = ?
+             WHERE id = ?`
+          )
+          .bind(initialHash, timestamp, resolvedUserId)
+          .run();
+      }
+    } catch {
+      /* Student record is already persisted; login also supports lazy DOB verification. */
+    }
   }
 
   return await findStudentById(dbStudents, studentId);

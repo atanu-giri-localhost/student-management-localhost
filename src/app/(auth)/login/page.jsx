@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import {
   probeActiveSession,
   resetClientSessionCache,
@@ -42,8 +43,14 @@ function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const portal = getPortalByKey(searchParams.get('portal'));
+  const isStudentPortal = portal?.key === 'student';
 
   const [phoneInput, setPhoneInput] = useState('');
+  const [classOptions, setClassOptions] = useState([]);
+  const [classesLoaded, setClassesLoaded] = useState(false);
+  const [classId, setClassId] = useState('');
+  const [rollNumber, setRollNumber] = useState('');
+  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -65,6 +72,32 @@ function LoginFormContent() {
       cancelled = true;
     };
   }, []);
+
+  const classesLoading = isStudentPortal && !classesLoaded;
+
+  useEffect(() => {
+    if (!isStudentPortal || classesLoaded) return undefined;
+    let cancelled = false;
+    fetch('/api/v1/auth/student/classes')
+      .then((res) => res.json().catch(() => null))
+      .then((payload) => {
+        if (cancelled) return;
+        const rows = Array.isArray(payload?.data) ? payload.data : [];
+        setClassOptions(rows);
+        if (rows[0]?.id) {
+          setClassId((prev) => prev || rows[0].id);
+        }
+      })
+      .catch(() => {
+        /* handled by empty select state */
+      })
+      .finally(() => {
+        if (!cancelled) setClassesLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isStudentPortal, classesLoaded]);
 
   async function handleContinueToPortal(targetRole) {
     if (!portal || !activeSession) return;
@@ -98,6 +131,40 @@ function LoginFormContent() {
   async function handleSubmit(event) {
     event.preventDefault();
     setErrorMsg('');
+
+    if (isStudentPortal) {
+      if (!classId || !rollNumber.trim() || !password) {
+        setErrorMsg('Please select your class and enter your roll number and password.');
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        const response = await fetch('/api/v1/auth/student/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            classId,
+            rollNumber: rollNumber.trim(),
+            password,
+          }),
+        });
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          setErrorMsg(payload?.error?.message || 'Invalid class, roll number, or password.');
+          return;
+        }
+
+        resetClientSessionCache();
+        router.push('/student/dashboard');
+      } catch {
+        setErrorMsg('Network error while signing in. Please try again.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     let normalizedPhone;
     try {
@@ -199,7 +266,7 @@ function LoginFormContent() {
 
                   <div className="mt-8 flex items-center gap-2 border-t border-white/10 pt-4 text-xs text-slate-400">
                     <LockIcon className="h-4 w-4" />
-                    WhatsApp OTP. No password required.
+                    {isStudentPortal ? 'Roll Number & Password sign in.' : 'WhatsApp OTP. No password required.'}
                   </div>
                 </div>
               </aside>
@@ -308,9 +375,11 @@ function LoginFormContent() {
                         {portal ? `Sign in as ${portal.title}` : 'Sign in to your portal'}
                       </h1>
                       <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
-                        {portal
-                          ? `Enter the WhatsApp number registered to your ${portal.title.toLowerCase()} account. We will send a 6-digit code.`
-                          : 'Enter the WhatsApp number registered with the institute. We will send a 6-digit code.'}
+                        {isStudentPortal
+                          ? 'Select your class and enter your roll number and password.'
+                          : portal
+                            ? `Enter the WhatsApp number registered to your ${portal.title.toLowerCase()} account. We will send a 6-digit code.`
+                            : 'Enter the WhatsApp number registered with the institute. We will send a 6-digit code.'}
                       </p>
                     </div>
 
@@ -321,37 +390,105 @@ function LoginFormContent() {
                     ) : null}
 
                     <form onSubmit={handleSubmit} className="mt-5 space-y-3">
-                      <div className="space-y-2">
-                        <Label htmlFor="phone-input" required>
-                          WhatsApp number
-                        </Label>
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex h-10 shrink-0 items-center rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                            +91
-                          </span>
-                          <div className="min-w-0 flex-1">
+                      {isStudentPortal ? (
+                        <>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="student-class" required>
+                              Class
+                            </Label>
+                            <Select
+                              id="student-class"
+                              value={classId}
+                              onChange={(event) => setClassId(event.target.value)}
+                              disabled={classesLoading}
+                              required
+                            >
+                              <option value="">
+                                {classesLoading ? 'Loading classes...' : 'Select your class...'}
+                              </option>
+                              {classOptions.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}{c.section ? ` - ${c.section}` : ''}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <Label htmlFor="student-roll" required>
+                              Roll Number
+                            </Label>
                             <Input
-                              id="phone-input"
-                              type="tel"
-                              inputMode="numeric"
-                              autoComplete="tel"
-                              placeholder="98765 43210"
-                              value={phoneInput}
-                              onChange={(event) => setPhoneInput(sanitizePhoneInput(event.target.value))}
+                              id="student-roll"
+                              type="text"
+                              autoComplete="username"
+                              placeholder="e.g. 01 or 10A-01"
+                              value={rollNumber}
+                              onChange={(event) => setRollNumber(event.target.value)}
                               hasError={Boolean(errorMsg)}
-                              aria-describedby="phone-help"
                               required
                             />
                           </div>
-                        </div>
-                        <p id="phone-help" className="text-xs text-slate-500 dark:text-slate-400">
-                          10-digit mobile number registered with the institute.
-                        </p>
-                      </div>
 
-                      <Button type="submit" disabled={submitting} className="w-full">
-                        {submitting ? 'Sending OTP...' : 'Send WhatsApp OTP'}
-                      </Button>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="student-password" required>
+                              Password
+                            </Label>
+                            <Input
+                              id="student-password"
+                              type="password"
+                              autoComplete="current-password"
+                              placeholder="Enter your password"
+                              value={password}
+                              onChange={(event) => setPassword(event.target.value)}
+                              hasError={Boolean(errorMsg)}
+                              aria-describedby="student-password-help"
+                              required
+                            />
+                            <p id="student-password-help" className="text-xs text-slate-500 dark:text-slate-400">
+                              Initial password is your Date of Birth (DDMMYYYY).
+                            </p>
+                          </div>
+
+                          <Button type="submit" disabled={submitting || !classId} className="w-full">
+                            {submitting ? 'Signing in...' : 'Sign in as Student'}
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <div className="space-y-2">
+                            <Label htmlFor="phone-input" required>
+                              WhatsApp number
+                            </Label>
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex h-10 shrink-0 items-center rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                +91
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <Input
+                                  id="phone-input"
+                                  type="tel"
+                                  inputMode="numeric"
+                                  autoComplete="tel"
+                                  placeholder="98765 43210"
+                                  value={phoneInput}
+                                  onChange={(event) => setPhoneInput(sanitizePhoneInput(event.target.value))}
+                                  hasError={Boolean(errorMsg)}
+                                  aria-describedby="phone-help"
+                                  required
+                                />
+                              </div>
+                            </div>
+                            <p id="phone-help" className="text-xs text-slate-500 dark:text-slate-400">
+                              10-digit mobile number registered with the institute.
+                            </p>
+                          </div>
+
+                          <Button type="submit" disabled={submitting} className="w-full">
+                            {submitting ? 'Sending OTP...' : 'Send WhatsApp OTP'}
+                          </Button>
+                        </>
+                      )}
                     </form>
 
                     <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-500 dark:text-slate-400">

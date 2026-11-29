@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
@@ -16,6 +16,7 @@ import { Select } from '@/components/ui/select';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { useSession } from '@/lib/auth/use-session';
+import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -34,7 +35,7 @@ const EMPTY_FORM = {
   admissionDate: TODAY,
   residentialAddress: '',
   lifecycleStatus: 'ACTIVE',
-  withEnrollment: false,
+  withEnrollment: true,
   academicSessionId: '',
   classId: '',
   rollNumber: '',
@@ -77,6 +78,29 @@ export default function AdminNewStudentPage() {
 
   const effectiveSessionId = form.academicSessionId || activeSession?.id || '';
 
+  useEffect(() => {
+    if (!isAuthorized || !form.withEnrollment || !effectiveSessionId || !form.classId) {
+      return undefined;
+    }
+    let cancelled = false;
+    apiFetch(
+      `/api/v1/enrollments/next-roll?academicSessionId=${encodeURIComponent(
+        effectiveSessionId
+      )}&classId=${encodeURIComponent(form.classId)}`
+    )
+      .then((res) => {
+        if (!cancelled && res?.data?.nextRollNumber) {
+          setForm((f) => ({ ...f, rollNumber: res.data.nextRollNumber }));
+        }
+      })
+      .catch(() => {
+        /* manual roll number entry remains available */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthorized, form.withEnrollment, effectiveSessionId, form.classId]);
+
   async function handleSubmit(event) {
     event.preventDefault();
     setValidationMsg('');
@@ -118,6 +142,7 @@ export default function AdminNewStudentPage() {
 
         const studentRes = await submit('/api/v1/students', {
           ...studentAuthPayload,
+          ...(!studentLoginPhone ? { autoCreateLogin: true } : {}),
           admissionNumber: form.admissionNumber.trim(),
           fullName: form.fullName.trim(),
           dateOfBirth: form.dateOfBirth,
@@ -268,6 +293,85 @@ export default function AdminNewStudentPage() {
                   </div>
                 ) : null}
 
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        1. Class &amp; Auto Roll Number
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Select the class first. Roll number auto-fills as the next serial number in the class, and the initial login password is set to the student&apos;s Date of Birth (DDMMYYYY).
+                      </p>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={form.withEnrollment}
+                        onChange={(e) => set('withEnrollment', e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                      />
+                      Enroll on registration
+                    </label>
+                  </div>
+
+                  {form.withEnrollment ? (
+                    <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="enr-session">Academic Session</Label>
+                        <Select
+                          id="enr-session"
+                          value={effectiveSessionId}
+                          onChange={(e) => set('academicSessionId', e.target.value)}
+                          required
+                        >
+                          <option value="">Select session…</option>
+                          {sessions.data.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}{s.isActive ? ' (Active)' : ''}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="enr-class">Class</Label>
+                        <Select
+                          id="enr-class"
+                          value={form.classId}
+                          onChange={(e) => set('classId', e.target.value)}
+                          required
+                        >
+                          <option value="">Select class…</option>
+                          {classes.data.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}{c.section ? ` - ${c.section}` : ''}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="enr-roll">Roll Number (Auto Serial)</Label>
+                        <Input
+                          id="enr-roll"
+                          value={form.rollNumber}
+                          onChange={(e) => set('rollNumber', e.target.value)}
+                          placeholder="Select class to auto-fill…"
+                          required
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="enr-start">Enrollment Start Date</Label>
+                        <Input
+                          id="enr-start"
+                          type="date"
+                          value={form.enrollmentStartDate}
+                          onChange={(e) => set('enrollmentStartDate', e.target.value)}
+                          required
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="adm">Admission Number</Label>
@@ -343,74 +447,6 @@ export default function AdminNewStudentPage() {
                     <Label htmlFor="ra">Residential Address</Label>
                     <Input id="ra" value={form.residentialAddress} onChange={(e) => set('residentialAddress', e.target.value)} disabled={Boolean(createdStudentId)} />
                   </div>
-                </div>
-
-                <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
-                  <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={form.withEnrollment}
-                      onChange={(e) => set('withEnrollment', e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                    />
-                    Create initial class enrollment (recommended)
-                  </label>
-
-                  {form.withEnrollment ? (
-                    <div className="grid gap-4 rounded-lg border border-slate-200 p-4 sm:grid-cols-2 dark:border-slate-700">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="enr-session">Academic Session</Label>
-                        <Select
-                          id="enr-session"
-                          value={effectiveSessionId}
-                          onChange={(e) => set('academicSessionId', e.target.value)}
-                          required
-                        >
-                          <option value="">Select session…</option>
-                          {sessions.data.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}{s.isActive ? ' (Active)' : ''}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="enr-class">Class</Label>
-                        <Select
-                          id="enr-class"
-                          value={form.classId}
-                          onChange={(e) => set('classId', e.target.value)}
-                          required
-                        >
-                          <option value="">Select class…</option>
-                          {classes.data.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}{c.section ? ` - ${c.section}` : ''}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="enr-roll">Roll Number (optional)</Label>
-                        <Input
-                          id="enr-roll"
-                          value={form.rollNumber}
-                          onChange={(e) => set('rollNumber', e.target.value)}
-                          placeholder="e.g. 101"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="enr-start">Enrollment Start Date</Label>
-                        <Input
-                          id="enr-start"
-                          type="date"
-                          value={form.enrollmentStartDate}
-                          onChange={(e) => set('enrollmentStartDate', e.target.value)}
-                          required
-                        />
-                      </div>
-                    </div>
-                  ) : null}
                 </div>
 
                 <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">

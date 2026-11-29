@@ -1,11 +1,15 @@
 import {
+  formatDobPassword,
   generateOtpCode,
   generateSessionToken,
   hashOtp,
+  hashPassword,
   hashSessionToken,
   timingSafeEqualHex,
+  verifyPassword,
 } from '@/lib/auth/crypto';
 import { hydrateUserProfiles } from '@/lib/auth/profile-hydration';
+import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { getSessionSecret, SESSION_MAX_AGE_SECONDS } from '@/lib/auth/session';
 import { addDaysIso, addMinutesIso, isExpiredIso, nowIso } from '@/lib/dates/format';
 import { resolveRoleForPortal, sortRolesCanonically } from '@/lib/portals';
@@ -18,13 +22,17 @@ import {
   findLatestOtpChallengeByPhone,
   findLatestPendingOtpChallengeByPhone,
   findUserForAuthByPhone,
+  findUserPasswordAuthById,
   findUserRolesByUserId,
   incrementOtpChallengeAttempts,
   insertOtpChallenge,
+  recordFailedPasswordAttempt,
+  resetPasswordAttemptsAndCreateSessionBatch,
   revokeAllSessionsForUserBatch,
   revokeSessionById,
   updateOtpChallengeDelivery,
   updateSessionActiveRole,
+  updateUserPasswordWithAuditBatch,
 } from '@/modules/auth/auth.repository';
 
 const GENERIC_OTP_RESPONSE_MESSAGE =
@@ -364,5 +372,221 @@ export async function revokeUserSessionsService(
   return {
     targetUserId,
     revokedCount: Number(revokeResult?.meta?.changes ?? 0),
+  };
+}
+
+const MAX_PASSWORD_FAILURES = 5;
+const PASSWORD_LOCKOUT_MINUTES = 15;
+
+/**
+ * Authenticate a student using Class + Roll Number + Password (defaulting to student DOB `YYYY-MM-DD`
+ * if no password hash has been persisted yet).
+ *
+ * @param {Record<string, unknown>} workerEnv
+ * @param {{
+ *   classId: string,
+ *   rollNumber: string,
+ *   password: string,
+ *   userAgent: string | null,
+ *   clientIp: string,
+ *   nowDate?: Date,
+ * }} params
+ */
+export async function studentPasswordLoginService(
+  workerEnv,
+  { classId, rollNumber, password, userAgent, clientIp, nowDate = new Date() }
+) {
+  const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
+  const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
+  const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
+
+  const activeSession = await dbAcademics
+    .prepare('SELECT id FROM academic_sessions WHERE is_active = 1 LIMIT 1')
+    .first();
+
+  if (!activeSession?.id) {
+    throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid class, roll number, or password.', 401);
+  }
+
+  const normalizedRoll = rollNumber.trim();
+  const { results: enrollmentMatches } = await dbStudents
+    .prepare(
+      `SELECT s.id AS student_id, s.user_id, s.date_of_birth, s.lifecycle_status
+       FROM enrollments e
+       INNER JOIN students s ON s.id = e.student_id
+       WHERE e.academic_session_id = ?
+         AND e.class_id = ?
+         AND LOWER(TRIM(e.roll_number)) = LOWER(?)
+         AND e.enrollment_status = 'ACTIVE'
+         AND s.lifecycle_status = 'ACTIVE'
+       LIMIT 2`
+    )
+    .bind(activeSession.id, classId, normalizedRoll)
+    .all();
+
+  if (!Array.isArray(enrollmentMatches) || enrollmentMatches.length !== 1) {
+    throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid class, roll number, or password.', 401);
+  }
+
+  const studentMatch = enrollmentMatches[0];
+  if (!studentMatch.user_id) {
+    throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid class, roll number, or password.', 401);
+  }
+
+  const user = await findUserPasswordAuthById(dbIdentity, studentMatch.user_id);
+  if (!user || user.is_active !== 1) {
+    throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid class, roll number, or password.', 401);
+  }
+
+  const userRoles = await findUserRolesByUserId(dbIdentity, user.id);
+  if (!userRoles.includes('STUDENT')) {
+    throw new AuthServiceError('PORTAL_FORBIDDEN', 'This account does not have Student portal access.', 403);
+  }
+
+  if (user.locked_until && !isExpiredIso(user.locked_until, nowDate)) {
+    throw new AuthServiceError(
+      'ACCOUNT_LOCKED',
+      'Too many failed login attempts. Please try again later.',
+      429
+    );
+  }
+
+  const currentIso = nowIso(nowDate);
+  let passwordMatched = false;
+  let initialPasswordHash = null;
+
+  const dobPassword = formatDobPassword(studentMatch.date_of_birth);
+  if (user.password_hash) {
+    passwordMatched = await verifyPassword(password, user.password_hash);
+  } else if (dobPassword && password === dobPassword) {
+    passwordMatched = true;
+    initialPasswordHash = await hashPassword(dobPassword);
+  }
+
+  if (!passwordMatched) {
+    const nextAttempts = Number(user.failed_login_attempts ?? 0) + 1;
+    const lockedUntil =
+      nextAttempts >= MAX_PASSWORD_FAILURES ? addMinutesIso(PASSWORD_LOCKOUT_MINUTES, nowDate) : null;
+    await recordFailedPasswordAttempt(dbIdentity, {
+      userId: user.id,
+      nextAttempts,
+      lockedUntil,
+      nowIso: currentIso,
+    });
+    throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid class, roll number, or password.', 401);
+  }
+
+  const sessionId = crypto.randomUUID();
+  const rawSessionToken = generateSessionToken();
+  const tokenHash = await hashSessionToken(rawSessionToken);
+  const sessionExpiresAt = addDaysIso(SESSION_MAX_AGE_SECONDS / 86_400, nowDate);
+  const activeRole = 'STUDENT';
+
+  await resetPasswordAttemptsAndCreateSessionBatch(dbIdentity, {
+    userId: user.id,
+    initialPasswordHash,
+    nowIso: currentIso,
+    session: {
+      id: sessionId,
+      userId: user.id,
+      tokenHash,
+      activeRole,
+      expiresAt: sessionExpiresAt,
+      userAgent,
+      ipAddress: clientIp,
+    },
+  });
+
+  const identitySession = await findActiveSessionByTokenHash(dbIdentity, tokenHash, currentIso);
+  if (!identitySession) {
+    throw new AuthServiceError('UNAUTHENTICATED', 'Failed to establish active user session.', 401);
+  }
+
+  const effectiveRoles = [activeRole];
+  const profiles = await hydrateUserProfiles(workerEnv, {
+    userId: identitySession.userId,
+    roles: effectiveRoles,
+  });
+
+  return {
+    rawSessionToken,
+    session: {
+      ...identitySession,
+      activeRole,
+      assignedRoles: userRoles,
+      roles: effectiveRoles,
+      profiles,
+    },
+  };
+}
+
+/**
+ * Admin-initiated student password set/reset (either to a custom password or back to DOB `YYYY-MM-DD`).
+ *
+ * @param {Record<string, unknown>} workerEnv
+ * @param {{ userId: string }} actorSession
+ * @param {string} studentId
+ * @param {{ password?: string, resetToDob?: boolean }} input
+ * @param {{ clientIp: string, requestId: string }} meta
+ */
+export async function setStudentPasswordService(
+  workerEnv,
+  actorSession,
+  studentId,
+  input,
+  meta
+) {
+  const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
+  const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
+
+  const student = await dbStudents
+    .prepare('SELECT id, user_id, date_of_birth, full_name FROM students WHERE id = ? LIMIT 1')
+    .bind(studentId)
+    .first();
+
+  if (!student) {
+    throw new AuthServiceError('NOT_FOUND', 'Student not found.', 404);
+  }
+  if (!student.user_id) {
+    throw new AuthServiceError(
+      'VALIDATION_ERROR',
+      'Student does not have a linked login user account.',
+      400
+    );
+  }
+
+  const targetPassword = input.resetToDob ? formatDobPassword(student.date_of_birth) : input.password;
+  if (!targetPassword || targetPassword.length < 6) {
+    throw new AuthServiceError(
+      'VALIDATION_ERROR',
+      'Provide a password of at least 6 characters or choose Reset to DOB.',
+      400
+    );
+  }
+
+  const passwordHash = await hashPassword(targetPassword);
+  const currentIso = nowIso();
+  const auditStatement = createAuditOutboxStatement(dbIdentity, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'USER_PASSWORD',
+    entityId: student.user_id,
+    newValues: { studentId, resetToDob: Boolean(input.resetToDob) },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: currentIso,
+  });
+
+  await updateUserPasswordWithAuditBatch(dbIdentity, {
+    userId: student.user_id,
+    passwordHash,
+    nowIso: currentIso,
+    auditStatement,
+  });
+
+  return {
+    studentId,
+    userId: student.user_id,
+    resetToDob: Boolean(input.resetToDob),
   };
 }

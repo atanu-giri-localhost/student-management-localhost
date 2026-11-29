@@ -118,3 +118,106 @@ export async function hashSessionToken(rawToken) {
   const digest = await crypto.subtle.digest('SHA-256', textEncoder.encode(rawToken));
   return bytesToHex(digest);
 }
+
+const PASSWORD_PBKDF2_ITERATIONS = 100_000;
+
+function hexToBytes(hex) {
+  if (typeof hex !== 'string' || hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) {
+    return null;
+  }
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+/**
+ * Hash a password using Web Crypto PBKDF2-SHA-256 with a random 16-byte salt.
+ * Stored format: `pbkdf2_sha256$<iterations>$<saltHex>$<hashHex>`.
+ *
+ * @param {string} password
+ * @returns {Promise<string>}
+ */
+export async function hashPassword(password) {
+  if (typeof password !== 'string' || password.length === 0) {
+    throw new TypeError('Password must be a non-empty string.');
+  }
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    textEncoder.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt,
+      iterations: PASSWORD_PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return `pbkdf2_sha256$${PASSWORD_PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(bits)}`;
+}
+
+/**
+ * Verify a candidate password against a stored `pbkdf2_sha256$...` hash in constant time.
+ *
+ * @param {string} password
+ * @param {string} storedHash
+ * @returns {Promise<boolean>}
+ */
+export async function verifyPassword(password, storedHash) {
+  if (typeof password !== 'string' || password.length === 0 || typeof storedHash !== 'string') {
+    return false;
+  }
+  const parts = storedHash.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') {
+    return false;
+  }
+  const iterations = Number.parseInt(parts[1], 10);
+  if (!Number.isInteger(iterations) || iterations < 10_000 || iterations > 500_000) {
+    return false;
+  }
+  const salt = hexToBytes(parts[2]);
+  const expectedHex = parts[3];
+  if (!salt || !expectedHex) {
+    return false;
+  }
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    textEncoder.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt,
+      iterations,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return timingSafeEqualHex(bytesToHex(bits), expectedHex);
+}
+
+/**
+ * Convert an ISO `YYYY-MM-DD` date of birth into the initial student password format `DDMMYYYY`.
+ *
+ * @param {string | null | undefined} isoDob
+ * @returns {string}
+ */
+export function formatDobPassword(isoDob) {
+  if (typeof isoDob !== 'string') return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDob.trim());
+  if (!match) return '';
+  return `${match[3]}${match[2]}${match[1]}`;
+}

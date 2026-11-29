@@ -23,3 +23,25 @@ export const switchPortalSchema = z.object({
 export const sessionRevokeSchema = z.object({
   userId: uuidSchema,
 });
+
+export const studentLoginSchema = z.object({
+  classId: uuidSchema,
+  rollNumber: z
+    .string()
+    .trim()
+    .min(1, 'Roll number is required.')
+    .max(50, 'Roll number is too long.'),
+  password: z
+    .string()
+    .min(1, 'Password is required.')
+    .max(128, 'Password is too long.'),
+});
+
+export const resetStudentPasswordSchema = z.object({
+  password: z
+    .string()
+    .min(6, 'Password must be at least 6 characters.')
+    .max(128, 'Password must be at most 128 characters.')
+    .optional(),
+  resetToDob: z.boolean().optional(),
+});

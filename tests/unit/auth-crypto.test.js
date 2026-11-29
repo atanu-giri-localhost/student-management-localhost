@@ -3,8 +3,10 @@ import {
   generateOtpCode,
   generateSessionToken,
   hashOtp,
+  hashPassword,
   hashSessionToken,
   timingSafeEqualHex,
+  verifyPassword,
 } from '@/lib/auth/crypto';
 import { redactAuditPayload } from '@/modules/audit/audit.service';
 
@@ -56,5 +58,16 @@ describe('Web Crypto OTP, session hashing, and audit redaction', () => {
       tokenHash: '[REDACTED]',
       nested: { WHATSAPP_API_KEY: '[REDACTED]', role: 'TEACHER' },
     });
+  });
+
+  it('hashes and verifies student passwords using PBKDF2-SHA-256', async () => {
+    const hashA = await hashPassword('2011-05-14');
+    const hashB = await hashPassword('2011-05-14');
+
+    expect(hashA).toMatch(/^pbkdf2_sha256\$100000\$[a-f0-9]{32}\$[a-f0-9]{64}$/);
+    expect(hashA).not.toBe(hashB);
+    expect(await verifyPassword('2011-05-14', hashA)).toBe(true);
+    expect(await verifyPassword('2011-05-15', hashA)).toBe(false);
+    expect(await verifyPassword('2011-05-14', 'invalid-format')).toBe(false);
   });
 });

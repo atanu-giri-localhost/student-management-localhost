@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
  * @param {{
  *   children: import('react').ReactNode,
  *   className?: string,
- *   size?: 'compact' | 'standard' | 'wide',
+ *   size?: 'compact' | 'standard' | 'wide' | 'full',
  *   padding?: 'default' | 'none' | 'loose',
  * }} props
  */
@@ -23,12 +23,13 @@ export function PageContainer({
     compact: 'max-w-3xl',
     standard: 'max-w-5xl',
     wide: 'max-w-7xl',
+    full: 'max-w-none',
   };
 
   const PADDING = {
-    default: 'px-3 sm:px-6 py-4 sm:py-6',
-    none: 'px-3 sm:px-6',
-    loose: 'px-3 sm:px-6 py-6 sm:py-10',
+    default: 'px-2 sm:px-3 lg:px-4 py-3 sm:py-4',
+    none: 'px-2 sm:px-3 lg:px-4',
+    loose: 'px-2 sm:px-3 lg:px-4 py-4 sm:py-6',
   };
 
   return (

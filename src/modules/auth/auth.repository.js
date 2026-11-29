@@ -339,3 +339,133 @@ export async function revokeAllSessionsForUserBatch(db, { targetUserId, nowIso, 
     auditStatement,
   ]);
 }
+
+/**
+ * Look up user authentication and password-lockout fields by user ID.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} identityDb
+ * @param {string} userId
+ */
+export async function findUserPasswordAuthById(identityDb, userId) {
+  return await identityDb
+    .prepare(
+      `SELECT id, phone_normalized, email, is_active, password_hash, failed_login_attempts, locked_until
+       FROM users
+       WHERE id = ?
+       LIMIT 1`
+    )
+    .bind(userId)
+    .first();
+}
+
+/**
+ * Increment failed password login attempts (and optionally set `locked_until`).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} identityDb
+ * @param {{ userId: string, nextAttempts: number, lockedUntil: string | null, nowIso: string }} params
+ */
+export async function recordFailedPasswordAttempt(
+  identityDb,
+  { userId, nextAttempts, lockedUntil, nowIso }
+) {
+  return await identityDb
+    .prepare(
+      `UPDATE users
+       SET failed_login_attempts = ?,
+           locked_until = ?,
+           updated_at = ?
+       WHERE id = ?`
+    )
+    .bind(nextAttempts, lockedUntil ?? null, nowIso, userId)
+    .run();
+}
+
+/**
+ * Atomically reset password lockout counters (optionally persisting an initial password hash)
+ * and insert an authenticated session in `DB_IDENTITY`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} identityDb
+ * @param {{
+ *   userId: string,
+ *   initialPasswordHash?: string | null,
+ *   nowIso: string,
+ *   session: {
+ *     id: string,
+ *     userId: string,
+ *     tokenHash: string,
+ *     activeRole?: string | null,
+ *     expiresAt: string,
+ *     userAgent: string | null,
+ *     ipAddress: string | null,
+ *   }
+ * }} params
+ */
+export async function resetPasswordAttemptsAndCreateSessionBatch(
+  identityDb,
+  { userId, initialPasswordHash = null, nowIso, session }
+) {
+  const updateUserStmt = initialPasswordHash
+    ? identityDb
+        .prepare(
+          `UPDATE users
+           SET password_hash = COALESCE(password_hash, ?),
+               failed_login_attempts = 0,
+               locked_until = NULL,
+               updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(initialPasswordHash, nowIso, userId)
+    : identityDb
+        .prepare(
+          `UPDATE users
+           SET failed_login_attempts = 0,
+               locked_until = NULL,
+               updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(nowIso, userId);
+
+  const insertSessionStmt = identityDb
+    .prepare(
+      `INSERT INTO sessions (
+        id, user_id, token_hash, active_role, expires_at, revoked_at, user_agent, ip_address, created_at
+      ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+    )
+    .bind(
+      session.id,
+      session.userId,
+      session.tokenHash,
+      session.activeRole ?? null,
+      session.expiresAt,
+      session.userAgent ?? null,
+      session.ipAddress ?? null,
+      nowIso
+    );
+
+  return await identityDb.batch([updateUserStmt, insertSessionStmt]);
+}
+
+/**
+ * Atomically update a user's password hash, clear lockout counters, and persist an audit outbox row.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} identityDb
+ * @param {{ userId: string, passwordHash: string, nowIso: string, auditStatement: unknown }} params
+ */
+export async function updateUserPasswordWithAuditBatch(
+  identityDb,
+  { userId, passwordHash, nowIso, auditStatement }
+) {
+  return await identityDb.batch([
+    identityDb
+      .prepare(
+        `UPDATE users
+         SET password_hash = ?,
+             failed_login_attempts = 0,
+             locked_until = NULL,
+             updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(passwordHash, nowIso, userId),
+    auditStatement,
+  ]);
+}

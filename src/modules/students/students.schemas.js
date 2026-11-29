@@ -36,6 +36,7 @@ export const createStudentSchema = z
     emergencyContactPhone: e164PhoneSchema,
     lifecycleStatus: z.enum(STUDENT_LIFECYCLE_STATUSES).default('ACTIVE'),
     admissionDate: isoDateSchema,
+    autoCreateLogin: z.boolean().optional(),
   })
   .strict();
 
