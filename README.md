@@ -14,39 +14,55 @@
 
 The **Student Management System (SMS)** is a web application designed to centralize academic, administrative, and fee operations for a single coaching institution that also charges mess fees. Mess is managed strictly as an integrated fee component; hostel rooming, meal attendance, and kitchen inventory operations are excluded from the initial MVP.
 
-The application delivers tailored, role-specific portals with strict, server-side Role-Based Access Control (RBAC):
-* **Super Admin / Owner:** Full institutional governance, user accounts, fee configuration, and immutable audit logs.
-* **Coaching Admin:** Day-to-day admissions, academic sessions, timetable, attendance, exams, and fee collection.
-* **Teacher / Faculty:** Class and subject assignments (supporting both `REGULAR_TEACHER` and `CLASS_TEACHER` duties), attendance marking, daily performance scores/remarks, exam grading, and read-only student fee status for assigned classes.
-* **Student:** Read-only portal for personal profile, timetable, attendance history, daily test scores, and exam report cards. **(Student fee information is strictly hidden).**
-* **Parent / Guardian:** Read-only portal with a multi-child switcher, displaying linked child's attendance, daily marks, exam results, and itemized fee status (invoices, payments, pending balances, and printable receipts).
+### Role-Based Portals & Mobile-First Shell
+
+The application delivers tailored, role-specific portals with strict, server-side Role-Based Access Control (RBAC), **portal-selected role login** (`active_role` persisted on `sessions` via `0002_session_active_role.sql`), and **explicit multi-role portal switching** (`POST /api/v1/auth/session/portal`). Every portal features a **mobile-optimized responsive layout** with a Top 5 bottom navigation bar and a non-overlapping secondary drawer for additional routes:
+
+* **Super Admin / Owner & Coaching Admin:** Full institutional governance and day-to-day operations across:
+  * `/admin/dashboard` — Institutional KPIs and operational overview
+  * `/admin/students` — Admissions, enrollments, profiles, and R2 document attachments
+  * `/admin/parents` — Parent profiles and verified parent-student linking
+  * `/admin/teachers` — Faculty directory and session-scoped class/subject assignments
+  * `/admin/academics` — Academic sessions, classes, sections, and subjects
+  * `/admin/attendance` — Institutional daily and period attendance oversight
+  * `/admin/examinations` — Exam cycles, schedules, and marks oversight
+  * `/admin/timetable` — Class and faculty timetable management
+  * `/admin/finance` — Fee structures, individual & **bulk class invoicing**, integer-paise payments, adjustments, reversals, and printable receipts
+  * `/admin/reports` — Operational reporting with **formula-safe CSV exports**
+  * `/admin/audit-logs` — Immutable audit log viewer with **audit outbox reconciliation**
+  * `/admin/users` — User accounts and role assignments
+  * `/admin/settings` — Institute configuration (`institute_settings`)
+* **Teacher / Faculty (`/teacher/*`):** Class and subject assignments (supporting both `REGULAR_TEACHER` and `CLASS_TEACHER` duties), rapid attendance marking, daily performance scores/remarks, exam grading, timetable, and read-only student fee status for assigned classes.
+* **Student (`/student/*`):** Read-only portal for personal profile, timetable, attendance history, daily test scores, and exam report cards. **(Student fee information is strictly hidden — `403 Forbidden` on finance routes.)**
+* **Parent / Guardian (`/parent/*`):** Read-only portal with a multi-child switcher, displaying linked child's attendance, daily marks, exam results, timetable, profile, and itemized fee status (invoices, payments, pending balances, and printable receipts).
 
 ---
 
-## 🛠️ Approved Technology Stack (Phase 0 Baseline)
+## 🛠️ Approved Technology Stack
 
 * **Framework:** Next.js App Router (Full-Stack Modular Monolith).
 * **Language:** **JavaScript / JSX (`.js`, `.jsx`)** across application code (Zod for runtime validation, JSDoc for typing).
+* **Runtime Requirement:** **Node.js `>= 22` LTS** (required by `vinext` and `.github/workflows/ci.yml`).
 * **Edge Runtime:** Cloudflare Workers (deployed via **vinext** baseline; OpenNext documented fallback).
-* **Database:** **8× Cloudflare D1 (SQLite)** domain databases (`DB_IDENTITY`, `DB_STUDENTS`, `DB_ACADEMICS`, `DB_ATTENDANCE`, `DB_PERFORMANCE`, `DB_FINANCE`, `DB_TIMETABLE`, `DB_AUDIT`) accessed directly via request-scoped Workers bindings (`db.prepare().bind()` and atomic `db.batch([...])` — **no ORM**).
+* **Database:** **8× Cloudflare D1 (SQLite)** domain databases (**46 tables** total, including `institute_settings` added in `0003_institute_settings.sql`) across `DB_IDENTITY`, `DB_STUDENTS`, `DB_ACADEMICS`, `DB_ATTENDANCE`, `DB_PERFORMANCE`, `DB_FINANCE`, `DB_TIMETABLE`, and `DB_AUDIT`, accessed directly via request-scoped Workers bindings (`db.prepare().bind()` and atomic `db.batch([...])` — **no ORM**).
 * **Migrations:** **Native Wrangler D1 SQL migrations** (`migrations/<domain>/*.sql`, tracked in per-DB `d1_migrations`). Legacy single-D1 files are archived in `docs/archive/single-d1/`.
-* **File Storage:** **Cloudflare R2** for student/staff photographs and documents.
+* **File Storage:** **Cloudflare R2** (`env.STORAGE`) for student/staff photographs and document attachments, with metadata tracked in `file_objects`.
 * **Financial Storage:** **Integer Paise (`amount_paise INTEGER`)** for all INR monetary calculations.
-* **Authentication:** **WhatsApp OTP** with provider abstraction, hashed OTP verification, and secure `HttpOnly` session cookies.
+* **Authentication:** **WhatsApp OTP** with provider abstraction (`META`, `TWILIO`, or `MOCK`), hashed OTP verification, portal `active_role` binding, and secure `HttpOnly` session cookies.
 * **Styling & Components:** Tailwind CSS v4 + shadcn/ui (Radix UI primitives).
 
 ---
 
 ## 📚 Technical Documentation Suite
 
-All architectural blueprints, database schemas, and guides in `docs/` are aligned with the Phase 0 Architecture Pack and verified Phase 1 `vinext` + D1 scaffolding:
+All architectural blueprints, database schemas, and guides in `docs/` are aligned with the Phase 0 Architecture Pack and 8-D1 Workers implementation:
 
 | Document | Purpose & Summary | Direct Link |
 | :--- | :--- | :--- |
-| **Development Roadmap** | Ultimate Phase 0 through Phase 10 execution plan: file paths, `npm`/`wrangler` commands, OPEN gates, and exit criteria. | [docs/DEVELOPMENT_ROADMAP.md](./docs/DEVELOPMENT_ROADMAP.md) |
+| **Development Roadmap** | Phase 0 through Phase 10 execution plan: file paths, `npm`/`wrangler` commands, OPEN gates, and exit criteria. | [docs/DEVELOPMENT_ROADMAP.md](./docs/DEVELOPMENT_ROADMAP.md) |
 | **System Architecture** | Modular Monolith layout, Cloudflare Workers execution model, request-scoped D1 bindings, R2 storage, and security layers. | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
 | **Database Schema** | Cloudflare D1 (SQLite) relational schema, ER diagram, integer paise rules, session-based enrollments, and SQLite DDL / D1 patterns. | [docs/DATABASE_SCHEMA.md](./docs/DATABASE_SCHEMA.md) |
-| **SQL DDL Blueprint** | Physical 45-table 8-D1 SQLite DDL reference (`PHASE_A_DATABASE_ARCHITECTURE_PROPOSAL.md`), indexes, and synthetic seed reference. | [docs/SQL_DDL_BLUEPRINT.md](./docs/SQL_DDL_BLUEPRINT.md) |
+| **SQL DDL Blueprint** | Physical 8-D1 SQLite DDL reference (`PHASE_A_DATABASE_ARCHITECTURE_PROPOSAL.md`, 46 tables with `0003_institute_settings.sql`), indexes, and synthetic seed reference. | [docs/SQL_DDL_BLUEPRINT.md](./docs/SQL_DDL_BLUEPRINT.md) |
 | **Security & RBAC Spec** | Request pipeline, CSRF/Origin checks, Web Crypto WhatsApp OTP state machine, exact SQL isolation predicates, R2 & `audit_logs`. | [docs/SECURITY_AND_RBAC_SPEC.md](./docs/SECURITY_AND_RBAC_SPEC.md) |
 | **RESTful API Spec** | Next.js App Router Route Handlers (`/api/v1/*`), WhatsApp OTP lifecycle, integer paise payloads, and response envelopes. | [docs/API_SPECIFICATION.md](./docs/API_SPECIFICATION.md) |
 | **Business Rules & Logic** | Domain logic: fee invoicing, payment allocations, dual attendance registers, teacher scoping, and list of 15 OPEN decisions. | [docs/BUSINESS_RULES_AND_LOGIC.md](./docs/BUSINESS_RULES_AND_LOGIC.md) |
@@ -62,17 +78,17 @@ All architectural blueprints, database schemas, and guides in `docs/` are aligne
 
 ```bash
 # 1. Clone the repository
-git clone <repository_url> student-management
+git clone <your-repo-url> student-management
 cd student-management
 
-# 2. Install dependencies (Node.js v20+ LTS / npm)
+# 2. Install dependencies (Node.js >= 22 LTS / npm)
 npm install
 
 # 3. Configure local environment variables and Wrangler Worker secrets
 cp .env.example .env.local
 cp .dev.vars.example .dev.vars
 
-# 4. Apply native SQL migrations (migrations/*.sql) to local Cloudflare D1
+# 4. Apply native SQL migrations (migrations/<domain>/*.sql) to all 8 local Cloudflare D1 databases
 npm run db:migrate:local
 
 # 5. Seed synthetic development data (never run against production)
@@ -82,14 +98,21 @@ npm run db:seed:local
 npm run dev
 ```
 
-* **Application URL:** `http://localhost:3000`
-* **Verification & Worker Build:** `npm run lint && npm test && npm run build` (`npm run preview` runs the compiled Cloudflare Worker locally).
+* **Local Application URL:** `http://localhost:5173` (default Vite / `vinext dev` port)
+* **Deployed Worker URL:** `<your-worker-url>`
+* **Verification & Worker Build:**
+  * `npm run lint` — ESLint check across the codebase
+  * `npm test` — Vitest suite covering unit tests and 8-D1 integration suites
+  * `npm run build` — Production `vinext build`
+  * `npm run preview` — Run the compiled Cloudflare Worker locally via `vite preview`
 
 ---
 
-## 👥 Demo Credentials (Local Development)
+## 👥 Synthetic Demo Accounts (Local Development)
 
-In local development (`WHATSAPP_PROVIDER="MOCK"`), use default OTP `123456`:
+In local development, set `WHATSAPP_PROVIDER="MOCK"` to test the WhatsApp OTP login flow without external API charges. **OTPs are generated dynamically per challenge** (check the local server/console output in `MOCK` mode to retrieve the generated OTP for verification).
+
+The following synthetic development phone numbers are seeded in `seeds/01_identity.sql`:
 
 | Role | Normalized Phone Number | Target Portal Route |
 | :--- | :--- | :--- |
@@ -104,7 +127,7 @@ In local development (`WHATSAPP_PROVIDER="MOCK"`), use default OTP `123456`:
 
 ## 🔒 Security & Data Integrity Invariants
 
-1. **Server-Side Authorization:** Every Route Handler verifies role and resource ownership. UI hiding is never treated as authorization.
-2. **Double-Entry Financial Allocations:** Payments and Invoices are decoupled via `payment_allocations` in integer paise.
+1. **Server-Side Authorization:** Every Route Handler verifies role (`active_role` + assigned `user_roles`) and resource ownership. UI hiding is never treated as authorization.
+2. **Double-Entry Financial Allocations:** Payments and Invoices are decoupled via `payment_allocations` in integer paise, with atomic `DB_FINANCE.batch([...])` writes and audit outbox entries.
 3. **Session-Based Enrollments:** Students retain a single permanent record in `students`, while academic placements are preserved across sessions in `enrollments`.
 4. **Attendance Segregation:** Institutional daily attendance (`attendance_days`) and period attendance (`period_attendance_registers`) are tracked in separate tables to avoid double-counting.
