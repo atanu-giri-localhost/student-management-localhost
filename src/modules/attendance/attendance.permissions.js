@@ -2,7 +2,7 @@ import { requireRole } from '@/lib/auth/session';
 import { jsonError } from '@/lib/http/response';
 import { hasVerifiedParentLink } from '@/modules/students/students.repository';
 import {
-  assertTeacherAssignedToClass,
+  assertClassTeacherAssignedToClass,
   assertTeacherAssignedToClassSubject,
 } from '@/modules/teachers/teachers.permissions';
 
@@ -46,7 +46,7 @@ export async function assertCanMarkDailyAttendance(
   }
 
   try {
-    return await assertTeacherAssignedToClass(
+    return await assertClassTeacherAssignedToClass(
       dbAcademics,
       session,
       { academicSessionId, classId },

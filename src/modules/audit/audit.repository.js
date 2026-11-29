@@ -117,6 +117,86 @@ export async function insertAuditLogsIdempotentBatch(auditDb, entries) {
 }
 
 /**
+ * Map a raw `audit_logs` row to the API camelCase shape.
+ *
+ * @param {Record<string, unknown>} row
+ */
+function mapAuditLogRow(row) {
+  return {
+    id: row.id,
+    actorUserId: row.actor_user_id ?? null,
+    action: row.action,
+    entityType: row.entity_type,
+    entityId: row.entity_id,
+    oldValues: row.old_values ?? null,
+    newValues: row.new_values ?? null,
+    ipAddress: row.ip_address ?? null,
+    requestId: row.request_id ?? null,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * List central `DB_AUDIT.audit_logs` entries with bounded pagination and filters.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} auditDb
+ * @param {{ limit: number, offset: number, action?: string, entityType?: string, actorUserId?: string, requestId?: string, fromDate?: string, toDate?: string }} filters
+ */
+export async function listAuditLogsPaginated(auditDb, filters) {
+  const where = [];
+  const params = [];
+
+  if (filters.action) {
+    where.push('action = ?');
+    params.push(filters.action);
+  }
+  if (filters.entityType) {
+    where.push('entity_type = ?');
+    params.push(filters.entityType);
+  }
+  if (filters.actorUserId) {
+    where.push('actor_user_id = ?');
+    params.push(filters.actorUserId);
+  }
+  if (filters.requestId) {
+    where.push('request_id = ?');
+    params.push(filters.requestId);
+  }
+  if (filters.fromDate) {
+    where.push('created_at >= ?');
+    params.push(filters.fromDate);
+  }
+  if (filters.toDate) {
+    where.push('created_at <= ?');
+    const toDateBound = /^\d{4}-\d{2}-\d{2}$/.test(filters.toDate)
+      ? `${filters.toDate}T23:59:59.999Z`
+      : filters.toDate;
+    params.push(toDateBound);
+  }
+
+  const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+  const [countRes, rowsRes] = await auditDb.batch([
+    auditDb.prepare(`SELECT COUNT(*) AS total FROM audit_logs ${clause}`).bind(...params),
+    auditDb
+      .prepare(
+        `SELECT id, actor_user_id, action, entity_type, entity_id,
+                old_values, new_values, ip_address, request_id, created_at
+         FROM audit_logs
+         ${clause}
+         ORDER BY created_at DESC
+         LIMIT ? OFFSET ?`
+      )
+      .bind(...params, filters.limit, filters.offset),
+  ]);
+
+  return {
+    total: Number(countRes.results[0]?.total ?? 0),
+    logs: (rowsRes.results || []).map(mapAuditLogRow),
+  };
+}
+
+/**
  * Read a bounded batch of `PENDING` events from a domain `audit_outbox` table.
  *
  * @param {import('@cloudflare/workers-types').D1Database} domainDb
@@ -195,4 +275,31 @@ export async function recordOutboxDeliveryFailureBatch(domainDb, eventIds, error
       .bind(safeError, safeMax, id)
   );
   return await domainDb.batch(statements);
+}
+
+/**
+ * Count `audit_outbox` rows grouped by delivery status for a single domain D1 database.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} domainDb
+ * @returns {Promise<{ pending: number, failed: number, delivered: number }>}
+ */
+export async function countOutboxStatuses(domainDb) {
+  const { results } = await domainDb
+    .prepare('SELECT status, COUNT(*) AS cnt FROM audit_outbox GROUP BY status')
+    .all();
+
+  const counts = {
+    pending: 0,
+    failed: 0,
+    delivered: 0,
+  };
+
+  for (const row of results || []) {
+    const cnt = Number(row.cnt ?? 0);
+    if (row.status === 'PENDING') counts.pending = cnt;
+    else if (row.status === 'FAILED') counts.failed = cnt;
+    else if (row.status === 'DELIVERED') counts.delivered = cnt;
+  }
+
+  return counts;
 }

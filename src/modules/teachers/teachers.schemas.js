@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  e164PhoneSchema,
   isoDateSchema,
   nonEmptyTrimmedString,
   paginationSchema,
@@ -20,7 +21,8 @@ export const listTeachersQuerySchema = paginationSchema.extend({
 
 export const createTeacherSchema = z
   .object({
-    userId: uuidSchema,
+    userId: uuidSchema.optional(),
+    loginPhone: e164PhoneSchema.optional(),
     employeeCode: nonEmptyTrimmedString(50, 'Employee code'),
     fullName: nonEmptyTrimmedString(150, 'Full name'),
     qualification: z.string().trim().max(200).nullable().optional(),
@@ -29,7 +31,10 @@ export const createTeacherSchema = z
     employmentStatus: z.enum(TEACHER_EMPLOYMENT_STATUSES).default('ACTIVE'),
     photoFileId: uuidSchema.nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine((val) => Boolean(val.userId || val.loginPhone), {
+    message: 'Either userId or loginPhone is required to link a teacher profile.',
+  });
 
 export const updateTeacherSchema = z
   .object({

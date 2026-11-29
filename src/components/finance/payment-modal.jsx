@@ -1,0 +1,451 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
+import { todayIsoDate } from '@/lib/dates/format';
+import { apiFetch } from '@/lib/http/api-client';
+import { formatINR, paiseToRupeesString, rupeesToPaise } from '@/lib/money/format';
+
+export const PAYMENT_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER'];
+
+function buildInitialAllocations(initialInvoiceId, outstandingPaise) {
+  if (initialInvoiceId && typeof outstandingPaise === 'number' && outstandingPaise > 0) {
+    return { [initialInvoiceId]: paiseToRupeesString(outstandingPaise) };
+  }
+  return {};
+}
+
+function PaymentModalForm({
+  onClose,
+  onSubmit,
+  onSuccess,
+  onReceiptIssued,
+  initialStudentId,
+  studentName,
+  students,
+  providedInvoices,
+  initialInvoiceId,
+  outstandingPaise,
+  externalSubmitting,
+}) {
+  const [selectedStudentId, setSelectedStudentId] = useState(initialStudentId || '');
+  const [amount, setAmount] = useState(
+    typeof outstandingPaise === 'number' && outstandingPaise > 0
+      ? paiseToRupeesString(outstandingPaise)
+      : ''
+  );
+  const [method, setMethod] = useState('CASH');
+  const [reference, setReference] = useState('');
+  const [paymentDate, setPaymentDate] = useState(() => todayIsoDate());
+  const [notes, setNotes] = useState('');
+  const [issueReceipt, setIssueReceipt] = useState(true);
+  const [allocationInputs, setAllocationInputs] = useState(() =>
+    buildInitialAllocations(initialInvoiceId, outstandingPaise)
+  );
+  const [fetchedInvoices, setFetchedInvoices] = useState([]);
+  const [loadingInvoices, setLoadingInvoices] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (Array.isArray(providedInvoices) || !selectedStudentId) {
+      return undefined;
+    }
+    let cancelled = false;
+    apiFetch(`/api/v1/finance/invoices?studentId=${encodeURIComponent(selectedStudentId)}&page=1&pageSize=50`)
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setFetchedInvoices(rows.filter((inv) => inv.status !== 'PAID'));
+      })
+      .catch(() => {
+        if (!cancelled) setFetchedInvoices([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInvoices(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [providedInvoices, selectedStudentId]);
+
+  const openInvoices = useMemo(() => {
+    const source = Array.isArray(providedInvoices) ? providedInvoices : fetchedInvoices;
+    return source.filter((inv) => (!selectedStudentId || inv.studentId === selectedStudentId) && inv.status !== 'PAID');
+  }, [providedInvoices, fetchedInvoices, selectedStudentId]);
+
+  function handleStudentChange(nextStudentId) {
+    setSelectedStudentId(nextStudentId);
+    setAllocationInputs({});
+    setFetchedInvoices([]);
+    setLoadingInvoices(Boolean(nextStudentId) && !Array.isArray(providedInvoices));
+    setIdempotencyKey(crypto.randomUUID());
+    setError('');
+  }
+
+  function handleAmountChange(nextAmount) {
+    setAmount(nextAmount);
+    if (initialInvoiceId && Object.keys(allocationInputs).length <= 1) {
+      setAllocationInputs(nextAmount.trim() ? { [initialInvoiceId]: nextAmount.trim() } : {});
+    }
+    setIdempotencyKey(crypto.randomUUID());
+  }
+
+  function handleAllocationChange(invoiceId, val) {
+    setAllocationInputs((prev) => {
+      const next = { ...prev };
+      if (val === '') {
+        delete next[invoiceId];
+      } else {
+        next[invoiceId] = val;
+      }
+      return next;
+    });
+    setIdempotencyKey(crypto.randomUUID());
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError('');
+
+    if (!selectedStudentId) {
+      setError('Please select a student.');
+      return;
+    }
+
+    let amountPaidPaise;
+    try {
+      amountPaidPaise = rupeesToPaise(amount, { allowNegative: false, allowZero: false });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Enter a valid INR amount greater than zero.');
+      return;
+    }
+
+    const trimmedRef = reference.trim();
+    if ((method === 'UPI' || method === 'BANK_TRANSFER') && !trimmedRef) {
+      setError('Transaction reference is required for UPI and Bank Transfer payments.');
+      return;
+    }
+
+    if (!paymentDate) {
+      setError('Payment date is required.');
+      return;
+    }
+
+    const allocations = [];
+    let totalAllocatedPaise = 0;
+
+    for (const [invoiceId, rawVal] of Object.entries(allocationInputs)) {
+      const text = String(rawVal ?? '').trim();
+      if (!text) continue;
+      let allocPaise;
+      try {
+        allocPaise = rupeesToPaise(text, { allowNegative: false, allowZero: false });
+      } catch (err) {
+        setError(`Invalid allocation amount: ${err instanceof Error ? err.message : 'Enter up to 2 decimal places.'}`);
+        return;
+      }
+      const matchedInv = openInvoices.find((inv) => inv.id === invoiceId);
+      const maxAllowed =
+        typeof matchedInv?.outstandingPaise === 'number'
+          ? matchedInv.outstandingPaise
+          : invoiceId === initialInvoiceId && typeof outstandingPaise === 'number'
+            ? outstandingPaise
+            : null;
+      if (maxAllowed !== null && allocPaise > maxAllowed) {
+        setError(
+          `Allocation for ${matchedInv?.invoiceNumber || 'selected invoice'} exceeds outstanding balance (${formatINR(maxAllowed)}).`
+        );
+        return;
+      }
+      totalAllocatedPaise += allocPaise;
+      allocations.push({ invoiceId, allocatedAmountPaise: allocPaise });
+    }
+
+    if (totalAllocatedPaise > amountPaidPaise) {
+      setError(
+        `Total allocated (${formatINR(totalAllocatedPaise)}) cannot exceed payment amount (${formatINR(amountPaidPaise)}).`
+      );
+      return;
+    }
+
+    const payload = {
+      studentId: selectedStudentId,
+      amountPaidPaise,
+      paymentMethod: method,
+      transactionReference: trimmedRef || null,
+      paymentDate,
+      notes: notes.trim() || null,
+      issueReceipt: Boolean(issueReceipt),
+      idempotencyKey,
+      ...(allocations.length > 0 ? { allocations } : {}),
+    };
+
+    setSubmitting(true);
+    try {
+      let result;
+      if (typeof onSubmit === 'function') {
+        result = await onSubmit(payload);
+      } else {
+        const res = await apiFetch('/api/v1/finance/payments', {
+          method: 'POST',
+          body: payload,
+        });
+        result = res?.data ?? res;
+      }
+
+      setAmount('');
+      setMethod('CASH');
+      setReference('');
+      setNotes('');
+      setAllocationInputs({});
+      setIdempotencyKey(crypto.randomUUID());
+
+      onSuccess?.(result);
+      if (payload.issueReceipt && result?.payment?.receipt) {
+        onReceiptIssued?.(result.payment.receipt, result.payment);
+      }
+      onClose?.();
+    } catch (err) {
+      setError(err?.message || 'Unable to record payment.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const isBusy = submitting || externalSubmitting;
+  const requiresReference = method === 'UPI' || method === 'BANK_TRANSFER';
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {error ? (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+          {error}
+        </p>
+      ) : null}
+
+      {typeof outstandingPaise === 'number' ? (
+        <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800/60">
+          <span className="text-slate-600 dark:text-slate-400">
+            {studentName ? `${studentName} · Outstanding` : 'Invoice Outstanding'}
+          </span>
+          <span className="font-semibold text-slate-900 dark:text-slate-100">{formatINR(outstandingPaise)}</span>
+        </div>
+      ) : null}
+
+      {!initialStudentId ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="pay-student" required>Student</Label>
+          <Select
+            id="pay-student"
+            value={selectedStudentId}
+            onChange={(e) => handleStudentChange(e.target.value)}
+            required
+          >
+            <option value="">Select student…</option>
+            {students.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.fullName} ({st.admissionNumber})
+              </option>
+            ))}
+          </Select>
+        </div>
+      ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="pay-amount" required>Amount (INR ₹)</Label>
+          <Input
+            id="pay-amount"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => handleAmountChange(e.target.value)}
+            required
+            placeholder="0.00"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="pay-method" required>Payment Method</Label>
+          <Select
+            id="pay-method"
+            value={method}
+            onChange={(e) => {
+              setMethod(e.target.value);
+              setIdempotencyKey(crypto.randomUUID());
+              setError('');
+            }}
+          >
+            {PAYMENT_METHODS.map((m) => (
+              <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>
+            ))}
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="pay-date" required>Payment Date</Label>
+          <Input
+            id="pay-date"
+            type="date"
+            value={paymentDate}
+            onChange={(e) => {
+              setPaymentDate(e.target.value);
+              setIdempotencyKey(crypto.randomUUID());
+            }}
+            required
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="pay-ref" required={requiresReference}>
+            {requiresReference ? 'UPI / Bank Reference' : 'Reference (optional)'}
+          </Label>
+          <Input
+            id="pay-ref"
+            value={reference}
+            onChange={(e) => {
+              setReference(e.target.value);
+              setIdempotencyKey(crypto.randomUUID());
+            }}
+            required={requiresReference}
+            maxLength={150}
+            placeholder={method === 'UPI' ? 'UPI transaction / UTR ID' : method === 'BANK_TRANSFER' ? 'NEFT / IMPS / UTR reference' : 'Optional receipt note'}
+          />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="pay-notes">Notes (optional)</Label>
+          <Input
+            id="pay-notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            maxLength={500}
+            placeholder="Counter note or installment details"
+          />
+        </div>
+      </div>
+
+      {selectedStudentId ? (
+        <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              Invoice Allocations (optional)
+            </span>
+            {loadingInvoices ? <span className="text-xs text-slate-500">Loading invoices…</span> : null}
+          </div>
+          {openInvoices.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {initialInvoiceId
+                ? 'Allocation will apply to the selected invoice.'
+                : 'No unpaid or partially paid invoices found. Payment will be recorded as unallocated.'}
+            </p>
+          ) : (
+            <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
+              {openInvoices.map((inv) => {
+                const invOutstanding =
+                  typeof inv.outstandingPaise === 'number'
+                    ? inv.outstandingPaise
+                    : inv.totalAmountPaise;
+                return (
+                  <div key={inv.id} className="flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-mono font-medium text-slate-800 dark:text-slate-200">
+                        {inv.invoiceNumber}
+                      </p>
+                      <p className="text-slate-500 dark:text-slate-400">
+                        {inv.billingMonth}/{inv.billingYear} · Due {formatINR(invOutstanding)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleAllocationChange(inv.id, paiseToRupeesString(invOutstanding))}
+                      >
+                        Full
+                      </Button>
+                      <Input
+                        aria-label={`Allocate amount for ${inv.invoiceNumber}`}
+                        inputMode="decimal"
+                        value={allocationInputs[inv.id] ?? ''}
+                        onChange={(e) => handleAllocationChange(inv.id, e.target.value)}
+                        placeholder="0.00"
+                        className="h-8 w-24 text-right text-xs"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+        <input
+          type="checkbox"
+          checked={issueReceipt}
+          onChange={(e) => setIssueReceipt(e.target.checked)}
+          className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+        />
+        Issue printable receipt immediately
+      </label>
+
+      <div className="flex justify-end gap-2 pt-2">
+        <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>Cancel</Button>
+        <Button type="submit" disabled={isBusy}>{isBusy ? 'Recording…' : 'Record Payment'}</Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Payment capture modal backed by `POST /api/v1/finance/payments`.
+ * Uses exact decimal-string INR-to-paise conversion (`rupeesToPaise`) and enforces
+ * transaction references for UPI and Bank Transfer methods.
+ */
+export function PaymentModal({
+  open,
+  onClose,
+  onSubmit,
+  onSuccess,
+  onReceiptIssued,
+  studentId = '',
+  studentName = '',
+  students = [],
+  invoices = null,
+  initialInvoiceId = '',
+  outstandingPaise,
+  submitting = false,
+}) {
+  const formKey = `${open ? 'open' : 'closed'}-${studentId}-${initialInvoiceId}`;
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Record Payment"
+      description={studentName ? `Payment for ${studentName}` : 'Capture a fee payment in INR (converted to exact paise).'}
+      className="max-w-xl"
+    >
+      {open ? (
+        <PaymentModalForm
+          key={formKey}
+          onClose={onClose}
+          onSubmit={onSubmit}
+          onSuccess={onSuccess}
+          onReceiptIssued={onReceiptIssued}
+          initialStudentId={studentId}
+          studentName={studentName}
+          students={students}
+          providedInvoices={invoices}
+          initialInvoiceId={initialInvoiceId}
+          outstandingPaise={outstandingPaise}
+          externalSubmitting={submitting}
+        />
+      ) : null}
+    </Dialog>
+  );
+}

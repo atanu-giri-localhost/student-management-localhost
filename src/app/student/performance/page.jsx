@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
@@ -13,12 +14,20 @@ import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
 export default function StudentPerformancePage() {
-  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
+  const {
+    sessionData,
+    loading,
+    errorMsg,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'student' });
   const [records, setRecords] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
-  const isAuthorized = hasAnyRole(sessionData, ['STUDENT', 'SUPER_ADMIN', 'COACHING_ADMIN']);
+  const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
   const studentId = sessionData?.profiles?.studentId || null;
 
   useEffect(() => {
@@ -70,21 +79,28 @@ export default function StudentPerformancePage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'STUDENT';
-
   if (!isAuthorized) {
     return (
       <PortalShell
-        roleName={primaryRole}
-        roleLabel={primaryRole.replace(/_/g, ' ')}
+        roleName="STUDENT"
+        roleLabel="Student"
         pageTitle="Performance"
         activePath="/student/performance"
         userLabel={sessionData.user.phoneNormalized}
         onLogout={handleLogout}
+        assignedRoles={sessionData.assignedRoles}
+        activeRole={sessionData.activeRole}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
       >
-        <ErrorBanner
-          title="Access restricted"
-          message="Student privileges are required to view this page."
+        <PortalRoleGuard
+          sessionData={sessionData}
+          allowedRoles={['STUDENT']}
+          targetPortalKey="student"
+          targetPortalLabel="Student"
+          onSwitchPortal={switchPortal}
+          switchingPortal={switchingPortal}
+          restrictedMessage="Student privileges are required to view this page."
         />
       </PortalShell>
     );
@@ -92,12 +108,16 @@ export default function StudentPerformancePage() {
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName="STUDENT"
       roleLabel="Student"
       pageTitle="Performance"
       activePath="/student/performance"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
       <div className="space-y-6">
         <SectionHeader
@@ -116,7 +136,7 @@ export default function StudentPerformancePage() {
           <Card>
             <CardHeader>
               <CardTitle>Performance Evaluations</CardTitle>
-              <CardDescription>Loaded from GET /api/v1/performance/records</CardDescription>
+              <CardDescription>Test scores and remarks from your teachers.</CardDescription>
             </CardHeader>
             <CardContent>
               {dataLoading ? (
@@ -135,17 +155,19 @@ export default function StudentPerformancePage() {
                     >
                       <div>
                         <p className="font-medium text-slate-900 dark:text-slate-100">
-                          {item.recordType || item.metricName || 'Evaluation'}
+                          {item.category || item.recordType || item.metricName || 'Evaluation'}
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {item.recordedDate || item.createdAt}
+                          {item.evaluationDate || item.recordedDate || item.createdAt}
                           {item.remarks ? ` • ${item.remarks}` : ''}
                         </p>
                       </div>
                       <Badge variant="info">
-                        {item.score !== undefined && item.maxScore !== undefined
-                          ? `${item.score}/${item.maxScore}`
-                          : item.rating || 'Recorded'}
+                        {item.marksObtained !== null && item.marksObtained !== undefined
+                          ? `${item.marksObtained}/${item.maxMarks ?? '—'}`
+                          : item.score !== undefined && item.maxScore !== undefined
+                            ? `${item.score}/${item.maxScore}`
+                            : item.rating || 'Recorded'}
                       </Badge>
                     </div>
                   ))}

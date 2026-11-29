@@ -1,7 +1,12 @@
 'use client';
 
-import { useState } from 'react';
-import { getNavItemsForRole } from '@/components/layout/nav-config';
+import { useCallback, useState } from 'react';
+import { BottomNav } from '@/components/layout/bottom-nav';
+import {
+  getBottomNavItemsForRole,
+  getMobileDrawerItemsForRole,
+  getNavItemsForRole,
+} from '@/components/layout/nav-config';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Topbar } from '@/components/layout/topbar';
@@ -10,7 +15,7 @@ import { Topbar } from '@/components/layout/topbar';
  * Shared desktop & mobile portal shell wrapper.
  *
  * Desktop: fixed left sidebar (w-60 lg:w-64) + sticky topbar + scrollable content.
- * Mobile: sidebar drawer overlay via Sidebar component.
+ * Mobile: Top 5 bottom navigation dock (BottomNav) + optional slide-over drawer (Sidebar) for secondary links.
  *
  * @param {{
  *   roleName: string,
@@ -34,34 +39,48 @@ export function PortalShell({
   children,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Keep Sidebar and BottomNav strictly locked to the current portal's roleName.
   const navItems = getNavItemsForRole(roleName);
+  const bottomNavItems = getBottomNavItemsForRole(roleName);
+  const mobileDrawerItems = getMobileDrawerItemsForRole(roleName);
+  const hasMobileDrawerItems = mobileDrawerItems.length > 0;
+
+  const handleCloseMobile = useCallback(() => {
+    setMobileMenuOpen(false);
+  }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen overflow-x-clip scroll-smooth bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
       <Sidebar
         items={navItems}
+        mobileItems={mobileDrawerItems}
         activePath={activePath}
         roleLabel={roleLabel ?? roleName}
-        openMobile={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
+        openMobile={mobileMenuOpen && hasMobileDrawerItems}
+        onCloseMobile={handleCloseMobile}
         onLogout={onLogout}
       />
 
       <div className="flex min-w-0 flex-1 flex-col lg:ml-64 lg:w-[calc(100%-256px)]">
-        <header className="sticky top-0 z-30 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur-sm border-b border-slate-200 dark:border-slate-700">
+        <div className="sticky top-0 z-30 bg-slate-50/90 backdrop-blur-sm dark:bg-slate-900/90">
           <Topbar
             title={pageTitle}
             userLabel={userLabel}
             roleLabel={roleLabel ?? roleName}
-            onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            onOpenMobileMenu={hasMobileDrawerItems ? () => setMobileMenuOpen(true) : undefined}
             onLogout={onLogout}
             rightSlot={topbarRightSlot}
           />
-        </header>
-        <main className="flex-1">
-          <PageContainer size="standard" padding="default">{children}</PageContainer>
+        </div>
+        <main className="flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-6">
+          <PageContainer size="standard" padding="default">
+            {children}
+          </PageContainer>
         </main>
       </div>
+
+      <BottomNav items={bottomNavItems} activePath={activePath} />
     </div>
   );
 }

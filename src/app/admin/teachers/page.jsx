@@ -1,23 +1,306 @@
 'use client';
 
-import { ErrorBanner } from '@/components/data-display/error-banner';
+import Link from 'next/link';
+import { useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
+import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { ListControls } from '@/components/layout/list-controls';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { useSession } from '@/lib/auth/use-session';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
+import { ToastBanner, useToastState } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
+import { useApiSubmit } from '@/lib/auth/use-api-submit';
+import { usePaginatedList } from '@/lib/auth/use-paginated-list';
+import { useSession } from '@/lib/auth/use-session';
+import { hasAnyRole } from '@/lib/portals';
 
 function statusVariant(status) {
-  return status === 'ACTIVE' ? 'success' : 'default';
+  return status === 'ACTIVE' ? 'success' : status === 'LEFT' ? 'danger' : 'default';
+}
+
+const EMPTY_FORM = {
+  linkExisting: false,
+  phone: '',
+  email: '',
+  employeeCode: '',
+  fullName: '',
+  qualification: '',
+  specialization: '',
+  joiningDate: new Date().toISOString().slice(0, 10),
+  employmentStatus: 'ACTIVE',
+};
+
+function RegisterTeacherDialog({ open, onClose, onCreated, isSuperAdmin }) {
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, linkExisting: !isSuperAdmin }));
+  const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  function set(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const phone = form.phone.trim();
+    const profilePayload = {
+      employeeCode: form.employeeCode.trim(),
+      fullName: form.fullName.trim(),
+      qualification: form.qualification.trim() || null,
+      specialization: form.specialization.trim() || null,
+      joiningDate: form.joiningDate,
+      employmentStatus: form.employmentStatus,
+    };
+
+    try {
+      if (form.linkExisting || !isSuperAdmin) {
+        await submit('/api/v1/teachers', {
+          ...profilePayload,
+          loginPhone: phone,
+        });
+      } else {
+        let userId = null;
+        try {
+          const userRes = await submit('/api/v1/users', {
+            phone,
+            email: form.email.trim() || null,
+            roles: ['TEACHER'],
+            isActive: true,
+          });
+          userId = userRes?.data?.id ?? null;
+        } catch (err) {
+          if (err?.status !== 409) {
+            throw err;
+          }
+        }
+
+        await submit(
+          '/api/v1/teachers',
+          userId ? { ...profilePayload, userId } : { ...profilePayload, loginPhone: phone }
+        );
+      }
+
+      setForm({ ...EMPTY_FORM, linkExisting: !isSuperAdmin });
+      onCreated();
+      onClose();
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  const linkingExisting = form.linkExisting || !isSuperAdmin;
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Register Teacher"
+      description="Create a teacher profile linked to a new or existing registered user phone."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+
+        {isSuperAdmin ? (
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={form.linkExisting}
+              onChange={(e) => set('linkExisting', e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+            />
+            Link to existing registered user (by phone)
+          </label>
+        ) : (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Links to an existing login account by phone. Ask a Super Admin to create new user accounts or grant the TEACHER role first.
+          </p>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="tphone">{linkingExisting ? 'Existing Login Phone' : 'Phone (login)'}</Label>
+            <Input id="tphone" value={form.phone} onChange={(e) => set('phone', e.target.value)} required placeholder="+91…" />
+          </div>
+          {!linkingExisting ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="temail">Email</Label>
+              <Input id="temail" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+            </div>
+          ) : null}
+          <div className="space-y-1.5">
+            <Label htmlFor="ecode">Employee Code</Label>
+            <Input id="ecode" value={form.employeeCode} onChange={(e) => set('employeeCode', e.target.value)} required placeholder="TCH-001" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tfn">Full Name</Label>
+            <Input id="tfn" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tq">Qualification</Label>
+            <Input id="tq" value={form.qualification} onChange={(e) => set('qualification', e.target.value)} placeholder="M.Sc. Mathematics" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ts">Specialization</Label>
+            <Input id="ts" value={form.specialization} onChange={(e) => set('specialization', e.target.value)} placeholder="Mathematics" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tjd">Joining Date</Label>
+            <Input id="tjd" type="date" value={form.joiningDate} onChange={(e) => set('joiningDate', e.target.value)} required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tes">Employment Status</Label>
+            <Select id="tes" value={form.employmentStatus} onChange={(e) => set('employmentStatus', e.target.value)}>
+              <option>ACTIVE</option>
+              <option>INACTIVE</option>
+              <option>LEFT</option>
+            </Select>
+          </div>
+        </div>
+
+        {linkingExisting ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Ensure the target user holds the TEACHER role in Users &amp; Admins to access the Teacher portal.
+          </p>
+        ) : null}
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={loading}>{loading ? 'Registering…' : 'Register Teacher'}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAssigned }) {
+  const activeSession = sessions.find((s) => s.isActive) || sessions[0] || null;
+  const [academicSessionId, setAcademicSessionId] = useState(activeSession?.id || '');
+  const [classId, setClassId] = useState(classes[0]?.id || '');
+  const [subjectId, setSubjectId] = useState(subjects[0]?.id || '');
+  const [responsibilityCategory, setResponsibilityCategory] = useState('REGULAR_TEACHER');
+  const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!teacher?.id) return;
+    try {
+      await submit('/api/v1/teacher-assignments', {
+        teacherProfileId: teacher.id,
+        academicSessionId,
+        classId,
+        subjectId,
+        responsibilityCategory,
+      });
+      onAssigned();
+      onClose();
+    } catch {
+      /* inline error shown */
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Assign Class & Subject — ${teacher.fullName}`}
+      description="Create a session-scoped REGULAR_TEACHER or CLASS_TEACHER assignment."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="qa-session">Academic Session</Label>
+            <Select id="qa-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}{s.isActive ? ' (Active)' : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="qa-role">Responsibility</Label>
+            <Select
+              id="qa-role"
+              value={responsibilityCategory}
+              onChange={(e) => setResponsibilityCategory(e.target.value)}
+              required
+            >
+              <option value="REGULAR_TEACHER">REGULAR_TEACHER</option>
+              <option value="CLASS_TEACHER">CLASS_TEACHER</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="qa-class">Class</Label>
+            <Select id="qa-class" value={classId} onChange={(e) => setClassId(e.target.value)} required>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}{c.section ? ` - ${c.section}` : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="qa-subject">Subject</Label>
+            <Select id="qa-subject" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} required>
+              {subjects.map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {sub.code} — {sub.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={loading || !academicSessionId || !classId || !subjectId}>
+            {loading ? 'Assigning…' : 'Create Assignment'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
 }
 
 export default function AdminTeachersPage() {
-  const { sessionData, loading: sessionLoading, errorMsg: sessionError, handleRetry, handleLogout } = useSession();
-  const { data: teachers, total, loading, errorMsg, reload } = useApiList('/api/v1/teachers?pageSize=50');
+  const {
+    sessionData,
+    loading: sessionLoading,
+    errorMsg: sessionError,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'admin' });
+  const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
+  const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
+  const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
+
+  const [filters, setFilters] = useState({ employmentStatus: '' });
+  const list = usePaginatedList(isAuthorized ? '/api/v1/teachers' : null, {
+    search: true,
+    pageSize: 25,
+    filters,
+  });
+  const totalLookup = useApiList(isAuthorized ? '/api/v1/teachers?pageSize=1' : null);
+  const activeLookup = useApiList(isAuthorized ? '/api/v1/teachers?employmentStatus=ACTIVE&pageSize=1' : null);
+  const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null);
+  const classes = useApiList(isAuthorized ? '/api/v1/classes?pageSize=100' : null);
+  const subjects = useApiList(isAuthorized ? '/api/v1/subjects?pageSize=100' : null);
+  const assignmentsLookup = useApiList(isAuthorized ? '/api/v1/teacher-assignments?pageSize=1' : null);
+
+  const teachers = list.data;
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [assignTarget, setAssignTarget] = useState(null);
+  const { toast, showToast, clearToast } = useToastState();
 
   if (sessionLoading) {
     return (
@@ -35,71 +318,181 @@ export default function AdminTeachersPage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'SUPER_ADMIN';
-  const isSuperAdmin = primaryRole === 'SUPER_ADMIN';
+  const totalTeachers = totalLookup.total;
+  const activeTeachers = activeLookup.total;
+  const inactiveOrLeft = Math.max(0, totalTeachers - activeTeachers);
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle="Teachers"
       activePath="/admin/teachers"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader title="Teachers" description="Manage faculty, qualifications, and employment status." />
+      {!isAuthorized ? (
+        <PortalRoleGuard
+          sessionData={sessionData}
+          allowedRoles={['SUPER_ADMIN', 'COACHING_ADMIN']}
+          targetPortalKey="admin"
+          targetPortalLabel="Admin"
+          onSwitchPortal={switchPortal}
+          switchingPortal={switchingPortal}
+          restrictedMessage="Teacher management is restricted to institute administrators."
+        />
+      ) : (
+        <div className="space-y-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <SectionHeader title="Teachers" description="Manage faculty profiles, photos, and session-scoped class/subject assignments." />
+            <Button onClick={() => setDialogOpen(true)} className="shrink-0">Register Teacher</Button>
+          </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard title="Total Teachers" value={loading ? '—' : total} subtitle="In DB_ACADEMICS" />
-          <StatCard title="Loaded" value={loading ? '—' : teachers.length} subtitle="On this page" />
-          <StatCard title="Status" value="Live" subtitle="Connected" />
-          <StatCard title="Source" value="D1" subtitle="Request-scoped" />
-        </div>
+          {toast ? (
+            <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
+          ) : null}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Faculty Directory</CardTitle>
-            <CardDescription>Teachers and their current employment details.</CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            {loading ? (
-              <div className="p-4"><LoadingSkeleton rows={4} /></div>
-            ) : errorMsg ? (
-              <div className="p-4"><ErrorBanner title="Could not load teachers" message={errorMsg} onRetry={reload} /></div>
-            ) : teachers.length === 0 ? (
-              <div className="p-4">
-                <EmptyState title="No teachers found" description="Teacher profiles will appear here once they are created." />
-              </div>
-            ) : (
-              <div className="w-full overflow-x-auto">
-                <table className="w-full min-w-full border-collapse text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                    <tr>
-                      <th className="px-4 py-3">Employee Code</th>
-                      <th className="px-4 py-3">Name</th>
-                      <th className="px-4 py-3">Qualification</th>
-                      <th className="px-4 py-3">Specialization</th>
-                      <th className="px-4 py-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                    {teachers.map((t) => (
-                      <tr key={t.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{t.employeeCode}</td>
-                        <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{t.fullName}</td>
-                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{t.qualification || '—'}</td>
-                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{t.specialization || '—'}</td>
-                        <td className="px-4 py-3"><Badge variant={statusVariant(t.employmentStatus)}>{t.employmentStatus}</Badge></td>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard title="Total Teachers" value={totalLookup.loading ? '—' : totalTeachers} subtitle="Faculty profiles" />
+            <StatCard title="Active Faculty" value={activeLookup.loading ? '—' : activeTeachers} subtitle="Currently teaching" />
+            <StatCard title="Inactive / Left" value={totalLookup.loading || activeLookup.loading ? '—' : inactiveOrLeft} subtitle="Non-active status" />
+            <StatCard title="Assignments" value={assignmentsLookup.loading ? '—' : assignmentsLookup.total} subtitle="Across sessions" />
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Faculty Directory</CardTitle>
+              <CardDescription>Click a teacher name to edit profile, upload R2 photo, or manage class/subject assignments.</CardDescription>
+            </CardHeader>
+            <ListControls
+              filters={
+                <Select
+                  value={filters.employmentStatus}
+                  onChange={(e) => setFilters((f) => ({ ...f, employmentStatus: e.target.value }))}
+                  className="h-9 w-full sm:w-44"
+                  aria-label="Filter by employment status"
+                >
+                  <option value="">All statuses</option>
+                  <option>ACTIVE</option>
+                  <option>INACTIVE</option>
+                  <option>LEFT</option>
+                </Select>
+              }
+              searchInput={list.searchInput}
+              onSearchChange={list.setSearchInput}
+              searchPlaceholder="Search by name or employee code…"
+              page={list.page}
+              totalPages={list.totalPages}
+              total={list.total}
+              pageSize={list.pageSize}
+              onPageChange={list.setPage}
+              loading={list.loading}
+            />
+            <CardContent className="p-0">
+              {list.loading ? (
+                <div className="p-4"><LoadingSkeleton rows={4} /></div>
+              ) : list.errorMsg ? (
+                <div className="p-4"><ErrorBanner title="Could not load teachers" message={list.errorMsg} onRetry={list.reload} /></div>
+              ) : teachers.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState title="No teachers found" description="Teacher profiles will appear here once they are created." />
+                </div>
+              ) : (
+                <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-full border-collapse text-left text-sm">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                      <tr>
+                        <th className="px-4 py-3">Employee Code</th>
+                        <th className="px-4 py-3">Name</th>
+                        <th className="px-4 py-3">Qualification</th>
+                        <th className="px-4 py-3">Specialization</th>
+                        <th className="px-4 py-3">Joining Date</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                      {teachers.map((t) => (
+                        <tr key={t.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
+                          <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{t.employeeCode}</td>
+                          <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
+                            <Link href={`/admin/teachers/${t.id}`} className="hover:text-blue-600 hover:underline dark:hover:text-blue-400">
+                              {t.fullName}
+                            </Link>
+                          </td>
+                          <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{t.qualification || '—'}</td>
+                          <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{t.specialization || '—'}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{t.joiningDate || '—'}</td>
+                          <td className="px-4 py-3"><Badge variant={statusVariant(t.employmentStatus)}>{t.employmentStatus}</Badge></td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={sessions.data.length === 0 || classes.data.length === 0 || subjects.data.length === 0}
+                                onClick={() => setAssignTarget(t)}
+                              >
+                                Assign
+                              </Button>
+                              <Link
+                                href={`/admin/teachers/${t.id}`}
+                                className="inline-flex h-8 items-center rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:text-slate-200"
+                              >
+                                Manage
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {dialogOpen ? (
+        <RegisterTeacherDialog
+          key={isSuperAdmin ? 'sa' : 'ca'}
+          open
+          onClose={() => setDialogOpen(false)}
+          onCreated={() => {
+            list.reload();
+            totalLookup.reload();
+            activeLookup.reload();
+            showToast({
+              variant: 'success',
+              title: 'Teacher registered',
+              message: 'Open Manage on the teacher row to upload photo and assign classes.',
+            });
+          }}
+          isSuperAdmin={isSuperAdmin}
+        />
+      ) : null}
+
+      {assignTarget ? (
+        <QuickAssignDialog
+          teacher={assignTarget}
+          sessions={sessions.data}
+          classes={classes.data}
+          subjects={subjects.data}
+          onClose={() => setAssignTarget(null)}
+          onAssigned={() => {
+            assignmentsLookup.reload();
+            showToast({
+              variant: 'success',
+              title: 'Assignment created',
+              message: `Updated teaching assignments for ${assignTarget.fullName}.`,
+            });
+          }}
+        />
+      ) : null}
     </PortalShell>
   );
 }

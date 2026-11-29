@@ -92,6 +92,24 @@ export function getPortalByKey(key) {
   return PORTALS_BY_KEY[key] ?? null;
 }
 
+export const CANONICAL_ROLE_ORDER = ['SUPER_ADMIN', 'COACHING_ADMIN', 'TEACHER', 'PARENT', 'STUDENT'];
+
+const PORTAL_PRIMARY_ROLE = {
+  super_admin: 'SUPER_ADMIN',
+  admin: 'COACHING_ADMIN',
+  teacher: 'TEACHER',
+  parent: 'PARENT',
+  student: 'STUDENT',
+};
+
+const ROLE_PORTAL_KEYS = {
+  SUPER_ADMIN: 'super_admin',
+  COACHING_ADMIN: 'admin',
+  TEACHER: 'teacher',
+  PARENT: 'parent',
+  STUDENT: 'student',
+};
+
 const ROLE_DASHBOARD_PATHS = {
   SUPER_ADMIN: '/admin/dashboard',
   COACHING_ADMIN: '/admin/dashboard',
@@ -99,6 +117,96 @@ const ROLE_DASHBOARD_PATHS = {
   STUDENT: '/student/dashboard',
   PARENT: '/parent/dashboard',
 };
+
+/**
+ * Deduplicate and sort role names into deterministic canonical order (`CANONICAL_ROLE_ORDER`).
+ * Unknown roles are preserved deterministically after canonical roles.
+ *
+ * @param {string[] | Iterable<string> | null | undefined} roles
+ * @returns {string[]}
+ */
+export function sortRolesCanonically(roles) {
+  if (!roles) return [];
+  const unique = Array.from(new Set(Array.from(roles).filter((r) => typeof r === 'string' && r.length > 0)));
+  return unique.sort((a, b) => {
+    const idxA = CANONICAL_ROLE_ORDER.indexOf(a);
+    const idxB = CANONICAL_ROLE_ORDER.indexOf(b);
+    const rankA = idxA === -1 ? Number.MAX_SAFE_INTEGER : idxA;
+    const rankB = idxB === -1 ? Number.MAX_SAFE_INTEGER : idxB;
+    if (rankA !== rankB) return rankA - rankB;
+    return a.localeCompare(b);
+  });
+}
+
+/**
+ * Resolve the effective role for a requested portal key given a user's assigned roles.
+ * Returns `null` if the portal key is invalid or the user does not hold a matching role.
+ *
+ * @param {string | null | undefined} portalKey
+ * @param {string[] | null | undefined} assignedRoles
+ * @returns {string | null}
+ */
+export function resolveRoleForPortal(portalKey, assignedRoles) {
+  if (typeof portalKey !== 'string') {
+    return null;
+  }
+  const roleSet = new Set(Array.isArray(assignedRoles) ? assignedRoles : []);
+
+  switch (portalKey) {
+    case 'super_admin':
+      return roleSet.has('SUPER_ADMIN') ? 'SUPER_ADMIN' : null;
+    case 'admin':
+      if (roleSet.has('COACHING_ADMIN')) return 'COACHING_ADMIN';
+      if (roleSet.has('SUPER_ADMIN')) return 'SUPER_ADMIN';
+      return null;
+    case 'teacher':
+      return roleSet.has('TEACHER') ? 'TEACHER' : null;
+    case 'parent':
+      return roleSet.has('PARENT') ? 'PARENT' : null;
+    case 'student':
+      return roleSet.has('STUDENT') ? 'STUDENT' : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Map a canonical role name to its corresponding portal URL key.
+ *
+ * @param {string | null | undefined} roleName
+ * @returns {string | null}
+ */
+export function getPortalKeyForRole(roleName) {
+  if (typeof roleName !== 'string') {
+    return null;
+  }
+  return ROLE_PORTAL_KEYS[roleName] ?? null;
+}
+
+/**
+ * Resolve the dashboard path for a single canonical role name.
+ *
+ * @param {string | null | undefined} roleName
+ * @returns {string}
+ */
+export function getDashboardPathForRole(roleName) {
+  if (typeof roleName !== 'string') {
+    return '/dashboard';
+  }
+  return ROLE_DASHBOARD_PATHS[roleName] ?? '/dashboard';
+}
+
+/**
+ * Return the list of `PORTALS` entries corresponding directly to the user's assigned roles
+ * (avoiding duplicate Admin entries unless the user holds both `SUPER_ADMIN` and `COACHING_ADMIN`).
+ *
+ * @param {string[] | null | undefined} assignedRoles
+ * @returns {(typeof PORTALS)[number][]}
+ */
+export function getAvailablePortalsForRoles(assignedRoles) {
+  const roleSet = new Set(Array.isArray(assignedRoles) ? assignedRoles : []);
+  return PORTALS.filter((portal) => roleSet.has(PORTAL_PRIMARY_ROLE[portal.key]));
+}
 
 /**
  * Resolve the primary portal dashboard path for a list of user roles.
@@ -118,7 +226,7 @@ export function getDashboardPathForRoles(roles) {
 }
 
 /**
- * Check whether a hydrated session carries at least one of the allowed roles.
+ * Check whether a hydrated session carries at least one of the allowed roles in its active scope.
  *
  * @param {{ roles?: string[] } | null | undefined} sessionData
  * @param {string[]} allowedRoles
@@ -126,5 +234,21 @@ export function getDashboardPathForRoles(roles) {
  */
 export function hasAnyRole(sessionData, allowedRoles) {
   const roles = Array.isArray(sessionData?.roles) ? sessionData.roles : [];
+  return allowedRoles.some((role) => roles.includes(role));
+}
+
+/**
+ * Check whether a hydrated session holds at least one of the allowed roles across all assigned roles.
+ *
+ * @param {{ assignedRoles?: string[], roles?: string[] } | null | undefined} sessionData
+ * @param {string[]} allowedRoles
+ * @returns {boolean}
+ */
+export function hasAssignedRole(sessionData, allowedRoles) {
+  const roles = Array.isArray(sessionData?.assignedRoles)
+    ? sessionData.assignedRoles
+    : Array.isArray(sessionData?.roles)
+      ? sessionData.roles
+      : [];
   return allowedRoles.some((role) => roles.includes(role));
 }

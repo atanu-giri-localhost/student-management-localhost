@@ -217,7 +217,7 @@ describe('Phase 9 Timetable & Academic Calendar Multi-D1 Integration', () => {
     expect((await delRes.json()).data.deleted).toBe(true);
   });
 
-  it('supports timetable slot CRUD, soft-reference validation, and class/teacher/room conflict rejection (409)', async () => {
+  it('supports timetable slot CRUD, soft-reference validation, class/teacher conflict rejection (409), and non-blocking room overlap warnings (SUB-TT-01)', async () => {
     // Invalid soft-reference: nonexistent session
     const badSessionRes = await createSlotRoute(
       makeRequest('http://localhost:3000/api/v1/timetable/slots', {
@@ -292,7 +292,7 @@ describe('Phase 9 Timetable & Academic Calendar Multi-D1 Integration', () => {
     );
     expect(teacherConflictRes.status).toBe(409);
 
-    // Room conflict with seeded slot 2 (Science Lab booked on day 1 10:00-10:50)
+    // Room overlap with seeded slot 2 (Science Lab booked on day 1 10:00-10:50) returns non-blocking warning (201, SUB-TT-01)
     const roomConflictRes = await createSlotRoute(
       makeRequest('http://localhost:3000/api/v1/timetable/slots', {
         method: 'POST',
@@ -309,7 +309,10 @@ describe('Phase 9 Timetable & Academic Calendar Multi-D1 Integration', () => {
         },
       })
     );
-    expect(roomConflictRes.status).toBe(409);
+    expect(roomConflictRes.status).toBe(201);
+    const roomConflictBody = await roomConflictRes.json();
+    expect(Array.isArray(roomConflictBody.data.warnings)).toBe(true);
+    expect(roomConflictBody.data.warnings.length).toBeGreaterThanOrEqual(1);
 
     // Valid slot creation on day 2
     const createRes = await createSlotRoute(

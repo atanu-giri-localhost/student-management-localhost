@@ -4,8 +4,27 @@
  */
 
 /**
+ * Error thrown when a required Cloudflare binding is missing or invalid.
+ */
+export class WorkerBindingError extends Error {
+  /**
+   * @param {string} message
+   */
+  constructor(message) {
+    super(message);
+    this.name = 'WorkerBindingError';
+  }
+}
+
+/**
  * Resolve the request-scoped Cloudflare Worker `env` object.
- * Falls back gracefully when executed outside the Cloudflare Workers runtime.
+ *
+ * In the Cloudflare Workers runtime (including vinext dev via
+ * `@cloudflare/vite-plugin`), `cloudflare:workers` provides `env`
+ * with all D1/R2 bindings from `wrangler.toml`.
+ *
+ * Falls back to `process.env` for non-binding config values when
+ * executed outside the Workers runtime (e.g. plain Node scripts).
  *
  * @param {Record<string, unknown>} [explicitEnv]
  * @returns {Promise<Record<string, unknown>>}
@@ -14,12 +33,21 @@ export async function resolveWorkerEnv(explicitEnv) {
   if (explicitEnv && typeof explicitEnv === 'object') {
     return explicitEnv;
   }
+
   try {
     const cloudflareWorkers = await import('cloudflare:workers');
-    return cloudflareWorkers?.env ?? {};
+    if (cloudflareWorkers?.env && typeof cloudflareWorkers.env === 'object') {
+      return cloudflareWorkers.env;
+    }
   } catch {
-    return {};
+    // cloudflare:workers not available outside Workers runtime
   }
+
+  if (typeof process !== 'undefined' && process.env) {
+    return process.env;
+  }
+
+  return {};
 }
 
 /**
@@ -48,10 +76,10 @@ const VALID_D1_BINDING_NAMES = new Set(Object.values(D1_BINDINGS));
  */
 export function getDomainDb(env, bindingName) {
   if (typeof bindingName !== 'string' || !VALID_D1_BINDING_NAMES.has(bindingName)) {
-    throw new Error(`Unsupported Cloudflare D1 binding name "${String(bindingName)}".`);
+    throw new WorkerBindingError(`Unsupported Cloudflare D1 binding name "${String(bindingName)}".`);
   }
   if (!env || typeof env !== 'object' || !env[bindingName]) {
-    throw new Error(
+    throw new WorkerBindingError(
       `Cloudflare D1 binding (env.${bindingName}) is unavailable in the current request context.`
     );
   }
@@ -89,7 +117,7 @@ export function getAllDomainDbs(env) {
  */
 export function getDb(env) {
   if (!env || typeof env !== 'object' || !env.DB) {
-    throw new Error('Cloudflare D1 binding (env.DB) is unavailable in the current request context.');
+    throw new WorkerBindingError('Cloudflare D1 binding (env.DB) is unavailable in the current request context.');
   }
   return env.DB;
 }
@@ -102,7 +130,7 @@ export function getDb(env) {
  */
 export function getStorage(env) {
   if (!env || typeof env !== 'object' || !env.STORAGE) {
-    throw new Error('Cloudflare R2 binding (env.STORAGE) is unavailable in the current request context.');
+    throw new WorkerBindingError('Cloudflare R2 binding (env.STORAGE) is unavailable in the current request context.');
   }
   return env.STORAGE;
 }

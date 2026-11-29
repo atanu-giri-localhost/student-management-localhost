@@ -8,6 +8,7 @@ import {
 import { hydrateUserProfiles } from '@/lib/auth/profile-hydration';
 import { getSessionSecret, SESSION_MAX_AGE_SECONDS } from '@/lib/auth/session';
 import { addDaysIso, addMinutesIso, isExpiredIso, nowIso } from '@/lib/dates/format';
+import { resolveRoleForPortal, sortRolesCanonically } from '@/lib/portals';
 import { createWhatsAppProvider, readConfigString } from '@/lib/whatsapp/provider';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
@@ -17,11 +18,13 @@ import {
   findLatestOtpChallengeByPhone,
   findLatestPendingOtpChallengeByPhone,
   findUserForAuthByPhone,
+  findUserRolesByUserId,
   incrementOtpChallengeAttempts,
   insertOtpChallenge,
   revokeAllSessionsForUserBatch,
   revokeSessionById,
   updateOtpChallengeDelivery,
+  updateSessionActiveRole,
 } from '@/modules/auth/auth.repository';
 
 const GENERIC_OTP_RESPONSE_MESSAGE =
@@ -143,12 +146,14 @@ export async function requestOtpService(db, workerEnv, { phoneNormalized, client
 
 /**
  * Verify a 6-digit OTP challenge and issue a D1-backed session atomically.
+ * Enforces optional portal authorization only after OTP + active user validation succeeds.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
  * @param {Record<string, unknown>} workerEnv
  * @param {{
  *   phoneNormalized: string,
  *   otp: string,
+ *   portal?: string | null,
  *   userAgent: string | null,
  *   clientIp: string,
  *   nowDate?: Date,
@@ -157,7 +162,7 @@ export async function requestOtpService(db, workerEnv, { phoneNormalized, client
 export async function verifyOtpService(
   db,
   workerEnv,
-  { phoneNormalized, otp, userAgent, clientIp, nowDate = new Date() }
+  { phoneNormalized, otp, portal = null, userAgent, clientIp, nowDate = new Date() }
 ) {
   const maxAttempts = parsePositiveInt(readConfigString(workerEnv, 'OTP_MAX_ATTEMPTS'), 3);
   const currentIso = nowIso(nowDate);
@@ -185,6 +190,23 @@ export async function verifyOtpService(
     throw new AuthServiceError('INVALID_OTP', 'Invalid or expired verification code.', 401);
   }
 
+  const userRoles = await findUserRolesByUserId(db, user.id);
+
+  let activeRole = null;
+  if (portal) {
+    const resolvedRole = resolveRoleForPortal(portal, userRoles);
+    if (!resolvedRole) {
+      throw new AuthServiceError(
+        'PORTAL_FORBIDDEN',
+        'Your account does not have access to the selected portal.',
+        403
+      );
+    }
+    activeRole = resolvedRole;
+  } else if (userRoles.length === 1) {
+    activeRole = userRoles[0];
+  }
+
   const sessionId = crypto.randomUUID();
   const rawSessionToken = generateSessionToken();
   const tokenHash = await hashSessionToken(rawSessionToken);
@@ -198,6 +220,7 @@ export async function verifyOtpService(
       id: sessionId,
       userId: user.id,
       tokenHash,
+      activeRole,
       expiresAt: sessionExpiresAt,
       userAgent,
       ipAddress: clientIp,
@@ -214,16 +237,81 @@ export async function verifyOtpService(
     throw new AuthServiceError('UNAUTHENTICATED', 'Failed to establish active user session.', 401);
   }
 
+  const effectiveRoles = activeRole ? [activeRole] : userRoles;
   const profiles = await hydrateUserProfiles(workerEnv, {
     userId: identitySession.userId,
-    roles: identitySession.roles,
+    roles: effectiveRoles,
   });
 
   return {
     rawSessionToken,
     session: {
       ...identitySession,
+      activeRole,
+      assignedRoles: userRoles,
+      roles: effectiveRoles,
       profiles,
+    },
+  };
+}
+
+/**
+ * Switch the active portal role on an existing authenticated session and re-hydrate scoped profiles.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} identityDb
+ * @param {Record<string, unknown>} workerEnv
+ * @param {{
+ *   session: {
+ *     sessionId: string,
+ *     userId: string,
+ *     phoneNormalized: string,
+ *     email: string | null,
+ *     isActive: boolean,
+ *     expiresAt: string,
+ *     assignedRoles?: string[],
+ *     roles?: string[],
+ *   },
+ *   portal: string,
+ * }} params
+ */
+export async function switchSessionPortalService(identityDb, workerEnv, { session, portal }) {
+  const assignedRoles = sortRolesCanonically(
+    Array.isArray(session?.assignedRoles) ? session.assignedRoles : session?.roles
+  );
+  const targetRole = resolveRoleForPortal(portal, assignedRoles);
+  if (!targetRole) {
+    throw new AuthServiceError(
+      'PORTAL_FORBIDDEN',
+      'Your account does not have access to the selected portal.',
+      403
+    );
+  }
+
+  const updateResult = await updateSessionActiveRole(identityDb, session.sessionId, targetRole);
+  if (Number(updateResult?.meta?.changes ?? 0) !== 1) {
+    throw new AuthServiceError('UNAUTHENTICATED', 'Session is missing, expired, or revoked.', 401);
+  }
+
+  const effectiveRoles = [targetRole];
+  const profiles = await hydrateUserProfiles(workerEnv, {
+    userId: session.userId,
+    roles: effectiveRoles,
+  });
+
+  return {
+    user: {
+      id: session.userId,
+      phoneNormalized: session.phoneNormalized,
+      email: session.email ?? null,
+      isActive: Boolean(session.isActive),
+    },
+    activeRole: targetRole,
+    assignedRoles,
+    roles: effectiveRoles,
+    profiles,
+    session: {
+      id: session.sessionId,
+      expiresAt: session.expiresAt,
     },
   };
 }
