@@ -298,7 +298,7 @@ export default function AdminDashboardPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-6">
+        <div className="space-y-3.5 sm:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader
               title={isSuperAdmin ? 'Super Admin Dashboard' : 'Admin Dashboard'}
@@ -307,9 +307,9 @@ export default function AdminDashboardPage() {
                   ? 'Full institutional overview: users, fees, audit outbox, and 8-D1 service health.'
                   : 'Manage students, staff, academics, attendance, and fees.'
               }
-              className="mb-0 flex-1 border-b-0 pb-0"
+              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
             />
-            <Button variant="outline" size="sm" onClick={retryAllCounts} className="shrink-0">
+            <Button variant="outline" size="sm" onClick={retryAllCounts} className="h-10 w-full shrink-0 sm:h-8 sm:w-auto">
               Refresh Overview
             </Button>
           </div>
@@ -339,7 +339,7 @@ export default function AdminDashboardPage() {
             </div>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
             <StatCard
               title="Students"
               value={listLoading ? '—' : students.total}
@@ -350,7 +350,7 @@ export default function AdminDashboardPage() {
             <StatCard title="Examinations" value={listLoading ? '—' : exams.total} subtitle="Scheduled exams" />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
             <StatCard title="Invoices" value={listLoading ? '—' : invoices.total} subtitle="All generated" />
             <StatCard title="Posted Payments" value={listLoading ? '—' : payments.total} subtitle="Active receipts" />
             {isSuperAdmin ? (
@@ -365,16 +365,16 @@ export default function AdminDashboardPage() {
             />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-3.5 sm:gap-6 lg:grid-cols-2">
             <Card>
-              <CardHeader>
+              <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                 <CardTitle>Fee Ledger Summary</CardTitle>
                 <CardDescription>
                   Derived from posted payments and unpaid/partial invoices
                   {feeSummary.truncated ? ' (first 100 entries loaded)' : ''}.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
+              <CardContent className="space-y-2.5 px-3.5 py-3 sm:space-y-3 sm:px-5 sm:py-4">
                 {feeSummary.errorMsg ? (
                   <ErrorBanner
                     title="Could not load fee summary"
@@ -416,7 +416,7 @@ export default function AdminDashboardPage() {
                   Re-check
                 </Button>
               </CardHeader>
-              <CardContent className="space-y-3">
+              <CardContent className="space-y-2.5 px-3.5 py-3 sm:space-y-3 sm:px-5 sm:py-4">
                 {healthState.errorMsg ? (
                   <ErrorBanner title="Health probe error" message={healthState.errorMsg} onRetry={loadDashboardExtras} />
                 ) : null}
@@ -441,11 +441,11 @@ export default function AdminDashboardPage() {
           </div>
 
           <Card className="hidden lg:block">
-            <CardHeader>
+            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>Shortcuts</CardTitle>
               <CardDescription>Common actions for daily administration.</CardDescription>
             </CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <CardContent className="grid grid-cols-2 gap-2 px-3.5 py-3 sm:grid-cols-3 sm:gap-3 sm:px-5 sm:py-4">
               {[
                 { label: 'New Admission', href: '/admin/students/new', desc: 'Enroll a student' },
                 { label: 'Mark Attendance', href: '/admin/attendance', desc: 'Daily & period registers' },

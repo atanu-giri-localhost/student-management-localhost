@@ -61,7 +61,7 @@ export default function StudentPerformancePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -69,7 +69,7 @@ export default function StudentPerformancePage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
@@ -119,10 +119,11 @@ export default function StudentPerformancePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
+      <div className="space-y-3.5 sm:space-y-6">
         <SectionHeader
           title="Performance"
           description="Daily academic performance evaluations and teacher feedback."
+          className="hidden sm:flex"
         />
 
         {dataError ? <ErrorBanner title="Performance unavailable" message={dataError} /> : null}
@@ -134,11 +135,13 @@ export default function StudentPerformancePage() {
           />
         ) : (
           <Card>
-            <CardHeader>
+            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>Performance Evaluations</CardTitle>
-              <CardDescription>Test scores and remarks from your teachers.</CardDescription>
+              <CardDescription className="hidden sm:block">
+                Test scores and remarks from your teachers.
+              </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
               {dataLoading ? (
                 <LoadingSkeleton rows={4} />
               ) : records.length === 0 ? (
@@ -148,29 +151,33 @@ export default function StudentPerformancePage() {
                 />
               ) : (
                 <div className="space-y-2">
-                  {records.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
-                    >
-                      <div>
-                        <p className="font-medium text-slate-900 dark:text-slate-100">
-                          {item.category || item.recordType || item.metricName || 'Evaluation'}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {item.evaluationDate || item.recordedDate || item.createdAt}
-                          {item.remarks ? ` • ${item.remarks}` : ''}
-                        </p>
+                  {records.map((item) => {
+                    const rawDate = item.evaluationDate || item.recordedDate || item.createdAt;
+                    const displayDate = rawDate ? String(rawDate).slice(0, 10) : '';
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-900 dark:text-slate-100">
+                            {item.category || item.recordType || item.metricName || 'Evaluation'}
+                          </p>
+                          <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                            {displayDate}
+                            {item.remarks ? `${displayDate ? ' • ' : ''}${item.remarks}` : ''}
+                          </p>
+                        </div>
+                        <Badge variant="info" className="shrink-0">
+                          {item.marksObtained !== null && item.marksObtained !== undefined
+                            ? `${item.marksObtained}/${item.maxMarks ?? '—'}`
+                            : item.score !== undefined && item.maxScore !== undefined
+                              ? `${item.score}/${item.maxScore}`
+                              : item.rating || 'Recorded'}
+                        </Badge>
                       </div>
-                      <Badge variant="info">
-                        {item.marksObtained !== null && item.marksObtained !== undefined
-                          ? `${item.marksObtained}/${item.maxMarks ?? '—'}`
-                          : item.score !== undefined && item.maxScore !== undefined
-                            ? `${item.score}/${item.maxScore}`
-                            : item.rating || 'Recorded'}
-                      </Badge>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </CardContent>

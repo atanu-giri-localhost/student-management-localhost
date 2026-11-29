@@ -24,7 +24,7 @@ export default function TeacherAssignedFeesPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -32,7 +32,7 @@ export default function TeacherAssignedFeesPage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
       </main>
     );
@@ -78,11 +78,11 @@ export default function TeacherAssignedFeesPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader title="Assigned Fees" description="Fee visibility for teachers." />
+      <div className="space-y-3.5 sm:space-y-6">
+        <SectionHeader className="hidden sm:flex" title="Assigned Fees" description="Fee visibility for teachers." />
 
         <Card>
-          <CardHeader>
+          <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Fees are restricted for teachers</CardTitle>
             <CardDescription>Financial records are not exposed to teacher accounts.</CardDescription>
           </CardHeader>

@@ -221,8 +221,8 @@ export default function AdminAcademicsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-6">
-          <SectionHeader
+        <div className="space-y-3.5 sm:space-y-6">
+          <SectionHeader className="hidden sm:flex"
             title="Academics"
             description="Configure academic sessions, classes, master subjects, and session-scoped class curriculum."
           />
@@ -236,7 +236,7 @@ export default function AdminAcademicsPage() {
             />
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
             <StatCard title="Active Session" value={statsLoading ? '—' : activeSessionName} subtitle="Current enrollment term" />
             <StatCard title="Sessions" value={statsLoading ? '—' : sessions.total} subtitle="Academic years" />
             <StatCard title="Classes" value={statsLoading ? '—' : classes.total} subtitle="Grades & sections" />
@@ -296,7 +296,7 @@ export default function AdminAcademicsPage() {
                 onPageChange={sessions.setPage}
                 loading={sessions.loading}
               />
-              <CardContent className="space-y-3 pt-4">
+              <CardContent className="space-y-3 px-3.5 py-3 sm:px-5 sm:py-4">
                 {sessions.loading ? (
                   <LoadingSkeleton rows={3} />
                 ) : sessions.errorMsg ? (
@@ -500,13 +500,13 @@ export default function AdminAcademicsPage() {
 
           {activeTab === 'curriculum' ? (
             <Card>
-              <CardHeader>
+              <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                 <CardTitle>Class Curriculum Mapping</CardTitle>
                 <CardDescription>
                   Map subjects to a class for a specific academic session (required for period attendance, exam papers, and timetable slots).
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-5">
+              <CardContent className="space-y-4 px-3.5 py-3 sm:space-y-5 sm:px-5 sm:py-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="curr-session">Academic Session</Label>

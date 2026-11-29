@@ -71,7 +71,7 @@ export default function ParentTimetablePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -79,7 +79,7 @@ export default function ParentTimetablePage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
       </main>
     );
@@ -132,23 +132,23 @@ export default function ParentTimetablePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader title="Timetable" description="Class timetable for your verified children." />
+      <div className="space-y-3.5 sm:space-y-6">
+        <SectionHeader className="hidden sm:flex" title="Timetable" description="Class timetable for your verified children." />
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
           <StatCard title="Weekly Slots" value={dataLoading ? '…' : String(slots.length)} subtitle="Scheduled periods" />
           <StatCard title="Days" value={dataLoading ? '…' : String(days.length)} subtitle="With classes" />
           <StatCard title="Source" value="D1" subtitle="DB_TIMETABLE" />
         </div>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Weekly Schedule</CardTitle>
             <CardDescription>Select a child to view their timetable.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
             {childrenLoading ? (
               <LoadingSkeleton rows={2} />
             ) : children.length === 0 ? (

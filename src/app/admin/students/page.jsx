@@ -102,12 +102,12 @@ export default function AdminStudentsPage() {
           restrictedMessage="Student directory and management is restricted to institute administrators."
         />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-3.5 sm:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader
               title="Students"
               description="Manage student records, admissions, R2 documents, and session enrollments."
-              className="mb-0 flex-1 border-b-0 pb-0"
+              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
             />
             <div className="flex shrink-0 gap-2">
               <Link href="/admin/students/new" className={buttonVariants({ variant: 'default' })}>
@@ -116,7 +116,7 @@ export default function AdminStudentsPage() {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
             <StatCard
               title="Matching Students"
               value={list.loading ? '—' : list.total}
@@ -131,7 +131,7 @@ export default function AdminStudentsPage() {
           </div>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>All Students</CardTitle>
               <CardDescription>Student directory across all classes and academic sessions.</CardDescription>
             </CardHeader>

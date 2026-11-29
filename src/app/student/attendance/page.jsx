@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -66,11 +65,13 @@ function AttendanceCalendar({ records }) {
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
         <CardTitle>{label}</CardTitle>
-        <CardDescription>Monthly attendance calendar (current month).</CardDescription>
+        <CardDescription className="hidden sm:block">
+          Monthly attendance calendar (current month).
+        </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
         <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
           {weekdays.map((d, i) => (
             <div key={`${d}-${i}`} className="py-1">{d}</div>
@@ -83,7 +84,7 @@ function AttendanceCalendar({ records }) {
                 key={cell.dateStr}
                 title={cell.status ? `${cell.dateStr}: ${cell.status}` : cell.dateStr}
                 className={cn(
-                  'flex h-9 items-center justify-center rounded-md text-xs font-medium',
+                  'flex h-8 sm:h-9 items-center justify-center rounded-md text-xs font-medium',
                   cell.status
                     ? CALENDAR_STATUS_STYLES[cell.status] || 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                     : 'text-slate-400 dark:text-slate-600'
@@ -147,7 +148,7 @@ export default function StudentAttendancePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -155,7 +156,7 @@ export default function StudentAttendancePage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
@@ -208,10 +209,11 @@ export default function StudentAttendancePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
+      <div className="space-y-3.5 sm:space-y-6">
         <SectionHeader
           title="Attendance"
           description="Daily and period attendance records."
+          className="hidden sm:flex"
         />
 
         {dataError ? <ErrorBanner title="Attendance unavailable" message={dataError} /> : null}
@@ -223,20 +225,41 @@ export default function StudentAttendancePage() {
           />
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <StatCard title="Total Entries" value={dataLoading ? '...' : String(records.length)} />
-              <StatCard title="Present" value={dataLoading ? '...' : String(presentCount)} />
-              <StatCard title="Absent" value={dataLoading ? '...' : String(absentCount)} />
+            <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 sm:text-xs dark:text-slate-400">
+                  Total
+                </p>
+                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 sm:mt-2 sm:text-3xl dark:text-slate-100">
+                  {dataLoading ? '...' : String(records.length)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 sm:text-xs dark:text-slate-400">
+                  Present
+                </p>
+                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 sm:mt-2 sm:text-3xl dark:text-slate-100">
+                  {dataLoading ? '...' : String(presentCount)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 sm:text-xs dark:text-slate-400">
+                  Absent
+                </p>
+                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 sm:mt-2 sm:text-3xl dark:text-slate-100">
+                  {dataLoading ? '...' : String(absentCount)}
+                </p>
+              </div>
             </div>
 
             <AttendanceCalendar records={records} />
 
             <Card>
-              <CardHeader>
+              <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                 <CardTitle>Attendance Log</CardTitle>
-                <CardDescription>Your attendance history.</CardDescription>
+                <CardDescription className="hidden sm:block">Your attendance history.</CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
                 {dataLoading ? (
                   <LoadingSkeleton rows={4} />
                 ) : records.length === 0 ? (
@@ -249,19 +272,21 @@ export default function StudentAttendancePage() {
                     {records.map((rec) => (
                       <div
                         key={rec.id || `${rec.attendanceDate}-${rec.registerType}`}
-                        className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
                       >
-                        <div>
-                          <p className="font-medium text-slate-900 dark:text-slate-100">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-900 dark:text-slate-100">
                             {rec.attendanceDate || rec.date || 'Date'}
                           </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                          <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                             {rec.registerType || 'DAILY'}
                             {rec.periodNumber ? ` • Period ${rec.periodNumber}` : ''}
                             {rec.remarks ? ` • ${rec.remarks}` : ''}
                           </p>
                         </div>
-                        <Badge variant={statusBadgeVariant(rec.status)}>{rec.status}</Badge>
+                        <Badge variant={statusBadgeVariant(rec.status)} className="shrink-0">
+                          {rec.status}
+                        </Badge>
                       </div>
                     ))}
                   </div>

@@ -212,11 +212,11 @@ export default function AdminStudentDetailPage() {
         />
       ) : (
         <div className="space-y-6">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
             <SectionHeader
               title="Student Detail"
               description="Profile, R2 photos & documents, session enrollments, and guardians."
-              className="mb-0 flex-1 border-b-0 pb-0"
+              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
             />
             <div className="flex shrink-0 items-center gap-3">
               {student ? (
@@ -236,7 +236,7 @@ export default function AdminStudentDetailPage() {
             <EmptyState title="Student not found" description="This student may have been removed or is outside your scope." />
           ) : (
             <>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
                 <StatCard title="Admission No" value={student.admissionNumber} subtitle="Permanent ID" />
                 <StatCard title="Class" value={classLabel(activeEnrollment?.classId)} subtitle="Active enrollment" />
                 <StatCard title="Status" value={student.lifecycleStatus} subtitle="Lifecycle" />
@@ -244,7 +244,7 @@ export default function AdminStudentDetailPage() {
               </div>
 
               <Card>
-                <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
                   <div className="flex items-center gap-4">
                     {student.photoFileId && !photoBroken ? (
                       <img
@@ -263,7 +263,7 @@ export default function AdminStudentDetailPage() {
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4 lg:grid-cols-3">
                   <Field label="Date of Birth" value={student.dateOfBirth} />
                   <Field label="Gender" value={student.gender} />
                   <Field label="Blood Group" value={student.bloodGroup} />

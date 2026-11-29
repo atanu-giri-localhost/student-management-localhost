@@ -210,7 +210,7 @@ export default function AdminSettingsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-6">
+        <div className="space-y-3.5 sm:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader
               title="Institute Settings & Diagnostics"
@@ -219,7 +219,7 @@ export default function AdminSettingsPage() {
                   ? 'Configure institutional metadata, billing defaults, and inspect 8-D1 runtime diagnostics.'
                   : 'Read-only institute settings and runtime diagnostics (editing restricted to Super Admin).'
               }
-              className="mb-0 flex-1 border-b-0 pb-0"
+              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
             />
             <Button variant="outline" size="sm" onClick={loadSettings} disabled={loading}>
               Refresh
@@ -233,8 +233,8 @@ export default function AdminSettingsPage() {
           ) : (
             <>
               <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between gap-2">
+                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <CardTitle>Institute Profile &amp; Billing Defaults</CardTitle>
                       <CardDescription>
@@ -337,11 +337,11 @@ export default function AdminSettingsPage() {
               </Card>
 
               <Card>
-                <CardHeader>
+                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                   <CardTitle>Live 8-D1 Health &amp; Runtime Diagnostics</CardTitle>
                   <CardDescription>Worker bindings and non-secret runtime environment status.</CardDescription>
                 </CardHeader>
-                <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
                   <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                     <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">8-D1 Readiness</p>
                     <Badge variant={health.ok ? 'success' : 'danger'} className="mt-1.5">
@@ -378,14 +378,14 @@ export default function AdminSettingsPage() {
               </Card>
 
               <Card>
-                <CardHeader>
+                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                   <CardTitle>Policy &amp; Retention Baseline (OD-01 – OD-15)</CardTitle>
                   <CardDescription>Enforced architecture and stakeholder governance rules.</CardDescription>
                 </CardHeader>
-                <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <CardContent className="grid grid-cols-2 gap-2 px-3.5 py-3 sm:grid-cols-3 sm:gap-3 sm:px-5 sm:py-4">
                   {POLICY_BASELINES.map((item) => (
                     <div key={item.code} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{item.title}</span>
                         <Badge variant="info">{item.code}</Badge>
                       </div>

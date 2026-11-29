@@ -456,7 +456,7 @@ export default function AdminFinancePage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-6">
+        <div className="space-y-3.5 sm:space-y-6">
           <SectionHeader
             title="Finance & Mess Fees"
             description="Manage fee structures, concessions, monthly invoices, payments, receipts, adjustments, and reversals (integer paise ledger)."
@@ -481,7 +481,7 @@ export default function AdminFinancePage() {
             />
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
             <StatCard title="Invoices" value={loadingStats ? '—' : invoices.total} subtitle="Matching current filter" />
             <StatCard title="Payments" value={loadingStats ? '—' : payments.total} subtitle="Total recorded" />
             <StatCard
@@ -739,7 +739,7 @@ export default function AdminFinancePage() {
           ) : null}
 
           {activeTab === 'payments' ? (
-            <div className="space-y-6">
+            <div className="space-y-3.5 sm:space-y-6">
               <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
@@ -875,7 +875,7 @@ export default function AdminFinancePage() {
               </Card>
 
               <Card>
-                <CardHeader>
+                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                   <CardTitle>Issued & Voided Receipts</CardTitle>
                   <CardDescription>Formal payment receipts ready for printing or audit review.</CardDescription>
                 </CardHeader>
@@ -960,7 +960,7 @@ export default function AdminFinancePage() {
               </Card>
 
               <Card>
-                <CardHeader>
+                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                   <CardTitle>Payment Reversal History</CardTitle>
                   <CardDescription>Full 1:1 audited payment reversals executed by Super Admins.</CardDescription>
                 </CardHeader>
@@ -1150,7 +1150,7 @@ export default function AdminFinancePage() {
           ) : null}
 
           {activeTab === 'setup' ? (
-            <div className="space-y-6">
+            <div className="space-y-3.5 sm:space-y-6">
               <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
@@ -1158,7 +1158,7 @@ export default function AdminFinancePage() {
                     <CardDescription>Check total billed, posted adjustments, net payable, paid, and outstanding balance for any student.</CardDescription>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="bal-search">Search Student (name or admission #)</Label>
