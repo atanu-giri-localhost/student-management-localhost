@@ -9,7 +9,15 @@ import { createRequestId, jsonOk } from '@/lib/http/response';
 export async function GET(request) {
   const requestId = createRequestId(request);
   const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
+  if (!auth.ok) {
+    // Treat "not signed in" as a successful empty result so client session
+    // probes do not surface noisy 401 network errors. Real failures (e.g. DB
+    // unavailable) still return their original status.
+    if (auth.response?.status === 401) {
+      return jsonOk(null, { requestId });
+    }
+    return auth.response;
+  }
 
   const { session } = auth;
   return jsonOk(
@@ -20,6 +28,8 @@ export async function GET(request) {
         email: session.email,
         isActive: session.isActive,
       },
+      activeRole: session.activeRole,
+      assignedRoles: session.assignedRoles,
       roles: session.roles,
       profiles: session.profiles,
       session: {

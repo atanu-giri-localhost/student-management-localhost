@@ -26,15 +26,15 @@ export function PageContainer({
   };
 
   const PADDING = {
-    default: 'px-4 sm:px-6 py-6',
-    none: 'px-4 sm:px-6',
-    loose: 'px-4 sm:px-6 py-10',
+    default: 'px-3 sm:px-6 py-4 sm:py-6',
+    none: 'px-3 sm:px-6',
+    loose: 'px-3 sm:px-6 py-6 sm:py-10',
   };
 
   return (
     <div
       className={cn(
-        'mx-auto w-full',
+        'mx-auto w-full min-w-0',
         MAX_W[size],
         PADDING[padding],
         className,

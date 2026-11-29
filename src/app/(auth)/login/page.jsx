@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Brand } from '@/components/layout/brand';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -14,8 +14,17 @@ import {
 } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ToastBanner } from '@/components/ui/toast';
-import { getPortalByKey, PORTALS } from '@/lib/portals';
+import {
+  probeActiveSession,
+  resetClientSessionCache,
+  switchClientSessionPortal,
+} from '@/lib/auth/use-session';
+import { apiFetch } from '@/lib/http/api-client';
+import {
+  getDashboardPathForRole,
+  getPortalByKey,
+  resolveRoleForPortal,
+} from '@/lib/portals';
 import { cn } from '@/lib/utils';
 import { normalizePhoneToE164 } from '@/lib/validation/common';
 
@@ -32,24 +41,58 @@ function sanitizePhoneInput(rawValue) {
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialPortal = getPortalByKey(searchParams.get('portal'));
-
-  const [portalKey, setPortalKey] = useState(initialPortal?.key ?? null);
-  const portal = getPortalByKey(portalKey);
+  const portal = getPortalByKey(searchParams.get('portal'));
 
   const [phoneInput, setPhoneInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const [activeSession, setActiveSession] = useState(null);
+  const [continuingPortal, setContinuingPortal] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [sessionActionError, setSessionActionError] = useState('');
+
   const currentYear = new Date().getFullYear();
 
-  function handlePortalChange(nextPortalKey) {
-    setPortalKey(nextPortalKey);
-    setErrorMsg('');
+  useEffect(() => {
+    let cancelled = false;
+    probeActiveSession().then((session) => {
+      if (!cancelled) {
+        setActiveSession(session ?? null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    const params = new URLSearchParams(searchParams.toString());
-    params.set('portal', nextPortalKey);
-    router.replace(`/login?${params.toString()}`, { scroll: false });
+  async function handleContinueToPortal(targetRole) {
+    if (!portal || !activeSession) return;
+    setContinuingPortal(true);
+    setSessionActionError('');
+    try {
+      const updated = await switchClientSessionPortal(portal.key);
+      const resolvedRole = updated?.activeRole ?? updated?.data?.activeRole ?? targetRole;
+      router.push(resolvedRole ? getDashboardPathForRole(resolvedRole) : '/dashboard');
+    } catch (err) {
+      setSessionActionError(err?.message || 'Unable to switch to the selected portal.');
+    } finally {
+      setContinuingPortal(false);
+    }
+  }
+
+  async function handleSignOutCurrent() {
+    setSigningOut(true);
+    setSessionActionError('');
+    try {
+      await apiFetch('/api/v1/auth/logout', { method: 'POST' });
+    } catch {
+      // Clear local session state even if server session already expired.
+    } finally {
+      resetClientSessionCache();
+      setActiveSession(null);
+      setSigningOut(false);
+    }
   }
 
   async function handleSubmit(event) {
@@ -92,18 +135,26 @@ function LoginFormContent() {
     }
   }
 
+  const assignedRoles = Array.isArray(activeSession?.assignedRoles)
+    ? activeSession.assignedRoles
+    : Array.isArray(activeSession?.roles)
+      ? activeSession.roles
+      : [];
+  const matchedPortalRole =
+    activeSession && portal ? resolveRoleForPortal(portal.key, assignedRoles) : null;
+
   return (
-      <main className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
+    <main className="flex min-h-screen flex-col bg-slate-50 lg:h-screen lg:overflow-hidden dark:bg-slate-950">
       <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-3 sm:px-4">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Brand />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-4">
             <ThemeToggle />
             <Link
               href="/"
               className={buttonVariants({ variant: 'ghost', size: 'sm' })}
             >
-              <ArrowLeftIcon className="h-3.5 w-3.5" />
+              <ArrowLeftIcon className="h-4 w-4" />
               <span className="hidden sm:inline">Back to home</span>
               <span className="sm:hidden">Back</span>
             </Link>
@@ -111,148 +162,203 @@ function LoginFormContent() {
         </div>
       </header>
 
-      <div className="flex flex-1 items-center justify-center px-4 py-8 sm:py-12">
-        <div className="w-full max-w-3xl">
-          <Card className="overflow-hidden rounded-2xl border-slate-200 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-1 items-start justify-center px-4 py-6 lg:items-center lg:overflow-y-auto">
+        <div className="w-full max-w-4xl">
+          <Card className="overflow-hidden rounded-xl border-slate-200 dark:border-slate-800 dark:bg-slate-900">
             <div className="grid lg:grid-cols-[0.92fr_1.08fr]">
-                <aside className="hidden flex-col justify-between bg-slate-900 p-8 text-white lg:flex lg:p-8">
+              <aside className="hidden flex-col justify-between bg-slate-900 p-8 text-white lg:flex lg:p-8">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">
-                    Apex Coaching Institute
+                    Shri Ramkrishna Bhaban
                   </p>
 
-                  <div className="mt-8 flex items-center gap-3">
+                  <div className="mt-6 flex items-center gap-3">
                     <span
                       className={cn(
-                        'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ring-1',
-                        portal?.accent.darkIcon ?? 'bg-white/10 text-white ring-white/20'
+                        'flex h-12 w-12 shrink-0 items-center justify-center rounded-lg',
+                        portal?.accent?.darkIcon ?? 'bg-white/10 text-white'
                       )}
                     >
                       <PortalIcon name={portal?.icon ?? 'admin'} className="h-5 w-5" />
                     </span>
-                    <div className="min-h-[48px]">
-                      <p className="text-sm text-slate-400">
+                    <div className="min-h-[40px]">
+                      <p className="text-xs text-slate-400">
                         {portal ? `${portal.label} portal` : 'Secure portal access'}
                       </p>
-                      <h2 className="mt-0.5 text-lg font-semibold">
+                      <h2 className="mt-1 text-lg font-semibold">
                         {portal ? `${portal.title} sign in` : 'Sign in to your portal'}
                       </h2>
                     </div>
                   </div>
 
-                  <p className="mt-5 min-h-[60px] max-w-sm text-sm leading-6 text-slate-300 lg:min-h-[60px]">
+                  <p className="mt-4 min-h-[48px] max-w-sm text-sm leading-6 text-slate-300 lg:min-h-[48px]">
                     {portal
                       ? portal.loginDescription
-                      : 'Access your institute account with a one-time verification code sent to your registered WhatsApp number.'}
+                      : 'Sign in once to see attendance, fees, and results. A 6-digit code is sent to your registered WhatsApp number.'}
                   </p>
 
-                  <div className="mt-10 flex items-center gap-2 border-t border-white/10 pt-5 text-xs text-slate-400">
-                  <LockIcon className="h-4 w-4" />
-                  Secure WhatsApp OTP · No password required
+                  <div className="mt-8 flex items-center gap-2 border-t border-white/10 pt-4 text-xs text-slate-400">
+                    <LockIcon className="h-4 w-4" />
+                    WhatsApp OTP. No password required.
+                  </div>
                 </div>
-              </div>
               </aside>
 
               <div className="p-6 sm:p-8 lg:p-8">
-                <div
-                  role="group"
-                  aria-label="Choose your portal"
-                  className="grid grid-cols-2 sm:grid-cols-3 gap-2"
-                >
-                  {PORTALS.map((item) => {
-                    const isActive = item.key === portal?.key;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => handlePortalChange(item.key)}
-                          className={cn(
-                            'flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition',
-                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1',
-                            'last:col-span-2 sm:last:col-span-1',
-                            isActive
-                              ? item.accent.tabActive
-                              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700'
-                          )}
-                      >
-                        <PortalIcon name={item.icon} className="h-3.5 w-3.5" />
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="mx-auto w-full max-w-md mt-6">
-                  <div className="mt-6 min-h-[160px] sm:min-h-[140px] lg:min-h-[120px]">
-                    <p
+                <div className="mx-auto w-full max-w-md space-y-5">
+                  {activeSession ? (
+                    <div
                       className={cn(
-                        'text-xs font-semibold uppercase tracking-wider',
-                        portal?.accent.text ?? 'text-indigo-600'
+                        'rounded-xl border p-3.5 text-sm',
+                        portal && !matchedPortalRole
+                          ? 'border-amber-200 bg-amber-50/70 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100'
+                          : 'border-blue-200 bg-blue-50/70 text-slate-900 dark:border-blue-800 dark:bg-blue-950/30 dark:text-slate-100'
                       )}
                     >
-                      {portal ? `${portal.label} portal` : 'Portal sign in'}
-                    </p>
-                    <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                      {portal ? `Sign in as ${portal.title}` : 'Sign in to your portal'}
-                    </h1>
-                    <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
-                      {portal
-                        ? `Enter the WhatsApp number registered to your ${portal.title.toLowerCase()} account. We will send a 6-digit verification code.`
-                        : 'Enter the WhatsApp number registered with the institute. We will send a 6-digit verification code.'}
-                    </p>
-                  </div>
-
-                  {errorMsg ? (
-                    <ToastBanner
-                      variant="error"
-                      title="Could not send OTP"
-                      message={errorMsg}
-                      className="mt-5"
-                    />
+                      {portal ? (
+                        matchedPortalRole ? (
+                          <div className="space-y-2.5">
+                            <p className="text-xs font-medium">
+                              Signed in as <span className="font-mono">{activeSession.user.phoneNormalized}</span>
+                            </p>
+                            {sessionActionError ? (
+                              <p className="text-xs text-rose-600 dark:text-rose-400">
+                                {sessionActionError}
+                              </p>
+                            ) : null}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={continuingPortal || signingOut}
+                                onClick={() => handleContinueToPortal(matchedPortalRole)}
+                              >
+                                {continuingPortal
+                                  ? 'Opening...'
+                                  : `Signed in as ${activeSession.user.phoneNormalized} — Continue to ${portal.label} Portal`}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={continuingPortal || signingOut}
+                                onClick={handleSignOutCurrent}
+                              >
+                                {signingOut ? 'Signing out...' : 'Sign out'}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <p className="text-xs leading-5">
+                              Signed in as <span className="font-mono font-medium">{activeSession.user.phoneNormalized}</span>.
+                              This account does not have access to the {portal.label} portal.
+                              Open your workspace or sign out to use a different number.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                href="/dashboard"
+                                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                              >
+                                Open Workspace
+                              </Link>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={signingOut}
+                                onClick={handleSignOutCurrent}
+                              >
+                                {signingOut ? 'Signing out...' : 'Sign out'}
+                              </Button>
+                            </div>
+                          </div>
+                        )
+                      ) : (
+                        <div className="space-y-2.5">
+                          <p className="text-xs font-medium">
+                            Already signed in as <span className="font-mono">{activeSession.user.phoneNormalized}</span>.
+                            Open your workspace or sign out to use a different number.
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link href="/dashboard" className={buttonVariants({ size: 'sm' })}>
+                              Open Workspace
+                            </Link>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={signingOut}
+                              onClick={handleSignOutCurrent}
+                            >
+                              {signingOut ? 'Signing out...' : 'Sign out'}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   ) : null}
 
-                  <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="phone-input" required>
-                        WhatsApp number
-                      </Label>
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex h-10 shrink-0 items-center rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                          +91
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <Input
-                            id="phone-input"
-                            type="tel"
-                            inputMode="numeric"
-                            autoComplete="tel"
-                            placeholder="98765 43210"
-                            value={phoneInput}
-                            onChange={(event) => setPhoneInput(sanitizePhoneInput(event.target.value))}
-                            hasError={Boolean(errorMsg)}
-                            aria-describedby="phone-help"
-                            required
-                          />
-                        </div>
-                      </div>
-                      <p id="phone-help" className="text-xs text-slate-500 dark:text-slate-400">
-                        10-digit mobile number registered with the institute.
+                  <div>
+                    <div className="min-h-[96px]">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                        {portal ? `${portal.label} portal` : 'Portal sign in'}
+                      </p>
+                      <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                        {portal ? `Sign in as ${portal.title}` : 'Sign in to your portal'}
+                      </h1>
+                      <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
+                        {portal
+                          ? `Enter the WhatsApp number registered to your ${portal.title.toLowerCase()} account. We will send a 6-digit code.`
+                          : 'Enter the WhatsApp number registered with the institute. We will send a 6-digit code.'}
                       </p>
                     </div>
 
-                    <Button type="submit" disabled={submitting} className="w-full">
-                      {submitting ? 'Sending OTP...' : 'Send WhatsApp OTP'}
-                    </Button>
-                  </form>
+                    {errorMsg ? (
+                      <p role="alert" className="mt-3 text-sm text-rose-600 dark:text-rose-400">
+                        {errorMsg}
+                      </p>
+                    ) : null}
 
-                  <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                    <LockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      If the number is registered, you will receive an OTP on WhatsApp. Accounts
-                      are created by the institute office.
-                    </span>
-                  </p>
+                    <form onSubmit={handleSubmit} className="mt-5 space-y-3">
+                      <div className="space-y-2">
+                        <Label htmlFor="phone-input" required>
+                          WhatsApp number
+                        </Label>
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-10 shrink-0 items-center rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            +91
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <Input
+                              id="phone-input"
+                              type="tel"
+                              inputMode="numeric"
+                              autoComplete="tel"
+                              placeholder="98765 43210"
+                              value={phoneInput}
+                              onChange={(event) => setPhoneInput(sanitizePhoneInput(event.target.value))}
+                              hasError={Boolean(errorMsg)}
+                              aria-describedby="phone-help"
+                              required
+                            />
+                          </div>
+                        </div>
+                        <p id="phone-help" className="text-xs text-slate-500 dark:text-slate-400">
+                          10-digit mobile number registered with the institute.
+                        </p>
+                      </div>
+
+                      <Button type="submit" disabled={submitting} className="w-full">
+                        {submitting ? 'Sending OTP...' : 'Send WhatsApp OTP'}
+                      </Button>
+                    </form>
+
+                    <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                      <LockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>New here? Contact your administrator to get an account.</span>
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -260,9 +366,9 @@ function LoginFormContent() {
         </div>
       </div>
 
-      <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-1 px-4 py-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>© {currentYear} Apex Coaching Institute</p>
+      <footer className="shrink-0 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-1 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:text-slate-400">
+          <p>© {currentYear} Shri Ramkrishna Bhaban</p>
           <p>Student Management System</p>
         </div>
       </footer>

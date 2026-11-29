@@ -6,6 +6,12 @@ export const metadata = {
     'Unified Student Management System for coaching academics, dual attendance, and integer-paise fee & mess ledger.',
 };
 
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
+
 /**
  * Root Next.js App Router layout for the SMS portal.
  *

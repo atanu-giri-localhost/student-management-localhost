@@ -29,7 +29,7 @@ export function readConfigString(workerEnv, key, fallback) {
 export function createWhatsAppProvider(workerEnv = {}) {
   const providerName = (readConfigString(workerEnv, 'WHATSAPP_PROVIDER', 'MOCK') || 'MOCK').toUpperCase();
   const environment = readConfigString(workerEnv, 'ENVIRONMENT', readConfigString(workerEnv, 'NODE_ENV', 'development'));
-  const instituteName = readConfigString(workerEnv, 'NEXT_PUBLIC_INSTITUTE_NAME', 'Apex Coaching Institute');
+  const instituteName = readConfigString(workerEnv, 'NEXT_PUBLIC_INSTITUTE_NAME', 'Shri Ramkrishna Bhaban');
 
   if (providerName === 'MOCK') {
     if (environment === 'production') {

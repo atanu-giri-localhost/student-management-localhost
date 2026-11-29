@@ -5,6 +5,7 @@ import {
   buildAuditInsertStatement,
   buildAuditOutboxInsertStatement,
   insertAuditLogsIdempotentBatch,
+  listAuditLogsPaginated,
   listPendingOutboxEvents,
   markOutboxEventsDeliveredBatch,
   recordOutboxDeliveryFailureBatch,
@@ -297,6 +298,25 @@ export async function recordBestEffortAudit(workerEnv, params) {
     );
     return { ok: false };
   }
+}
+
+/**
+ * List central `DB_AUDIT.audit_logs` entries with bounded pagination and filters.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} auditDb
+ * @param {{ page: number, pageSize: number, action?: string, entityType?: string, actorUserId?: string, requestId?: string, fromDate?: string, toDate?: string }} query
+ */
+export async function listAuditLogsService(auditDb, query) {
+  return await listAuditLogsPaginated(auditDb, {
+    action: query.action,
+    entityType: query.entityType,
+    actorUserId: query.actorUserId,
+    requestId: query.requestId,
+    fromDate: query.fromDate,
+    toDate: query.toDate,
+    limit: query.pageSize,
+    offset: (query.page - 1) * query.pageSize,
+  });
 }
 
 /**

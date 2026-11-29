@@ -4,6 +4,7 @@ import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   createUserBatch,
   deactivateUserBatch,
+  reactivateUserBatch,
   findRolesByNames,
   findUserDetailById,
   listUsersPaginated,
@@ -251,4 +252,44 @@ export async function deactivateUserService(db, actorSession, targetUserId, meta
   });
 
   return await getUserByIdService(db, targetUserId, meta.workerEnv);
+}
+
+/**
+ * Reactivate a deactivated user account and record an `audit_outbox` `UPDATE` event.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {{ userId: string }} actorSession
+ * @param {string} targetUserId
+ * @param {{ clientIp?: string, requestId?: string, workerEnv?: Record<string, unknown> }} [meta]
+ */
+export async function reactivateUserService(db, actorSession, targetUserId, meta = {}) {
+  const existing = await findUserDetailById(db, targetUserId);
+  if (!existing) {
+    throw new UsersServiceError('NOT_FOUND', 'User not found.', 404);
+  }
+
+  const timestamp = nowIso();
+  const auditStatement = createAuditOutboxStatement(db, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'USER',
+    entityId: targetUserId,
+    oldValues: {
+      isActive: existing.isActive,
+    },
+    newValues: {
+      isActive: true,
+    },
+    ipAddress: meta?.clientIp ?? null,
+    requestId: meta?.requestId ?? null,
+    createdAt: timestamp,
+  });
+
+  await reactivateUserBatch(db, {
+    userId: targetUserId,
+    nowIso: timestamp,
+    auditStatement,
+  });
+
+  return await getUserByIdService(db, targetUserId, meta?.workerEnv);
 }

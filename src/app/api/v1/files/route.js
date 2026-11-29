@@ -1,11 +1,59 @@
 import { getClientIp, requireAuth } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb, getStorage } from '@/lib/cloudflare/bindings';
 import { assertSameOrigin } from '@/lib/http/csrf';
-import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
+import { createRequestId, jsonError, jsonOk, jsonPaginated } from '@/lib/http/response';
 import { formatZodIssues } from '@/lib/validation/common';
-import { assertCanUploadFile } from '@/modules/files/files.permissions';
-import { uploadFileFieldsSchema } from '@/modules/files/files.schemas';
-import { FilesServiceError, uploadFileService } from '@/modules/files/files.service';
+import { assertCanListFiles, assertCanUploadFile } from '@/modules/files/files.permissions';
+import { listFilesQuerySchema, uploadFileFieldsSchema } from '@/modules/files/files.schemas';
+import {
+  FilesServiceError,
+  listFilesService,
+  uploadFileService,
+} from '@/modules/files/files.service';
+
+export async function GET(request) {
+  const requestId = createRequestId(request);
+  const auth = await requireAuth(request, { requestId });
+  if (!auth.ok) return auth.response;
+
+  const permissionError = assertCanListFiles(auth.session, requestId);
+  if (permissionError) return permissionError;
+
+  const sp = new URL(request.url).searchParams;
+  const parsedQuery = listFilesQuerySchema.safeParse({
+    page: sp.get('page') ?? undefined,
+    pageSize: sp.get('pageSize') ?? undefined,
+    ownerEntityType: sp.get('ownerEntityType') ?? undefined,
+    ownerEntityId: sp.get('ownerEntityId') ?? undefined,
+    category: sp.get('category') ?? undefined,
+  });
+  if (!parsedQuery.success) {
+    return jsonError('VALIDATION_ERROR', 'Invalid file list query parameters.', {
+      status: 400,
+      details: formatZodIssues(parsedQuery.error),
+      requestId,
+    });
+  }
+
+  try {
+    const dbStudents = getDomainDb(auth.workerEnv, D1_BINDINGS.STUDENTS);
+    const { total, files } = await listFilesService(dbStudents, parsedQuery.data);
+    return jsonPaginated(
+      files,
+      {
+        page: parsedQuery.data.page,
+        pageSize: parsedQuery.data.pageSize,
+        total,
+      },
+      { requestId }
+    );
+  } catch (error) {
+    if (error instanceof FilesServiceError) {
+      return jsonError(error.code, error.message, { status: error.status, requestId });
+    }
+    return jsonError('FILE_LIST_FAILED', 'Unable to list files.', { status: 500, requestId });
+  }
+}
 
 export async function POST(request) {
   const requestId = createRequestId(request);
@@ -66,7 +114,7 @@ export async function POST(request) {
         ownerEntityType: parsedFields.data.ownerEntityType ?? null,
         ownerEntityId: parsedFields.data.ownerEntityId ?? null,
       },
-      { clientIp: getClientIp(request), requestId }
+      { clientIp: getClientIp(request), requestId, workerEnv: auth.workerEnv }
     );
 
     return jsonOk(dto, { status: 201, requestId });

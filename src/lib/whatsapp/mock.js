@@ -27,7 +27,7 @@ export function createMockWhatsAppProvider(options = {}) {
         onOtpSent({ phoneNormalized, otpCode, challengeId, expiryMinutes });
       } else if (environment === 'development') {
         const masked = `${phoneNormalized.slice(0, 4)}••••${phoneNormalized.slice(-3)}`;
-        console.info(`[SMS:MOCK_OTP] Dispatched challenge ${challengeId} to ${masked} (OTP: ${otpCode}, expires in ${expiryMinutes}m)`);
+        console.info(`[SMS:MOCK_OTP] Dispatched challenge ${challengeId} to ${masked} (expires in ${expiryMinutes}m)`);
       }
 
       return {

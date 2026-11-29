@@ -1,5 +1,5 @@
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
-import { nowIso } from '@/lib/dates/format';
+import { nowIso, todayIsoDate } from '@/lib/dates/format';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   createAttendanceCorrectionBatch,
@@ -20,6 +20,8 @@ import {
   markDailyRecordsBatch,
   markPeriodRecordsBatch,
   summarizeAttendancePaginated,
+  updateDailyRegisterLockBatch,
+  updatePeriodRegisterLockBatch,
 } from '@/modules/attendance/attendance.repository';
 
 const ENROLLMENT_VALIDATION_CHUNK_SIZE = 90;
@@ -363,6 +365,22 @@ export async function markDailyAttendanceRecordsService(
     );
   }
 
+  const effectiveRoles = actorSession?.activeRole
+    ? [actorSession.activeRole]
+    : Array.isArray(actorSession?.roles)
+      ? actorSession.roles
+      : [];
+  const isAdmin =
+    effectiveRoles.includes('SUPER_ADMIN') || effectiveRoles.includes('COACHING_ADMIN');
+  const todayUtc = todayIsoDate({ timeZone: 'UTC' });
+  if (!isAdmin && register.attendanceDate < todayUtc) {
+    throw new AttendanceServiceError(
+      'FORBIDDEN',
+      'Daily attendance registers from previous dates are locked for teachers after 23:59 UTC.',
+      403
+    );
+  }
+
   assertNoDuplicateEnrollmentIds(input.records);
 
   await assertActiveEnrollmentsBelongToClassSession(workerEnv, {
@@ -577,6 +595,22 @@ export async function markPeriodAttendanceRecordsService(
       'REGISTER_LOCKED',
       'This period attendance register is locked. Use attendance corrections to modify records.',
       409
+    );
+  }
+
+  const effectiveRoles = actorSession?.activeRole
+    ? [actorSession.activeRole]
+    : Array.isArray(actorSession?.roles)
+      ? actorSession.roles
+      : [];
+  const isAdmin =
+    effectiveRoles.includes('SUPER_ADMIN') || effectiveRoles.includes('COACHING_ADMIN');
+  const todayUtc = todayIsoDate({ timeZone: 'UTC' });
+  if (!isAdmin && register.attendanceDate < todayUtc) {
+    throw new AttendanceServiceError(
+      'FORBIDDEN',
+      'Period attendance registers from previous dates are locked for teachers after 23:59 UTC.',
+      403
     );
   }
 
@@ -833,4 +867,100 @@ export async function getAttendanceSummaryService(dbAttendance, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+}
+
+/**
+ * Lock or unlock a daily attendance register (`SUPER_ADMIN`, `COACHING_ADMIN` only).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
+ * @param {{ userId: string }} actorSession
+ * @param {string} registerId
+ * @param {{ isLocked: boolean, reason?: string }} input
+ * @param {{ clientIp: string, requestId: string }} meta
+ */
+export async function updateDailyRegisterLockService(
+  dbAttendance,
+  actorSession,
+  registerId,
+  input,
+  meta
+) {
+  const existing = await findDailyRegisterById(dbAttendance, registerId);
+  if (!existing) {
+    throw new AttendanceServiceError('NOT_FOUND', 'Daily attendance register not found.', 404);
+  }
+
+  const timestamp = nowIso();
+  const auditStatement = createAuditOutboxStatement(dbAttendance, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'DAILY_ATTENDANCE_REGISTER',
+    entityId: registerId,
+    oldValues: {
+      isLocked: existing.isLocked,
+    },
+    newValues: {
+      isLocked: Boolean(input.isLocked),
+      reason: input.reason ?? null,
+    },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: timestamp,
+  });
+
+  await updateDailyRegisterLockBatch(dbAttendance, {
+    registerId,
+    isLockedInt: input.isLocked ? 1 : 0,
+    auditStatement,
+  });
+
+  return await getDailyRegisterByIdService(dbAttendance, registerId);
+}
+
+/**
+ * Lock or unlock a period attendance register (`SUPER_ADMIN`, `COACHING_ADMIN` only).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
+ * @param {{ userId: string }} actorSession
+ * @param {string} registerId
+ * @param {{ isLocked: boolean, reason?: string }} input
+ * @param {{ clientIp: string, requestId: string }} meta
+ */
+export async function updatePeriodRegisterLockService(
+  dbAttendance,
+  actorSession,
+  registerId,
+  input,
+  meta
+) {
+  const existing = await findPeriodRegisterById(dbAttendance, registerId);
+  if (!existing) {
+    throw new AttendanceServiceError('NOT_FOUND', 'Period attendance register not found.', 404);
+  }
+
+  const timestamp = nowIso();
+  const auditStatement = createAuditOutboxStatement(dbAttendance, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'PERIOD_ATTENDANCE_REGISTER',
+    entityId: registerId,
+    oldValues: {
+      isLocked: existing.isLocked,
+    },
+    newValues: {
+      isLocked: Boolean(input.isLocked),
+      reason: input.reason ?? null,
+    },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: timestamp,
+  });
+
+  await updatePeriodRegisterLockBatch(dbAttendance, {
+    registerId,
+    isLockedInt: input.isLocked ? 1 : 0,
+    auditStatement,
+  });
+
+  return await getPeriodRegisterByIdService(dbAttendance, registerId);
 }

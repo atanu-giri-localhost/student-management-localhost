@@ -15,7 +15,7 @@ describe('Transport by Ogensync WhatsApp provider adapter', () => {
     const text = buildOtpMessageText({
       otpCode: '492817',
       expiryMinutes: 5,
-      instituteName: 'Apex Coaching Institute',
+      instituteName: 'Shri Ramkrishna Bhaban',
     });
     expect(text).toContain('492817');
     expect(text).toContain('5 minutes');

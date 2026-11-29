@@ -55,6 +55,7 @@ const SEED_ENROLLMENT_DIYA_09 = '1a000000-0000-4000-8000-000000000003';
 const SEED_ENROLLMENT_KABIR_10 = '1a000000-0000-4000-8000-000000000004';
 
 const SEED_DAILY_REGISTER = '1d000000-0000-4000-8000-000000000001';
+const TODAY_UTC = new Date().toISOString().slice(0, 10);
 
 function makeRequest(url, { method = 'GET', token = ADMIN_TOKEN, body } = {}) {
   const headers = new Headers();
@@ -127,7 +128,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
   }, 30_000);
 
   it('supports daily attendance register creation, duplicate 409, record marking/updating, validation, retrieval, student history, and summary', async () => {
-    // Assigned teacher (Priya -> Class 10) creates a daily register for 2026-11-24
+    // Assigned teacher (Priya -> Class 10) creates a daily register for TODAY_UTC
     const createRes = await createDailyRegisterRoute(
       makeRequest('http://localhost:3000/api/v1/attendance/daily/registers', {
         method: 'POST',
@@ -135,7 +136,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
         body: {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
-          attendanceDate: '2026-11-24',
+          attendanceDate: TODAY_UTC,
         },
       })
     );
@@ -153,7 +154,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
         body: {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
-          attendanceDate: '2026-11-24',
+          attendanceDate: TODAY_UTC,
         },
       })
     );
@@ -167,7 +168,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
         body: {
           academicSessionId: '99999999-0000-4000-8000-000000000001',
           classId: SEED_CLASS_10,
-          attendanceDate: '2026-11-24',
+          attendanceDate: TODAY_UTC,
         },
       })
     );
@@ -180,7 +181,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
         body: {
           academicSessionId: SEED_SESSION_2026,
           classId: '99999999-0000-4000-8000-000000000002',
-          attendanceDate: '2026-11-24',
+          attendanceDate: TODAY_UTC,
         },
       })
     );
@@ -249,12 +250,25 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
 
     const byScopeRes = await listDailyRegistersRoute(
       makeRequest(
-        `http://localhost:3000/api/v1/attendance/daily/registers?academicSessionId=${SEED_SESSION_2026}&classId=${SEED_CLASS_10}&attendanceDate=2026-11-24`,
+        `http://localhost:3000/api/v1/attendance/daily/registers?academicSessionId=${SEED_SESSION_2026}&classId=${SEED_CLASS_10}&attendanceDate=${TODAY_UTC}`,
         { token: TEACHER_PRIYA_TOKEN }
       )
     );
     expect(byScopeRes.status).toBe(200);
     expect((await byScopeRes.json()).data.id).toBe(registerId);
+
+    // Past-date register edits by TEACHER are blocked (23:59 date lock -> 403)
+    const pastDateTeacherPut = await markDailyRecordsRoute(
+      makeRequest(`http://localhost:3000/api/v1/attendance/daily/registers/${SEED_DAILY_REGISTER}/records`, {
+        method: 'PUT',
+        token: TEACHER_PRIYA_TOKEN,
+        body: {
+          records: [{ enrollmentId: SEED_ENROLLMENT_AARAV_10, status: 'ABSENT' }],
+        },
+      }),
+      { params: Promise.resolve({ id: SEED_DAILY_REGISTER }) }
+    );
+    expect(pastDateTeacherPut.status).toBe(403);
 
     const listRes = await listDailyRegistersRoute(
       makeRequest('http://localhost:3000/api/v1/attendance/daily/registers?page=1&pageSize=10', {
@@ -301,7 +315,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
           subjectId: SEED_SCI_09,
-          attendanceDate: '2026-11-24',
+          attendanceDate: TODAY_UTC,
           periodNumber: 2,
         },
       })
@@ -317,7 +331,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
           subjectId: SEED_MATH_10,
-          attendanceDate: '2026-11-24',
+          attendanceDate: TODAY_UTC,
           periodNumber: 2,
         },
       })
@@ -333,7 +347,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
           subjectId: SEED_SCI_10,
-          attendanceDate: '2026-11-24',
+          attendanceDate: TODAY_UTC,
           periodNumber: 2,
         },
       })
@@ -350,7 +364,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
           subjectId: SEED_SCI_10,
-          attendanceDate: '2026-11-24',
+          attendanceDate: TODAY_UTC,
           periodNumber: 2,
         },
       })

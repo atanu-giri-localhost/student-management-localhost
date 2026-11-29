@@ -1,28 +1,399 @@
 'use client';
 
-import { ErrorBanner } from '@/components/data-display/error-banner';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
+import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PaymentModal } from '@/components/finance/payment-modal';
+import { ReceiptView } from '@/components/finance/receipt-view';
+import { ListControls } from '@/components/layout/list-controls';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { useSession } from '@/lib/auth/use-session';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
+import { ToastBanner, useToastState } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
-import { formatINR } from '@/lib/money/format';
+import { useApiSubmit } from '@/lib/auth/use-api-submit';
+import { usePaginatedList } from '@/lib/auth/use-paginated-list';
+import { useSession } from '@/lib/auth/use-session';
+import { formatDisplayDate, todayIsoDate } from '@/lib/dates/format';
+import { apiFetch } from '@/lib/http/api-client';
+import { formatINR, paiseToRupeesString, rupeesToPaise } from '@/lib/money/format';
+import { hasAnyRole } from '@/lib/portals';
+
+const TABS = [
+  { id: 'invoices', label: 'Invoices & Billing' },
+  { id: 'payments', label: 'Payments, Receipts & Reversals' },
+  { id: 'adjustments', label: 'Fee Adjustments' },
+  { id: 'setup', label: 'Fee Setup, Overrides & Balances' },
+];
+
+const MONTHS = [
+  { value: 1, label: 'Jan' },
+  { value: 2, label: 'Feb' },
+  { value: 3, label: 'Mar' },
+  { value: 4, label: 'Apr' },
+  { value: 5, label: 'May' },
+  { value: 6, label: 'Jun' },
+  { value: 7, label: 'Jul' },
+  { value: 8, label: 'Aug' },
+  { value: 9, label: 'Sep' },
+  { value: 10, label: 'Oct' },
+  { value: 11, label: 'Nov' },
+  { value: 12, label: 'Dec' },
+];
+
+const INVOICE_TYPES = ['COMBINED', 'SEPARATE_COACHING', 'SEPARATE_MESS'];
+const FEE_COMPONENT_CODES = ['COACHING', 'MESS', 'OTHER'];
+const ADJUSTMENT_TYPES = ['WAIVER', 'DISCOUNT', 'LATE_FINE', 'CORRECTION'];
 
 function invoiceVariant(status) {
   if (status === 'PAID') return 'success';
-  if (status === 'DUE') return 'warning';
-  if (status === 'OVERDUE') return 'danger';
+  if (status === 'PARTIALLY_PAID') return 'warning';
+  if (status === 'UNPAID' || status === 'OVERDUE') return 'danger';
   return 'default';
 }
 
+function receiptVariant(status) {
+  if (status === 'ISSUED') return 'success';
+  if (status === 'VOIDED') return 'danger';
+  return 'default';
+}
+
+function adjustmentVariant(type, status) {
+  if (status === 'VOIDED') return 'default';
+  if (type === 'LATE_FINE') return 'danger';
+  if (type === 'WAIVER' || type === 'DISCOUNT') return 'success';
+  return 'warning';
+}
+
+function defaultDueDateForPeriod(year, month) {
+  const m = String(month).padStart(2, '0');
+  return `${year}-${m}-10`;
+}
+
+function isInvoiceOverdue(inv, todayIso) {
+  if (!inv) return false;
+  if (typeof inv.isOverdue === 'boolean') return inv.isOverdue;
+  const outstanding =
+    typeof inv.outstandingPaise === 'number'
+      ? inv.outstandingPaise
+      : inv.status === 'PAID'
+        ? 0
+        : inv.totalAmountPaise || 0;
+  return outstanding > 0 && Boolean(inv.dueDate) && inv.dueDate < todayIso;
+}
+
 export default function AdminFinancePage() {
-  const { sessionData, loading: sessionLoading, errorMsg: sessionError, handleRetry, handleLogout } = useSession();
-  const invoices = useApiList('/api/v1/finance/invoices?pageSize=50');
-  const payments = useApiList('/api/v1/finance/payments?pageSize=50');
+  const {
+    sessionData,
+    loading: sessionLoading,
+    errorMsg: sessionError,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'admin' });
+  const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
+  const { toast, showToast, clearToast } = useToastState();
+
+  const [activeTab, setActiveTab] = useState('invoices');
+
+  // Shared reference lists
+  const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null);
+  const classes = useApiList(isAuthorized ? '/api/v1/classes?pageSize=100' : null);
+  const students = useApiList(isAuthorized ? '/api/v1/students?pageSize=100' : null);
+  const components = useApiList(isAuthorized ? '/api/v1/finance/fee-components?pageSize=100' : null);
+
+  // Tab 1: Invoices filters & list
+  const [invoiceFilter, setInvoiceFilter] = useState({
+    status: '',
+    overdue: '',
+    classId: '',
+    studentId: '',
+    billingMonth: '',
+    billingYear: '',
+  });
+  const invoices = usePaginatedList(isAuthorized ? '/api/v1/finance/invoices' : null, {
+    pageSize: 25,
+    filters: invoiceFilter,
+  });
+
+  // Tab 2: Payments, Receipts, Reversals
+  const [paymentFilter, setPaymentFilter] = useState({ status: '', studentId: '' });
+  const payments = usePaginatedList(isAuthorized ? '/api/v1/finance/payments' : null, {
+    pageSize: 25,
+    filters: paymentFilter,
+  });
+  const [receiptFilter, setReceiptFilter] = useState({ status: '' });
+  const receipts = usePaginatedList(isAuthorized ? '/api/v1/finance/receipts' : null, {
+    pageSize: 25,
+    filters: receiptFilter,
+  });
+  const reversals = usePaginatedList(isAuthorized ? '/api/v1/finance/reversals' : null, {
+    pageSize: 25,
+  });
+
+  // Tab 3: Adjustments
+  const [adjustmentFilter, setAdjustmentFilter] = useState({ status: '', studentId: '' });
+  const adjustments = usePaginatedList(isAuthorized ? '/api/v1/finance/adjustments' : null, {
+    pageSize: 25,
+    filters: adjustmentFilter,
+  });
+
+  // Tab 4: Fee structures & overrides
+  const [structureFilter, setStructureFilter] = useState({ academicSessionId: '', classId: '' });
+  const structures = usePaginatedList(isAuthorized ? '/api/v1/finance/fee-structures' : null, {
+    pageSize: 25,
+    filters: structureFilter,
+  });
+  const [overrideFilter, setOverrideFilter] = useState({ enrollmentId: '' });
+  const overrides = usePaginatedList(isAuthorized ? '/api/v1/finance/student-fee-assignments' : null, {
+    pageSize: 25,
+    filters: overrideFilter,
+  });
+
+  // Modal & Drawer state
+  const [generateOpen, setGenerateOpen] = useState(false);
+  const [detailInvoiceId, setDetailInvoiceId] = useState(null);
+  const [paymentModalCtx, setPaymentModalCtx] = useState(null);
+  const [allocatePaymentTarget, setAllocatePaymentTarget] = useState(null);
+  const [receiptModalData, setReceiptModalData] = useState(null);
+  const [receiptLoading, setReceiptLoading] = useState(false);
+
+  const [reverseTarget, setReverseTarget] = useState(null);
+  const [reverseReason, setReverseReason] = useState('');
+  const { submit: submitReversal, loading: reversing, errorMsg: reverseError, reset: resetReverseError } = useApiSubmit('POST');
+
+  const [adjustmentModalCtx, setAdjustmentModalCtx] = useState(null);
+  const [voidTarget, setVoidTarget] = useState(null);
+  const [voidReason, setVoidReason] = useState('');
+  const { submit: submitVoid, loading: voiding, errorMsg: voidError, reset: resetVoidError } = useApiSubmit('POST');
+
+  const [componentDialog, setComponentDialog] = useState(null);
+  const [structureDialog, setStructureDialog] = useState(null);
+  const [overrideDialog, setOverrideDialog] = useState(null);
+
+  // Student balance lookup
+  const [balanceSearch, setBalanceSearch] = useState('');
+  const [balanceStudentOptions, setBalanceStudentOptions] = useState([]);
+  const [balanceStudentId, setBalanceStudentId] = useState('');
+  const [balanceSummary, setBalanceSummary] = useState(null);
+  const [balanceLoading, setBalanceLoading] = useState(false);
+  const [balanceError, setBalanceError] = useState('');
+
+  // Override student -> enrollment filter helper
+  const [overrideFilterStudentId, setOverrideFilterStudentId] = useState('');
+  const [overrideFilterEnrollments, setOverrideFilterEnrollments] = useState([]);
+
+  const studentMap = useMemo(() => {
+    const map = new Map();
+    for (const s of students.data) map.set(s.id, s);
+    for (const s of balanceStudentOptions) map.set(s.id, s);
+    return map;
+  }, [students.data, balanceStudentOptions]);
+
+  const sessionMap = useMemo(() => {
+    const map = new Map();
+    for (const s of sessions.data) map.set(s.id, s);
+    return map;
+  }, [sessions.data]);
+
+  const classMap = useMemo(() => {
+    const map = new Map();
+    for (const c of classes.data) map.set(c.id, c);
+    return map;
+  }, [classes.data]);
+
+  const studentLabel = useCallback(
+    (id) => {
+      if (!id) return '—';
+      const st = studentMap.get(id);
+      return st ? `${st.fullName} (${st.admissionNumber})` : `${id.slice(0, 8)}…`;
+    },
+    [studentMap]
+  );
+
+  const sessionLabel = useCallback(
+    (id) => {
+      if (!id) return '—';
+      return sessionMap.get(id)?.name || `${id.slice(0, 8)}…`;
+    },
+    [sessionMap]
+  );
+
+  const classLabel = useCallback(
+    (id) => {
+      if (!id) return '—';
+      const c = classMap.get(id);
+      return c ? `${c.name}${c.section ? ` - ${c.section}` : ''}` : `${id.slice(0, 8)}…`;
+    },
+    [classMap]
+  );
+
+  const reloadFinanceLedger = useCallback(() => {
+    invoices.reload();
+    payments.reload();
+    receipts.reload();
+    reversals.reload();
+    adjustments.reload();
+  }, [invoices, payments, receipts, reversals, adjustments]);
+
+  async function openReceiptViewer({ receiptId, paymentId }) {
+    setReceiptLoading(true);
+    setReceiptModalData({ loading: true });
+    try {
+      let receipt = null;
+      let payment = null;
+      if (paymentId) {
+        const payRes = await apiFetch(`/api/v1/finance/payments/${paymentId}`);
+        payment = payRes?.data ?? null;
+      }
+      if (receiptId) {
+        const recRes = await apiFetch(`/api/v1/finance/receipts/${receiptId}`);
+        receipt = recRes?.data ?? null;
+      } else if (payment?.receipt?.id) {
+        const recRes = await apiFetch(`/api/v1/finance/receipts/${payment.receipt.id}`);
+        receipt = recRes?.data ?? null;
+      }
+      if (!receipt && payment?.receipt) {
+        receipt = {
+          ...payment.receipt,
+          studentId: payment.studentId,
+          amountPaidPaise: payment.amountPaidPaise,
+          paymentMethod: payment.paymentMethod,
+          paymentStatus: payment.status,
+          transactionReference: payment.transactionReference,
+        };
+      }
+      if (!receipt) {
+        setReceiptModalData({ error: 'No receipt was issued for this payment.' });
+        return;
+      }
+      const st = studentMap.get(receipt.studentId);
+      setReceiptModalData({
+        receipt,
+        studentName: st?.fullName,
+        admissionNumber: st?.admissionNumber,
+        transactionReference: payment?.transactionReference ?? null,
+        allocations: payment?.allocations ?? [],
+      });
+    } catch (err) {
+      setReceiptModalData({ error: err?.message || 'Unable to load receipt.' });
+    } finally {
+      setReceiptLoading(false);
+    }
+  }
+
+  async function handleReverse() {
+    if (!reverseTarget) return;
+    try {
+      await submitReversal('/api/v1/finance/reversals', {
+        paymentId: reverseTarget.id,
+        reason: reverseReason.trim(),
+        idempotencyKey: crypto.randomUUID(),
+      });
+      setReverseTarget(null);
+      setReverseReason('');
+      reloadFinanceLedger();
+      if (balanceStudentId) {
+        loadStudentBalance(balanceStudentId);
+      }
+      showToast({
+        variant: 'success',
+        title: 'Payment reversed',
+        message: 'Receipt voided and affected invoices re-opened.',
+      });
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  async function handleVoidAdjustment() {
+    if (!voidTarget) return;
+    try {
+      await submitVoid(`/api/v1/finance/adjustments/${voidTarget.id}/void`, {
+        voidReason: voidReason.trim(),
+      });
+      setVoidTarget(null);
+      setVoidReason('');
+      adjustments.reload();
+      invoices.reload();
+      if (balanceStudentId) {
+        loadStudentBalance(balanceStudentId);
+      }
+      showToast({
+        variant: 'success',
+        title: 'Adjustment voided',
+        message: 'Invoice balance and status have been recalculated.',
+      });
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  async function loadStudentBalance(studentId) {
+    setBalanceStudentId(studentId);
+    if (!studentId) {
+      setBalanceSummary(null);
+      setBalanceError('');
+      return;
+    }
+    setBalanceLoading(true);
+    setBalanceError('');
+    try {
+      const res = await apiFetch(`/api/v1/finance/students/${studentId}/balance`);
+      setBalanceSummary(res?.data ?? null);
+    } catch (err) {
+      setBalanceError(err?.message || 'Unable to load student balance.');
+      setBalanceSummary(null);
+    } finally {
+      setBalanceLoading(false);
+    }
+  }
+
+  async function handleSearchBalanceStudents(query) {
+    setBalanceSearch(query);
+    if (!query.trim()) {
+      setBalanceStudentOptions([]);
+      return;
+    }
+    try {
+      const res = await apiFetch(
+        `/api/v1/students?search=${encodeURIComponent(query.trim())}&page=1&pageSize=25`
+      );
+      setBalanceStudentOptions(Array.isArray(res?.data) ? res.data : []);
+    } catch {
+      setBalanceStudentOptions([]);
+    }
+  }
+
+  async function handleOverrideFilterStudentChange(studentId) {
+    setOverrideFilterStudentId(studentId);
+    setOverrideFilter({ enrollmentId: '' });
+    if (!studentId) {
+      setOverrideFilterEnrollments([]);
+      return;
+    }
+    try {
+      const res = await apiFetch(`/api/v1/students/${studentId}/enrollments?page=1&pageSize=25`);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setOverrideFilterEnrollments(list);
+      const active = list.find((e) => e.enrollmentStatus === 'ACTIVE') || list[0];
+      if (active) {
+        setOverrideFilter({ enrollmentId: active.id });
+      }
+    } catch {
+      setOverrideFilterEnrollments([]);
+    }
+  }
 
   if (sessionLoading) {
     return (
@@ -35,117 +406,2801 @@ export default function AdminFinancePage() {
   if (sessionError || !sessionData) {
     return (
       <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
-        <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
+        <ErrorBanner
+          title="Session check failed"
+          message={sessionError || 'Please sign in again.'}
+          onRetry={handleRetry}
+        />
       </main>
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'SUPER_ADMIN';
-  const isSuperAdmin = primaryRole === 'SUPER_ADMIN';
-  const loading = invoices.loading || payments.loading;
-  const collected = payments.data.reduce((s, p) => s + (p.amountPaidPaise || 0), 0);
+  const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
+  const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
+  const loadingStats = invoices.loading || payments.loading;
+  const collectedPostedPaise = payments.data
+    .filter((p) => p.status === 'POSTED')
+    .reduce((sum, p) => sum + (p.amountPaidPaise || 0), 0);
+  const outstandingLoadedPaise = invoices.data.reduce(
+    (sum, inv) =>
+      sum +
+      (typeof inv.outstandingPaise === 'number'
+        ? inv.outstandingPaise
+        : inv.status === 'PAID'
+          ? 0
+          : inv.totalAmountPaise || 0),
+    0
+  );
+  const todayIso = todayIsoDate();
+  const activeSession = sessions.data.find((s) => s.isActive) || sessions.data[0] || null;
+  const studentChoices = balanceStudentOptions.length > 0 ? balanceStudentOptions : students.data;
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle="Finance & Mess Fees"
       activePath="/admin/finance"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader title="Finance & Mess Fees" description="Invoices, payments, allocations, and receipts (integer paise ledger)." />
+      <PortalRoleGuard
+        sessionData={sessionData}
+        allowedRoles={['SUPER_ADMIN', 'COACHING_ADMIN']}
+        targetPortalKey="admin"
+        targetPortalLabel="Admin"
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
+      >
+        <div className="space-y-6">
+          <SectionHeader
+            title="Finance & Mess Fees"
+            description="Manage fee structures, concessions, monthly invoices, payments, receipts, adjustments, and reversals (integer paise ledger)."
+            action={
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => setGenerateOpen(true)}>
+                  Generate Invoices
+                </Button>
+                <Button size="sm" onClick={() => setPaymentModalCtx({})}>
+                  Record Payment
+                </Button>
+              </div>
+            }
+          />
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard title="Invoices" value={loading ? '—' : invoices.total} subtitle="Total generated" />
-          <StatCard title="Payments" value={loading ? '—' : payments.total} subtitle="Recorded" />
-          <StatCard title="Collected (loaded)" value={loading ? '—' : formatINR(collected)} subtitle="This page" />
-          <StatCard title="Source" value="D1" subtitle="DB_FINANCE" />
+          {toast ? (
+            <ToastBanner
+              variant={toast.variant}
+              title={toast.title}
+              message={toast.message}
+              onDismiss={clearToast}
+            />
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard title="Invoices" value={loadingStats ? '—' : invoices.total} subtitle="Matching current filter" />
+            <StatCard title="Payments" value={loadingStats ? '—' : payments.total} subtitle="Total recorded" />
+            <StatCard
+              title="Collected (POSTED)"
+              value={loadingStats ? '—' : formatINR(collectedPostedPaise)}
+              subtitle="Excludes reversed payments"
+            />
+            <StatCard
+              title="Outstanding (loaded)"
+              value={loadingStats ? '—' : formatINR(outstandingLoadedPaise)}
+              subtitle="Net payable minus paid"
+            />
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Finance management sections"
+            className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-700"
+          >
+            {TABS.map((tab) => {
+              const isSelected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={
+                    isSelected
+                      ? 'rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors'
+                      : 'rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-600 dark:hover:text-blue-300'
+                  }
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeTab === 'invoices' ? (
+            <Card>
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle>Invoices & Billing</CardTitle>
+                  <CardDescription>Click any invoice to inspect line items, payment allocations, and adjustments.</CardDescription>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => setGenerateOpen(true)}>
+                  + Generate Invoices
+                </Button>
+              </CardHeader>
+              <ListControls
+                filters={
+                  <div className="flex flex-wrap gap-2">
+                    <Select
+                      value={invoiceFilter.status}
+                      onChange={(e) => setInvoiceFilter((f) => ({ ...f, status: e.target.value }))}
+                      className="h-9 w-full sm:w-40"
+                      aria-label="Filter invoices by status"
+                    >
+                      <option value="">All statuses</option>
+                      <option value="UNPAID">UNPAID</option>
+                      <option value="PARTIALLY_PAID">PARTIALLY PAID</option>
+                      <option value="PAID">PAID</option>
+                    </Select>
+                    <Select
+                      value={invoiceFilter.overdue}
+                      onChange={(e) => setInvoiceFilter((f) => ({ ...f, overdue: e.target.value }))}
+                      className="h-9 w-full sm:w-36"
+                      aria-label="Filter invoices by overdue"
+                    >
+                      <option value="">All due states</option>
+                      <option value="true">Overdue only</option>
+                      <option value="false">Not overdue</option>
+                    </Select>
+                    <Select
+                      value={invoiceFilter.classId}
+                      onChange={(e) => setInvoiceFilter((f) => ({ ...f, classId: e.target.value }))}
+                      className="h-9 w-full sm:w-44"
+                      aria-label="Filter invoices by class"
+                    >
+                      <option value="">All classes</option>
+                      {classes.data.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}{c.section ? ` - ${c.section}` : ''}
+                        </option>
+                      ))}
+                    </Select>
+                    <Select
+                      value={invoiceFilter.studentId}
+                      onChange={(e) => setInvoiceFilter((f) => ({ ...f, studentId: e.target.value }))}
+                      className="h-9 w-full sm:w-48"
+                      aria-label="Filter invoices by student"
+                    >
+                      <option value="">All students</option>
+                      {students.data.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.fullName} ({st.admissionNumber})
+                        </option>
+                      ))}
+                    </Select>
+                    <Select
+                      value={invoiceFilter.billingMonth}
+                      onChange={(e) => setInvoiceFilter((f) => ({ ...f, billingMonth: e.target.value }))}
+                      className="h-9 w-full sm:w-32"
+                      aria-label="Filter invoices by billing month"
+                    >
+                      <option value="">All months</option>
+                      {MONTHS.map((m) => (
+                        <option key={m.value} value={String(m.value)}>{m.label}</option>
+                      ))}
+                    </Select>
+                    <Input
+                      type="number"
+                      min="2000"
+                      max="2100"
+                      value={invoiceFilter.billingYear}
+                      onChange={(e) => setInvoiceFilter((f) => ({ ...f, billingYear: e.target.value }))}
+                      placeholder="Year"
+                      aria-label="Filter invoices by billing year"
+                      className="h-9 w-24"
+                    />
+                  </div>
+                }
+                page={invoices.page}
+                totalPages={invoices.totalPages}
+                total={invoices.total}
+                pageSize={invoices.pageSize}
+                onPageChange={invoices.setPage}
+                loading={invoices.loading}
+              />
+              <CardContent className="p-0">
+                {invoices.loading ? (
+                  <div className="p-4"><LoadingSkeleton rows={4} /></div>
+                ) : invoices.errorMsg ? (
+                  <div className="p-4">
+                    <ErrorBanner title="Could not load invoices" message={invoices.errorMsg} onRetry={invoices.reload} />
+                  </div>
+                ) : invoices.data.length === 0 ? (
+                  <div className="p-4">
+                    <EmptyState
+                      title="No invoices found"
+                      description="Generate monthly invoices for a class or individual student to start collecting fees."
+                      action={
+                        <Button size="sm" onClick={() => setGenerateOpen(true)}>
+                          Generate Invoices
+                        </Button>
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div className="w-full overflow-x-auto">
+                    <table className="w-full min-w-full border-collapse text-left text-sm">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                        <tr>
+                          <th className="px-4 py-3">Invoice</th>
+                          <th className="px-4 py-3">Student</th>
+                          <th className="px-4 py-3">Period / Type</th>
+                          <th className="px-4 py-3">Net Payable</th>
+                          <th className="px-4 py-3">Paid</th>
+                          <th className="px-4 py-3">Outstanding</th>
+                          <th className="px-4 py-3">Due Date</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                        {invoices.data.map((inv) => {
+                          const netPayable =
+                            typeof inv.netPayablePaise === 'number'
+                              ? inv.netPayablePaise
+                              : inv.totalAmountPaise;
+                          const paid = typeof inv.paidPaise === 'number' ? inv.paidPaise : 0;
+                          const outstanding =
+                            typeof inv.outstandingPaise === 'number'
+                              ? inv.outstandingPaise
+                              : inv.status === 'PAID'
+                                ? 0
+                                : Math.max(0, netPayable - paid);
+                          const overdue = isInvoiceOverdue(inv, todayIso);
+                          return (
+                            <tr
+                              key={inv.id}
+                              className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50"
+                            >
+                              <td className="px-4 py-3">
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailInvoiceId(inv.id)}
+                                  className="font-mono text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                                >
+                                  {inv.invoiceNumber}
+                                </button>
+                              </td>
+                              <td className="px-4 py-3 text-slate-900 dark:text-slate-100">
+                                {studentLabel(inv.studentId)}
+                              </td>
+                              <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+                                <div>{String(inv.billingMonth).padStart(2, '0')}/{inv.billingYear}</div>
+                                <div className="font-mono text-[11px]">{inv.invoiceType}</div>
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                                {formatINR(netPayable)}
+                              </td>
+                              <td className="px-4 py-3 text-emerald-700 dark:text-emerald-400">
+                                {formatINR(paid)}
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                                {formatINR(outstanding)}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+                                {inv.dueDate || '—'}
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="flex flex-wrap gap-1">
+                                  <Badge variant={invoiceVariant(inv.status)}>{inv.status}</Badge>
+                                  {overdue ? <Badge variant="danger">OVERDUE</Badge> : null}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <div className="flex justify-end gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setDetailInvoiceId(inv.id)}
+                                  >
+                                    Details
+                                  </Button>
+                                  {outstanding > 0 ? (
+                                    <Button
+                                      size="sm"
+                                      onClick={() =>
+                                        setPaymentModalCtx({
+                                          studentId: inv.studentId,
+                                          studentName: studentLabel(inv.studentId),
+                                          initialInvoiceId: inv.id,
+                                          outstandingPaise: outstanding,
+                                        })
+                                      }
+                                    >
+                                      Pay
+                                    </Button>
+                                  ) : null}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {activeTab === 'payments' ? (
+            <div className="space-y-6">
+              <Card>
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Payments Ledger</CardTitle>
+                    <CardDescription>Record payments, allocate unallocated amounts, view receipts, or reverse posted payments.</CardDescription>
+                  </div>
+                  <Button size="sm" onClick={() => setPaymentModalCtx({})}>
+                    + Record Payment
+                  </Button>
+                </CardHeader>
+                <ListControls
+                  filters={
+                    <div className="flex flex-wrap gap-2">
+                      <Select
+                        value={paymentFilter.status}
+                        onChange={(e) => setPaymentFilter((f) => ({ ...f, status: e.target.value }))}
+                        className="h-9 w-full sm:w-40"
+                        aria-label="Filter payments by status"
+                      >
+                        <option value="">All statuses</option>
+                        <option value="POSTED">POSTED</option>
+                        <option value="REVERSED">REVERSED</option>
+                      </Select>
+                      <Select
+                        value={paymentFilter.studentId}
+                        onChange={(e) => setPaymentFilter((f) => ({ ...f, studentId: e.target.value }))}
+                        className="h-9 w-full sm:w-52"
+                        aria-label="Filter payments by student"
+                      >
+                        <option value="">All students</option>
+                        {students.data.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.fullName} ({st.admissionNumber})
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  }
+                  page={payments.page}
+                  totalPages={payments.totalPages}
+                  total={payments.total}
+                  pageSize={payments.pageSize}
+                  onPageChange={payments.setPage}
+                  loading={payments.loading}
+                />
+                <CardContent className="p-0">
+                  {payments.loading ? (
+                    <div className="p-4"><LoadingSkeleton rows={4} /></div>
+                  ) : payments.errorMsg ? (
+                    <div className="p-4">
+                      <ErrorBanner title="Could not load payments" message={payments.errorMsg} onRetry={payments.reload} />
+                    </div>
+                  ) : payments.data.length === 0 ? (
+                    <div className="p-4">
+                      <EmptyState title="No payments" description="Recorded fee payments will appear here." />
+                    </div>
+                  ) : (
+                    <div className="w-full overflow-x-auto">
+                      <table className="w-full min-w-full border-collapse text-left text-sm">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                          <tr>
+                            <th className="px-4 py-3">Student</th>
+                            <th className="px-4 py-3">Amount</th>
+                            <th className="px-4 py-3">Method & Ref</th>
+                            <th className="px-4 py-3">Date</th>
+                            <th className="px-4 py-3">Status</th>
+                            <th className="px-4 py-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                          {payments.data.map((p) => (
+                            <tr key={p.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
+                              <td className="px-4 py-3 text-slate-900 dark:text-slate-100">
+                                {studentLabel(p.studentId)}
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                                {formatINR(p.amountPaidPaise)}
+                              </td>
+                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                                <div>{p.paymentMethod}</div>
+                                {p.transactionReference ? (
+                                  <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                                    {p.transactionReference}
+                                  </div>
+                                ) : null}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+                                {p.paymentDate || '—'}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Badge variant={p.status === 'POSTED' ? 'success' : 'danger'}>{p.status}</Badge>
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <div className="flex justify-end gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => openReceiptViewer({ paymentId: p.id })}
+                                  >
+                                    Receipt
+                                  </Button>
+                                  {p.status === 'POSTED' ? (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => setAllocatePaymentTarget(p)}
+                                    >
+                                      Allocate
+                                    </Button>
+                                  ) : null}
+                                  {isSuperAdmin && p.status === 'POSTED' ? (
+                                    <Button
+                                      variant="destructive"
+                                      size="sm"
+                                      onClick={() => {
+                                        resetReverseError();
+                                        setReverseTarget(p);
+                                        setReverseReason('');
+                                      }}
+                                    >
+                                      Reverse
+                                    </Button>
+                                  ) : null}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Issued & Voided Receipts</CardTitle>
+                  <CardDescription>Formal payment receipts ready for printing or audit review.</CardDescription>
+                </CardHeader>
+                <ListControls
+                  filters={
+                    <Select
+                      value={receiptFilter.status}
+                      onChange={(e) => setReceiptFilter({ status: e.target.value })}
+                      className="h-9 w-full sm:w-40"
+                      aria-label="Filter receipts by status"
+                    >
+                      <option value="">All statuses</option>
+                      <option value="ISSUED">ISSUED</option>
+                      <option value="VOIDED">VOIDED</option>
+                    </Select>
+                  }
+                  page={receipts.page}
+                  totalPages={receipts.totalPages}
+                  total={receipts.total}
+                  pageSize={receipts.pageSize}
+                  onPageChange={receipts.setPage}
+                  loading={receipts.loading}
+                />
+                <CardContent className="p-0">
+                  {receipts.loading ? (
+                    <div className="p-4"><LoadingSkeleton rows={3} /></div>
+                  ) : receipts.errorMsg ? (
+                    <div className="p-4">
+                      <ErrorBanner title="Could not load receipts" message={receipts.errorMsg} onRetry={receipts.reload} />
+                    </div>
+                  ) : receipts.data.length === 0 ? (
+                    <div className="p-4"><EmptyState title="No receipts" description="Receipts appear automatically when payments are recorded." /></div>
+                  ) : (
+                    <div className="w-full overflow-x-auto">
+                      <table className="w-full min-w-full border-collapse text-left text-sm">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                          <tr>
+                            <th className="px-4 py-3">Receipt #</th>
+                            <th className="px-4 py-3">Student</th>
+                            <th className="px-4 py-3">Amount</th>
+                            <th className="px-4 py-3">Method</th>
+                            <th className="px-4 py-3">Issued</th>
+                            <th className="px-4 py-3">Status</th>
+                            <th className="px-4 py-3 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                          {receipts.data.map((r) => (
+                            <tr key={r.id}>
+                              <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                {r.receiptNumber}
+                              </td>
+                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                                {studentLabel(r.studentId)}
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                                {formatINR(r.amountPaidPaise)}
+                              </td>
+                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{r.paymentMethod}</td>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+                                {r.issuedDate || '—'}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Badge variant={receiptVariant(r.status)}>{r.status}</Badge>
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => openReceiptViewer({ receiptId: r.id, paymentId: r.paymentId })}
+                                >
+                                  View & Print
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Payment Reversal History</CardTitle>
+                  <CardDescription>Full 1:1 audited payment reversals executed by Super Admins.</CardDescription>
+                </CardHeader>
+                <ListControls
+                  page={reversals.page}
+                  totalPages={reversals.totalPages}
+                  total={reversals.total}
+                  pageSize={reversals.pageSize}
+                  onPageChange={reversals.setPage}
+                  loading={reversals.loading}
+                />
+                <CardContent className="p-0">
+                  {reversals.loading ? (
+                    <div className="p-4"><LoadingSkeleton rows={2} /></div>
+                  ) : reversals.errorMsg ? (
+                    <div className="p-4">
+                      <ErrorBanner title="Could not load reversals" message={reversals.errorMsg} onRetry={reversals.reload} />
+                    </div>
+                  ) : reversals.data.length === 0 ? (
+                    <div className="p-4"><EmptyState title="No reversals" description="No posted payments have been reversed." /></div>
+                  ) : (
+                    <div className="w-full overflow-x-auto">
+                      <table className="w-full min-w-full border-collapse text-left text-sm">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                          <tr>
+                            <th className="px-4 py-3">Payment ID</th>
+                            <th className="px-4 py-3">Reversed Amount</th>
+                            <th className="px-4 py-3">Reason</th>
+                            <th className="px-4 py-3">Reversed By</th>
+                            <th className="px-4 py-3">Date</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                          {reversals.data.map((rev) => (
+                            <tr key={rev.id}>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+                                {rev.paymentId?.slice(0, 8)}…
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-rose-700 dark:text-rose-400">
+                                {formatINR(rev.reversedAmountPaise)}
+                              </td>
+                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{rev.reason}</td>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+                                {rev.reversedByUserId?.slice(0, 8)}…
+                              </td>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+                                {rev.createdAt?.slice(0, 10) || '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          ) : null}
+
+          {activeTab === 'adjustments' ? (
+            <Card>
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle>Fee Adjustments (OD-10)</CardTitle>
+                  <CardDescription>
+                    Invoice-scoped waivers, discounts (negative paise), late fines (positive paise), and signed corrections.
+                  </CardDescription>
+                </div>
+                <Button size="sm" onClick={() => setAdjustmentModalCtx({})}>
+                  + Add Adjustment
+                </Button>
+              </CardHeader>
+              <ListControls
+                filters={
+                  <div className="flex flex-wrap gap-2">
+                    <Select
+                      value={adjustmentFilter.status}
+                      onChange={(e) => setAdjustmentFilter((f) => ({ ...f, status: e.target.value }))}
+                      className="h-9 w-full sm:w-40"
+                      aria-label="Filter adjustments by status"
+                    >
+                      <option value="">All statuses</option>
+                      <option value="POSTED">POSTED</option>
+                      <option value="VOIDED">VOIDED</option>
+                    </Select>
+                    <Select
+                      value={adjustmentFilter.studentId}
+                      onChange={(e) => setAdjustmentFilter((f) => ({ ...f, studentId: e.target.value }))}
+                      className="h-9 w-full sm:w-52"
+                      aria-label="Filter adjustments by student"
+                    >
+                      <option value="">All students</option>
+                      {students.data.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.fullName} ({st.admissionNumber})
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                }
+                page={adjustments.page}
+                totalPages={adjustments.totalPages}
+                total={adjustments.total}
+                pageSize={adjustments.pageSize}
+                onPageChange={adjustments.setPage}
+                loading={adjustments.loading}
+              />
+              <CardContent className="p-0">
+                {adjustments.loading ? (
+                  <div className="p-4"><LoadingSkeleton rows={4} /></div>
+                ) : adjustments.errorMsg ? (
+                  <div className="p-4">
+                    <ErrorBanner title="Could not load adjustments" message={adjustments.errorMsg} onRetry={adjustments.reload} />
+                  </div>
+                ) : adjustments.data.length === 0 ? (
+                  <div className="p-4">
+                    <EmptyState title="No adjustments" description="Fee waivers, discounts, late fines, and corrections appear here." />
+                  </div>
+                ) : (
+                  <div className="w-full overflow-x-auto">
+                    <table className="w-full min-w-full border-collapse text-left text-sm">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                        <tr>
+                          <th className="px-4 py-3">Student</th>
+                          <th className="px-4 py-3">Invoice</th>
+                          <th className="px-4 py-3">Type</th>
+                          <th className="px-4 py-3">Signed Amount</th>
+                          <th className="px-4 py-3">Reason</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3">Created</th>
+                          <th className="px-4 py-3 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                        {adjustments.data.map((adj) => (
+                          <tr key={adj.id}>
+                            <td className="px-4 py-3 text-slate-900 dark:text-slate-100">
+                              {studentLabel(adj.studentId)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <button
+                                type="button"
+                                onClick={() => setDetailInvoiceId(adj.invoiceId)}
+                                className="font-mono text-xs text-blue-600 hover:underline dark:text-blue-400"
+                              >
+                                {adj.invoiceId?.slice(0, 8)}…
+                              </button>
+                            </td>
+                            <td className="px-4 py-3">
+                              <Badge variant={adjustmentVariant(adj.adjustmentType, adj.status)}>
+                                {adj.adjustmentType}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                              {formatINR(adj.amountPaise)}
+                            </td>
+                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{adj.reason}</td>
+                            <td className="px-4 py-3">
+                              <Badge variant={adj.status === 'POSTED' ? 'success' : 'default'}>{adj.status}</Badge>
+                            </td>
+                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+                              {adj.createdAt?.slice(0, 10) || '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              {adj.status === 'POSTED' ? (
+                                <Button
+                                  size="sm"
+                                  variant="destructive"
+                                  onClick={() => {
+                                    resetVoidError();
+                                    setVoidTarget(adj);
+                                    setVoidReason('');
+                                  }}
+                                >
+                                  Void
+                                </Button>
+                              ) : null}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {activeTab === 'setup' ? (
+            <div className="space-y-6">
+              <Card>
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Student Balance Lookup</CardTitle>
+                    <CardDescription>Check total billed, posted adjustments, net payable, paid, and outstanding balance for any student.</CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="bal-search">Search Student (name or admission #)</Label>
+                      <Input
+                        id="bal-search"
+                        value={balanceSearch}
+                        onChange={(e) => handleSearchBalanceStudents(e.target.value)}
+                        placeholder="Type to filter students…"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="bal-student">Select Student</Label>
+                      <Select
+                        id="bal-student"
+                        value={balanceStudentId}
+                        onChange={(e) => loadStudentBalance(e.target.value)}
+                      >
+                        <option value="">Choose a student…</option>
+                        {studentChoices.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.fullName} ({st.admissionNumber})
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  </div>
+
+                  {balanceLoading ? (
+                    <LoadingSkeleton rows={2} />
+                  ) : balanceError ? (
+                    <ErrorBanner title="Could not load student balance" message={balanceError} />
+                  ) : balanceSummary ? (
+                    <div className="space-y-3">
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                        <StatCard title="Total Billed" value={formatINR(balanceSummary.totalBilledPaise)} />
+                        <StatCard title="Adjustments" value={formatINR(balanceSummary.totalAdjustmentsPaise)} />
+                        <StatCard title="Net Payable" value={formatINR(balanceSummary.netPayablePaise)} />
+                        <StatCard title="Total Paid" value={formatINR(balanceSummary.totalPaidPaise)} />
+                        <StatCard title="Outstanding" value={formatINR(balanceSummary.outstandingPaise)} />
+                      </div>
+                      {balanceSummary.outstandingPaise > 0 ? (
+                        <div className="flex justify-end">
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              setPaymentModalCtx({
+                                studentId: balanceStudentId,
+                                studentName: studentLabel(balanceStudentId),
+                                outstandingPaise: balanceSummary.outstandingPaise,
+                              })
+                            }
+                          >
+                            Record Payment for Student
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Fee Components</CardTitle>
+                    <CardDescription>Canonical charge heads (COACHING, MESS, OTHER).</CardDescription>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => setComponentDialog({ mode: 'create' })}>
+                    + Add Component
+                  </Button>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {components.loading ? (
+                    <div className="p-4"><LoadingSkeleton rows={3} /></div>
+                  ) : components.errorMsg ? (
+                    <div className="p-4">
+                      <ErrorBanner title="Could not load fee components" message={components.errorMsg} onRetry={components.reload} />
+                    </div>
+                  ) : components.data.length === 0 ? (
+                    <div className="p-4"><EmptyState title="No fee components" description="Create COACHING, MESS, or OTHER components." /></div>
+                  ) : (
+                    <div className="w-full overflow-x-auto">
+                      <table className="w-full min-w-full border-collapse text-left text-sm">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                          <tr>
+                            <th className="px-4 py-3">Code</th>
+                            <th className="px-4 py-3">Name</th>
+                            <th className="px-4 py-3">Description</th>
+                            <th className="px-4 py-3 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                          {components.data.map((c) => (
+                            <tr key={c.id}>
+                              <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{c.code}</td>
+                              <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{c.name}</td>
+                              <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{c.description || '—'}</td>
+                              <td className="px-4 py-3 text-right">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setComponentDialog({ mode: 'edit', component: c })}
+                                >
+                                  Edit
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Class Fee Structures</CardTitle>
+                    <CardDescription>Default monthly component amounts per academic session and class.</CardDescription>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => setStructureDialog({ mode: 'create' })}>
+                    + Add Fee Structure
+                  </Button>
+                </CardHeader>
+                <ListControls
+                  filters={
+                    <div className="flex flex-wrap gap-2">
+                      <Select
+                        value={structureFilter.academicSessionId}
+                        onChange={(e) => setStructureFilter((f) => ({ ...f, academicSessionId: e.target.value }))}
+                        className="h-9 w-full sm:w-44"
+                        aria-label="Filter structures by academic session"
+                      >
+                        <option value="">All sessions</option>
+                        {sessions.data.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}{s.isActive ? ' (Active)' : ''}
+                          </option>
+                        ))}
+                      </Select>
+                      <Select
+                        value={structureFilter.classId}
+                        onChange={(e) => setStructureFilter((f) => ({ ...f, classId: e.target.value }))}
+                        className="h-9 w-full sm:w-44"
+                        aria-label="Filter structures by class"
+                      >
+                        <option value="">All classes</option>
+                        {classes.data.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}{c.section ? ` - ${c.section}` : ''}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  }
+                  page={structures.page}
+                  totalPages={structures.totalPages}
+                  total={structures.total}
+                  pageSize={structures.pageSize}
+                  onPageChange={structures.setPage}
+                  loading={structures.loading}
+                />
+                <CardContent className="p-0">
+                  {structures.loading ? (
+                    <div className="p-4"><LoadingSkeleton rows={3} /></div>
+                  ) : structures.errorMsg ? (
+                    <div className="p-4">
+                      <ErrorBanner title="Could not load fee structures" message={structures.errorMsg} onRetry={structures.reload} />
+                    </div>
+                  ) : structures.data.length === 0 ? (
+                    <div className="p-4"><EmptyState title="No fee structures" description="Configure class fee defaults for an academic session." /></div>
+                  ) : (
+                    <div className="w-full overflow-x-auto">
+                      <table className="w-full min-w-full border-collapse text-left text-sm">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                          <tr>
+                            <th className="px-4 py-3">Session</th>
+                            <th className="px-4 py-3">Class</th>
+                            <th className="px-4 py-3">Component</th>
+                            <th className="px-4 py-3">Default Amount</th>
+                            <th className="px-4 py-3">Effective From</th>
+                            <th className="px-4 py-3 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                          {structures.data.map((fs) => (
+                            <tr key={fs.id}>
+                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{sessionLabel(fs.academicSessionId)}</td>
+                              <td className="px-4 py-3 text-slate-900 dark:text-slate-100">{classLabel(fs.classId)}</td>
+                              <td className="px-4 py-3">
+                                <span className="font-medium text-slate-900 dark:text-slate-100">{fs.componentName}</span>{' '}
+                                <span className="font-mono text-xs text-slate-500">({fs.componentCode})</span>
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                                {formatINR(fs.defaultAmountPaise)}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{fs.effectiveFrom}</td>
+                              <td className="px-4 py-3 text-right">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setStructureDialog({ mode: 'edit', structure: fs })}
+                                >
+                                  Edit
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Student Fee Overrides (Custom Assignments)</CardTitle>
+                    <CardDescription>Per-enrollment custom fee amounts overriding class structure defaults (concessions / exemptions).</CardDescription>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => setOverrideDialog({ mode: 'create' })}>
+                    + Add Override
+                  </Button>
+                </CardHeader>
+                <ListControls
+                  filters={
+                    <div className="flex flex-wrap gap-2">
+                      <Select
+                        value={overrideFilterStudentId}
+                        onChange={(e) => handleOverrideFilterStudentChange(e.target.value)}
+                        className="h-9 w-full sm:w-52"
+                        aria-label="Filter overrides by student"
+                      >
+                        <option value="">All students</option>
+                        {students.data.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.fullName} ({st.admissionNumber})
+                          </option>
+                        ))}
+                      </Select>
+                      {overrideFilterEnrollments.length > 0 ? (
+                        <Select
+                          value={overrideFilter.enrollmentId}
+                          onChange={(e) => setOverrideFilter({ enrollmentId: e.target.value })}
+                          className="h-9 w-full sm:w-56"
+                          aria-label="Filter overrides by enrollment"
+                        >
+                          <option value="">All enrollments</option>
+                          {overrideFilterEnrollments.map((enr) => (
+                            <option key={enr.id} value={enr.id}>
+                              {sessionLabel(enr.academicSessionId)} · {classLabel(enr.classId)} ({enr.enrollmentStatus})
+                            </option>
+                          ))}
+                        </Select>
+                      ) : null}
+                    </div>
+                  }
+                  page={overrides.page}
+                  totalPages={overrides.totalPages}
+                  total={overrides.total}
+                  pageSize={overrides.pageSize}
+                  onPageChange={overrides.setPage}
+                  loading={overrides.loading}
+                />
+                <CardContent className="p-0">
+                  {overrides.loading ? (
+                    <div className="p-4"><LoadingSkeleton rows={3} /></div>
+                  ) : overrides.errorMsg ? (
+                    <div className="p-4">
+                      <ErrorBanner title="Could not load student fee overrides" message={overrides.errorMsg} onRetry={overrides.reload} />
+                    </div>
+                  ) : overrides.data.length === 0 ? (
+                    <div className="p-4"><EmptyState title="No overrides" description="Student-specific fee concessions appear here." /></div>
+                  ) : (
+                    <div className="w-full overflow-x-auto">
+                      <table className="w-full min-w-full border-collapse text-left text-sm">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                          <tr>
+                            <th className="px-4 py-3">Enrollment</th>
+                            <th className="px-4 py-3">Component</th>
+                            <th className="px-4 py-3">Custom Amount</th>
+                            <th className="px-4 py-3">Reason</th>
+                            <th className="px-4 py-3">Effective From</th>
+                            <th className="px-4 py-3 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                          {overrides.data.map((ov) => (
+                            <tr key={ov.id}>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+                                {ov.enrollmentId?.slice(0, 8)}…
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className="font-medium text-slate-900 dark:text-slate-100">{ov.componentName}</span>{' '}
+                                <span className="font-mono text-xs text-slate-500">({ov.componentCode})</span>
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                                {formatINR(ov.customAmountPaise)}
+                              </td>
+                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{ov.reason || '—'}</td>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{ov.effectiveFrom}</td>
+                              <td className="px-4 py-3 text-right">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setOverrideDialog({ mode: 'edit', override: ov })}
+                                >
+                                  Edit
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          ) : null}
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Invoices</CardTitle>
-            <CardDescription>Recent invoices and their collection status.</CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            {invoices.loading ? (
-              <div className="p-4"><LoadingSkeleton rows={4} /></div>
-            ) : invoices.errorMsg ? (
-              <div className="p-4"><ErrorBanner title="Could not load invoices" message={invoices.errorMsg} onRetry={invoices.reload} /></div>
-            ) : invoices.data.length === 0 ? (
-              <div className="p-4"><EmptyState title="No invoices" description="Invoices will appear here once they are generated." /></div>
-            ) : (
-              <div className="w-full overflow-x-auto">
-                <table className="w-full min-w-full border-collapse text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                    <tr>
-                      <th className="px-4 py-3">Invoice</th>
-                      <th className="px-4 py-3">Student</th>
-                      <th className="px-4 py-3">Amount</th>
-                      <th className="px-4 py-3">Due Date</th>
-                      <th className="px-4 py-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                    {invoices.data.map((inv) => (
-                      <tr key={inv.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{inv.invoiceNumber}</td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{inv.studentId?.slice(0, 8) ?? '—'}…</td>
-                        <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">{formatINR(inv.totalAmountPaise)}</td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{inv.dueDate || '—'}</td>
-                        <td className="px-4 py-3"><Badge variant={invoiceVariant(inv.status)}>{inv.status}</Badge></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        {/* Modals & Drawers */}
+        <GenerateInvoicesDialog
+          open={generateOpen}
+          onClose={() => setGenerateOpen(false)}
+          sessions={sessions.data}
+          defaultSessionId={activeSession?.id || ''}
+          classes={classes.data}
+          students={students.data}
+          components={components.data}
+          onGenerated={(summaryText) => {
+            invoices.reload();
+            if (balanceStudentId) loadStudentBalance(balanceStudentId);
+            showToast({ variant: 'success', title: 'Invoices generated', message: summaryText });
+          }}
+        />
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Payments</CardTitle>
-            <CardDescription>Recorded payments and their methods.</CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            {payments.loading ? (
-              <div className="p-4"><LoadingSkeleton rows={3} /></div>
-            ) : payments.errorMsg ? (
-              <div className="p-4"><ErrorBanner title="Could not load payments" message={payments.errorMsg} onRetry={payments.reload} /></div>
-            ) : payments.data.length === 0 ? (
-              <div className="p-4"><EmptyState title="No payments" description="Payments will appear here once they are recorded." /></div>
+        {detailInvoiceId ? (
+          <InvoiceDetailDialog
+            key={detailInvoiceId}
+            invoiceId={detailInvoiceId}
+            onClose={() => setDetailInvoiceId(null)}
+            studentLabel={studentLabel}
+            todayIso={todayIso}
+            onRecordPayment={(inv) => {
+              setDetailInvoiceId(null);
+              setPaymentModalCtx({
+                studentId: inv.studentId,
+                studentName: studentLabel(inv.studentId),
+                initialInvoiceId: inv.id,
+                outstandingPaise: inv.outstandingPaise,
+              });
+            }}
+            onAddAdjustment={(inv) => {
+              setDetailInvoiceId(null);
+              setAdjustmentModalCtx({
+                studentId: inv.studentId,
+                enrollmentId: inv.enrollmentId,
+                invoiceId: inv.id,
+              });
+            }}
+            onVoidAdjustment={(adj) => {
+              resetVoidError();
+              setVoidTarget(adj);
+              setVoidReason('');
+            }}
+            onViewReceipt={(paymentId) => openReceiptViewer({ paymentId })}
+          />
+        ) : null}
+
+        <PaymentModal
+          open={Boolean(paymentModalCtx)}
+          onClose={() => setPaymentModalCtx(null)}
+          studentId={paymentModalCtx?.studentId || ''}
+          studentName={paymentModalCtx?.studentName || ''}
+          students={students.data}
+          initialInvoiceId={paymentModalCtx?.initialInvoiceId || ''}
+          outstandingPaise={paymentModalCtx?.outstandingPaise}
+          onSuccess={(result) => {
+            reloadFinanceLedger();
+            if (balanceStudentId) loadStudentBalance(balanceStudentId);
+            showToast({
+              variant: 'success',
+              title: result?.idempotentReplay ? 'Payment already recorded (idempotent)' : 'Payment recorded',
+              message: `Recorded ${formatINR(result?.payment?.amountPaidPaise || 0)}.`,
+            });
+          }}
+          onReceiptIssued={(receipt, payment) => {
+            const st = studentMap.get(payment?.studentId);
+            setReceiptModalData({
+              receipt: {
+                ...receipt,
+                studentId: payment?.studentId,
+                amountPaidPaise: payment?.amountPaidPaise,
+                paymentMethod: payment?.paymentMethod,
+                paymentStatus: payment?.status,
+                transactionReference: payment?.transactionReference,
+              },
+              studentName: st?.fullName,
+              admissionNumber: st?.admissionNumber,
+              transactionReference: payment?.transactionReference,
+              allocations: payment?.allocations ?? [],
+            });
+          }}
+        />
+
+        {allocatePaymentTarget ? (
+          <AllocatePaymentDialog
+            key={allocatePaymentTarget.id}
+            payment={allocatePaymentTarget}
+            studentLabel={studentLabel}
+            onClose={() => setAllocatePaymentTarget(null)}
+            onAllocated={() => {
+              reloadFinanceLedger();
+              if (balanceStudentId) loadStudentBalance(balanceStudentId);
+              showToast({
+                variant: 'success',
+                title: 'Payment allocated',
+                message: 'Invoice balance and status updated.',
+              });
+            }}
+          />
+        ) : null}
+
+        <Dialog
+          open={Boolean(receiptModalData)}
+          onClose={() => setReceiptModalData(null)}
+          title="Payment Receipt"
+          description="Printable official fee receipt."
+          className="max-w-xl"
+        >
+          {receiptLoading || receiptModalData?.loading ? (
+            <LoadingSkeleton rows={3} />
+          ) : receiptModalData?.error ? (
+            <ErrorBanner title="Receipt unavailable" message={receiptModalData.error} />
+          ) : receiptModalData?.receipt ? (
+            <ReceiptView
+              receipt={receiptModalData.receipt}
+              studentName={receiptModalData.studentName}
+              admissionNumber={receiptModalData.admissionNumber}
+              transactionReference={receiptModalData.transactionReference}
+              allocations={receiptModalData.allocations}
+            />
+          ) : null}
+        </Dialog>
+
+        <Dialog
+          open={Boolean(reverseTarget)}
+          onClose={() => setReverseTarget(null)}
+          title="Reverse Payment"
+          description="Full reversal voids the receipt and re-opens affected invoices. This action is audited."
+        >
+          <div className="space-y-4">
+            {reverseError ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{reverseError}</p> : null}
+            {reverseTarget ? (
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                Reversing payment of{' '}
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {formatINR(reverseTarget.amountPaidPaise)}
+                </span>{' '}
+                via {reverseTarget.paymentMethod} for {studentLabel(reverseTarget.studentId)}.
+              </p>
+            ) : null}
+            <div className="space-y-1.5">
+              <Label htmlFor="reverse-reason" required>Reason</Label>
+              <textarea
+                id="reverse-reason"
+                value={reverseReason}
+                onChange={(e) => setReverseReason(e.target.value)}
+                rows={3}
+                required
+                placeholder="Reason for reversal (required)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setReverseTarget(null)}>Cancel</Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleReverse}
+                disabled={reversing || !reverseReason.trim()}
+              >
+                {reversing ? 'Reversing…' : 'Confirm Reversal'}
+              </Button>
+            </div>
+          </div>
+        </Dialog>
+
+        {adjustmentModalCtx ? (
+          <CreateAdjustmentDialog
+            key={`${adjustmentModalCtx.studentId || ''}-${adjustmentModalCtx.invoiceId || ''}`}
+            initialContext={adjustmentModalCtx}
+            students={students.data}
+            components={components.data}
+            onClose={() => setAdjustmentModalCtx(null)}
+            onCreated={() => {
+              adjustments.reload();
+              invoices.reload();
+              if (balanceStudentId) loadStudentBalance(balanceStudentId);
+              showToast({
+                variant: 'success',
+                title: 'Adjustment posted',
+                message: 'Invoice net payable and status updated.',
+              });
+            }}
+          />
+        ) : null}
+
+        <Dialog
+          open={Boolean(voidTarget)}
+          onClose={() => setVoidTarget(null)}
+          title="Void Fee Adjustment"
+          description="Voiding reverses the adjustment effect on the invoice and is permanently audited."
+        >
+          <div className="space-y-4">
+            {voidError ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{voidError}</p> : null}
+            {voidTarget ? (
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                Voiding {voidTarget.adjustmentType} of{' '}
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {formatINR(voidTarget.amountPaise)}
+                </span>{' '}
+                ({voidTarget.reason}).
+              </p>
+            ) : null}
+            <div className="space-y-1.5">
+              <Label htmlFor="void-reason" required>Void Reason</Label>
+              <textarea
+                id="void-reason"
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                rows={3}
+                required
+                placeholder="Reason for voiding this adjustment"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setVoidTarget(null)}>Cancel</Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleVoidAdjustment}
+                disabled={voiding || !voidReason.trim()}
+              >
+                {voiding ? 'Voiding…' : 'Confirm Void'}
+              </Button>
+            </div>
+          </div>
+        </Dialog>
+
+        {componentDialog ? (
+          <FeeComponentDialog
+            key={componentDialog.component?.id || 'new-comp'}
+            dialogState={componentDialog}
+            onClose={() => setComponentDialog(null)}
+            onSaved={() => {
+              components.reload();
+              showToast({ variant: 'success', title: 'Fee component saved' });
+            }}
+          />
+        ) : null}
+
+        {structureDialog ? (
+          <FeeStructureDialog
+            key={structureDialog.structure?.id || 'new-struct'}
+            dialogState={structureDialog}
+            sessions={sessions.data}
+            defaultSessionId={activeSession?.id || ''}
+            classes={classes.data}
+            components={components.data}
+            onClose={() => setStructureDialog(null)}
+            onSaved={() => {
+              structures.reload();
+              showToast({ variant: 'success', title: 'Fee structure saved' });
+            }}
+          />
+        ) : null}
+
+        {overrideDialog ? (
+          <StudentOverrideDialog
+            key={overrideDialog.override?.id || 'new-override'}
+            dialogState={overrideDialog}
+            students={students.data}
+            components={components.data}
+            sessionLabel={sessionLabel}
+            classLabel={classLabel}
+            onClose={() => setOverrideDialog(null)}
+            onSaved={() => {
+              overrides.reload();
+              showToast({ variant: 'success', title: 'Student fee override saved' });
+            }}
+          />
+        ) : null}
+      </PortalRoleGuard>
+    </PortalShell>
+  );
+}
+
+function GenerateInvoicesDialog({
+  open,
+  onClose,
+  sessions,
+  defaultSessionId,
+  classes,
+  students,
+  components,
+  onGenerated,
+}) {
+  const [mode, setMode] = useState('bulk');
+  const today = todayIsoDate();
+  const currentYear = Number.parseInt(today.slice(0, 4), 10);
+  const currentMonth = Number.parseInt(today.slice(5, 7), 10);
+
+  const [sessionId, setSessionId] = useState(defaultSessionId);
+  const [classId, setClassId] = useState('');
+  const [billingMonth, setBillingMonth] = useState(currentMonth);
+  const [billingYear, setBillingYear] = useState(currentYear);
+  const [invoiceType, setInvoiceType] = useState('COMBINED');
+  const [dueDate, setDueDate] = useState(() => defaultDueDateForPeriod(currentYear, currentMonth));
+  const [classEnrollments, setClassEnrollments] = useState([]);
+  const [loadingEnrollments, setLoadingEnrollments] = useState(false);
+  const [selectedStudentIds, setSelectedStudentIds] = useState([]);
+
+  // Single student fields
+  const [studentId, setStudentId] = useState('');
+  const [studentEnrollments, setStudentEnrollments] = useState([]);
+  const [enrollmentId, setEnrollmentId] = useState('');
+  const [useCustomItems, setUseCustomItems] = useState(false);
+  const [customItems, setCustomItems] = useState([{ feeComponentId: '', description: '', amountRupees: '' }]);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const resolvedSessionId = sessionId || defaultSessionId;
+
+  async function loadClassEnrollments(nextSessionId, nextClassId) {
+    setSelectedStudentIds([]);
+    if (!nextSessionId || !nextClassId) {
+      setClassEnrollments([]);
+      return;
+    }
+    setLoadingEnrollments(true);
+    try {
+      const res = await apiFetch(
+        `/api/v1/enrollments?academicSessionId=${encodeURIComponent(nextSessionId)}&classId=${encodeURIComponent(nextClassId)}&enrollmentStatus=ACTIVE&page=1&pageSize=100`
+      );
+      setClassEnrollments(Array.isArray(res?.data) ? res.data : []);
+    } catch {
+      setClassEnrollments([]);
+    } finally {
+      setLoadingEnrollments(false);
+    }
+  }
+
+  async function handleSingleStudentChange(nextStudentId) {
+    setStudentId(nextStudentId);
+    setEnrollmentId('');
+    setStudentEnrollments([]);
+    if (!nextStudentId) return;
+    try {
+      const res = await apiFetch(
+        `/api/v1/students/${encodeURIComponent(nextStudentId)}/enrollments?enrollmentStatus=ACTIVE&page=1&pageSize=25`
+      );
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setStudentEnrollments(list);
+      if (list[0]) setEnrollmentId(list[0].id);
+    } catch {
+      setStudentEnrollments([]);
+    }
+  }
+
+  function toggleBulkStudent(id) {
+    setSelectedStudentIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setErrorMsg('');
+
+    if (!dueDate) {
+      setErrorMsg('Due date is required.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (mode === 'bulk') {
+        if (!resolvedSessionId || !classId) {
+          setErrorMsg('Academic session and class are required.');
+          setSubmitting(false);
+          return;
+        }
+        const payload = {
+          academicSessionId: resolvedSessionId,
+          classId,
+          billingMonth: Number(billingMonth),
+          billingYear: Number(billingYear),
+          invoiceType,
+          dueDate,
+          ...(selectedStudentIds.length > 0 ? { studentIds: selectedStudentIds } : {}),
+        };
+        const res = await apiFetch('/api/v1/finance/invoices/generate', {
+          method: 'POST',
+          body: payload,
+        });
+        const data = res?.data ?? {};
+        onGenerated?.(
+          `Generated ${data.generatedCount ?? 0} invoice(s); skipped ${data.skippedCount ?? 0} already billed.`
+        );
+        onClose();
+      } else {
+        if (!studentId || !enrollmentId) {
+          setErrorMsg('Select a student with an active enrollment.');
+          setSubmitting(false);
+          return;
+        }
+        const payload = {
+          studentId,
+          enrollmentId,
+          billingMonth: Number(billingMonth),
+          billingYear: Number(billingYear),
+          invoiceType,
+          dueDate,
+        };
+        if (useCustomItems) {
+          const parsedItems = [];
+          for (const row of customItems) {
+            if (!row.feeComponentId || !row.description.trim()) {
+              setErrorMsg('Each custom item requires a fee component and description.');
+              setSubmitting(false);
+              return;
+            }
+            let paise;
+            try {
+              paise = rupeesToPaise(row.amountRupees, { allowNegative: false, allowZero: true });
+            } catch (err) {
+              setErrorMsg(err instanceof Error ? err.message : 'Invalid custom item amount.');
+              setSubmitting(false);
+              return;
+            }
+            parsedItems.push({
+              feeComponentId: row.feeComponentId,
+              description: row.description.trim(),
+              amountPaise: paise,
+            });
+          }
+          payload.items = parsedItems;
+        }
+        const res = await apiFetch('/api/v1/finance/invoices', {
+          method: 'POST',
+          body: payload,
+        });
+        const created = res?.data;
+        onGenerated?.(`Invoice ${created?.invoiceNumber || ''} generated.`);
+        onClose();
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to generate invoices.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Generate Monthly Invoices"
+      description="Create Combined, Coaching-only, or Mess-only invoices using class fee structures and student overrides."
+      className="max-w-xl"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={mode === 'bulk' ? 'default' : 'outline'}
+            onClick={() => {
+              setMode('bulk');
+              setErrorMsg('');
+            }}
+          >
+            Bulk Class Billing
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={mode === 'single' ? 'default' : 'outline'}
+            onClick={() => {
+              setMode('single');
+              setErrorMsg('');
+            }}
+          >
+            Single Student
+          </Button>
+        </div>
+
+        {errorMsg ? (
+          <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+            {errorMsg}
+          </p>
+        ) : null}
+
+        {mode === 'bulk' ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="gen-session" required>Academic Session</Label>
+              <Select
+                id="gen-session"
+                value={resolvedSessionId}
+                onChange={(e) => {
+                  setSessionId(e.target.value);
+                  loadClassEnrollments(e.target.value, classId);
+                }}
+                required
+              >
+                <option value="">Select session…</option>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}{s.isActive ? ' (Active)' : ''}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gen-class" required>Class</Label>
+              <Select
+                id="gen-class"
+                value={classId}
+                onChange={(e) => {
+                  setClassId(e.target.value);
+                  loadClassEnrollments(resolvedSessionId, e.target.value);
+                }}
+                required
+              >
+                <option value="">Select class…</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}{c.section ? ` - ${c.section}` : ''}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="gen-student" required>Student</Label>
+              <Select
+                id="gen-student"
+                value={studentId}
+                onChange={(e) => handleSingleStudentChange(e.target.value)}
+                required
+              >
+                <option value="">Select student…</option>
+                {students.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.fullName} ({st.admissionNumber})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gen-enrollment" required>Active Enrollment</Label>
+              <Select
+                id="gen-enrollment"
+                value={enrollmentId}
+                onChange={(e) => setEnrollmentId(e.target.value)}
+                required
+              >
+                <option value="">Select enrollment…</option>
+                {studentEnrollments.map((enr) => (
+                  <option key={enr.id} value={enr.id}>
+                    {enr.rollNumber ? `Roll ${enr.rollNumber} · ` : ''}{enr.id.slice(0, 8)}…
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="gen-month" required>Billing Month</Label>
+            <Select
+              id="gen-month"
+              value={String(billingMonth)}
+              onChange={(e) => {
+                const nextMonth = Number(e.target.value);
+                setBillingMonth(nextMonth);
+                setDueDate(defaultDueDateForPeriod(billingYear, nextMonth));
+              }}
+            >
+              {MONTHS.map((m) => (
+                <option key={m.value} value={String(m.value)}>{m.label}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="gen-year" required>Billing Year</Label>
+            <Input
+              id="gen-year"
+              type="number"
+              min="2000"
+              max="2100"
+              value={billingYear}
+              onChange={(e) => {
+                const nextYear = Number(e.target.value);
+                setBillingYear(nextYear);
+                if (nextYear >= 2000 && nextYear <= 2100) {
+                  setDueDate(defaultDueDateForPeriod(nextYear, billingMonth));
+                }
+              }}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="gen-type" required>Invoice Type</Label>
+            <Select id="gen-type" value={invoiceType} onChange={(e) => setInvoiceType(e.target.value)}>
+              {INVOICE_TYPES.map((t) => (
+                <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="gen-due" required>Due Date</Label>
+            <Input id="gen-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required />
+          </div>
+        </div>
+
+        {mode === 'bulk' && classId ? (
+          <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Target Students ({selectedStudentIds.length > 0 ? `${selectedStudentIds.length} selected` : 'All active in class'})
+              </span>
+              {loadingEnrollments ? <span className="text-xs text-slate-500">Loading…</span> : null}
+            </div>
+            {classEnrollments.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">No active enrollments found for this class/session.</p>
             ) : (
-              <div className="w-full overflow-x-auto">
-                <table className="w-full min-w-full border-collapse text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+              <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
+                {classEnrollments.map((enr) => {
+                  const st = students.find((s) => s.id === enr.studentId);
+                  return (
+                    <label key={enr.id} className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={selectedStudentIds.includes(enr.studentId)}
+                        onChange={() => toggleBulkStudent(enr.studentId)}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                      />
+                      <span>
+                        {st ? `${st.fullName} (${st.admissionNumber})` : enr.studentId}
+                        {enr.rollNumber ? ` · Roll ${enr.rollNumber}` : ''}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {mode === 'single' ? (
+          <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={useCustomItems}
+                onChange={(e) => setUseCustomItems(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-blue-600"
+              />
+              Specify custom line items (instead of class structure defaults)
+            </label>
+            {useCustomItems ? (
+              <div className="space-y-2">
+                {customItems.map((row, idx) => (
+                  <div key={idx} className="grid gap-2 sm:grid-cols-12">
+                    <Select
+                      aria-label={`Item ${idx + 1} component`}
+                      value={row.feeComponentId}
+                      onChange={(e) =>
+                        setCustomItems((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, feeComponentId: e.target.value } : item))
+                        )
+                      }
+                      className="h-9 sm:col-span-4"
+                    >
+                      <option value="">Component…</option>
+                      {components.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </Select>
+                    <Input
+                      aria-label={`Item ${idx + 1} description`}
+                      value={row.description}
+                      onChange={(e) =>
+                        setCustomItems((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, description: e.target.value } : item))
+                        )
+                      }
+                      placeholder="Description"
+                      className="h-9 sm:col-span-5"
+                    />
+                    <div className="flex gap-1 sm:col-span-3">
+                      <Input
+                        aria-label={`Item ${idx + 1} INR amount`}
+                        inputMode="decimal"
+                        value={row.amountRupees}
+                        onChange={(e) =>
+                          setCustomItems((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, amountRupees: e.target.value } : item))
+                          )
+                        }
+                        placeholder="₹0.00"
+                        className="h-9"
+                      />
+                      {customItems.length > 1 ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setCustomItems((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          ×
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setCustomItems((prev) => [...prev, { feeComponentId: '', description: '', amountRupees: '' }])
+                  }
+                >
+                  + Add Line Item
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
+          <Button type="submit" disabled={submitting}>{submitting ? 'Generating…' : 'Generate'}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function InvoiceDetailDialog({
+  invoiceId,
+  onClose,
+  studentLabel,
+  todayIso,
+  onRecordPayment,
+  onAddAdjustment,
+  onVoidAdjustment,
+  onViewReceipt,
+}) {
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [invoice, setInvoice] = useState(null);
+  const [allocations, setAllocations] = useState([]);
+  const [adjustments, setAdjustments] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      apiFetch(`/api/v1/finance/invoices/${invoiceId}`),
+      apiFetch(`/api/v1/finance/allocations?invoiceId=${encodeURIComponent(invoiceId)}&page=1&pageSize=50`),
+      apiFetch(`/api/v1/finance/adjustments?invoiceId=${encodeURIComponent(invoiceId)}&page=1&pageSize=50`),
+    ])
+      .then(([invRes, allocRes, adjRes]) => {
+        if (cancelled) return;
+        setInvoice(invRes?.data ?? null);
+        setAllocations(Array.isArray(allocRes?.data) ? allocRes.data : []);
+        setAdjustments(Array.isArray(adjRes?.data) ? adjRes.data : []);
+      })
+      .catch((err) => {
+        if (!cancelled) setErrorMsg(err?.message || 'Unable to load invoice details.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [invoiceId]);
+
+  const adjustmentTotal = invoice ? (invoice.adjustmentsPaise ?? invoice.adjustmentPaise ?? 0) : 0;
+  const overdue = isInvoiceOverdue(invoice, todayIso);
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={invoice ? `Invoice ${invoice.invoiceNumber}` : 'Invoice Details'}
+      description={invoice ? `${studentLabel(invoice.studentId)} · ${String(invoice.billingMonth).padStart(2, '0')}/${invoice.billingYear} · ${invoice.invoiceType}` : 'Loading invoice breakdown…'}
+      className="max-w-2xl"
+    >
+      {loading ? (
+        <LoadingSkeleton rows={5} />
+      ) : errorMsg ? (
+        <ErrorBanner title="Could not load invoice" message={errorMsg} />
+      ) : !invoice ? (
+        <EmptyState title="Invoice not found" />
+      ) : (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={invoiceVariant(invoice.status)}>{invoice.status}</Badge>
+              {overdue ? <Badge variant="danger">OVERDUE</Badge> : null}
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Due {formatDisplayDate(invoice.dueDate)}
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => onAddAdjustment(invoice)}>
+                + Adjustment
+              </Button>
+              {invoice.outstandingPaise > 0 ? (
+                <Button size="sm" onClick={() => onRecordPayment(invoice)}>
+                  Record Payment
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-5">
+            <StatCard title="Billed" value={formatINR(invoice.totalAmountPaise)} />
+            <StatCard title="Adjustments" value={formatINR(adjustmentTotal)} />
+            <StatCard title="Net Payable" value={formatINR(invoice.netPayablePaise)} />
+            <StatCard title="Paid" value={formatINR(invoice.paidPaise)} />
+            <StatCard title="Outstanding" value={formatINR(invoice.outstandingPaise)} />
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              Line Items ({invoice.items?.length || 0})
+            </h4>
+            {!invoice.items || invoice.items.length === 0 ? (
+              <p className="text-xs text-slate-500">No line items recorded.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                     <tr>
-                      <th className="px-4 py-3">Student</th>
-                      <th className="px-4 py-3">Amount</th>
-                      <th className="px-4 py-3">Method</th>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Status</th>
+                      <th className="px-3 py-2">Component</th>
+                      <th className="px-3 py-2">Description</th>
+                      <th className="px-3 py-2 text-right">Amount</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                    {payments.data.map((p) => (
-                      <tr key={p.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{p.studentId?.slice(0, 8) ?? '—'}…</td>
-                        <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">{formatINR(p.amountPaidPaise)}</td>
-                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{p.paymentMethod}</td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{p.paymentDate || '—'}</td>
-                        <td className="px-4 py-3"><Badge variant={p.status === 'POSTED' ? 'success' : 'default'}>{p.status}</Badge></td>
+                    {invoice.items.map((item) => (
+                      <tr key={item.id}>
+                        <td className="px-3 py-2 font-mono">{item.componentCode}</td>
+                        <td className="px-3 py-2">{item.description}</td>
+                        <td className="px-3 py-2 text-right font-semibold">{formatINR(item.amountPaise)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
-          </CardContent>
-        </Card>
-      </div>
-    </PortalShell>
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              Payment Allocations ({allocations.length})
+            </h4>
+            {allocations.length === 0 ? (
+              <p className="text-xs text-slate-500">No payment allocations applied to this invoice yet.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                    <tr>
+                      <th className="px-3 py-2">Payment</th>
+                      <th className="px-3 py-2">Allocated</th>
+                      <th className="px-3 py-2">Status</th>
+                      <th className="px-3 py-2">Date</th>
+                      <th className="px-3 py-2 text-right">Receipt</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    {allocations.map((a) => (
+                      <tr key={a.id}>
+                        <td className="px-3 py-2 font-mono">{a.paymentId?.slice(0, 8)}…</td>
+                        <td className="px-3 py-2 font-semibold">{formatINR(a.allocatedAmountPaise)}</td>
+                        <td className="px-3 py-2">
+                          <Badge variant={a.paymentStatus === 'POSTED' ? 'success' : 'danger'}>
+                            {a.paymentStatus}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-2 font-mono">{a.createdAt?.slice(0, 10)}</td>
+                        <td className="px-3 py-2 text-right">
+                          <Button size="sm" variant="ghost" onClick={() => onViewReceipt(a.paymentId)}>
+                            View
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              Fee Adjustments ({adjustments.length})
+            </h4>
+            {adjustments.length === 0 ? (
+              <p className="text-xs text-slate-500">No fee adjustments applied to this invoice.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                    <tr>
+                      <th className="px-3 py-2">Type</th>
+                      <th className="px-3 py-2">Amount</th>
+                      <th className="px-3 py-2">Reason</th>
+                      <th className="px-3 py-2">Status</th>
+                      <th className="px-3 py-2 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    {adjustments.map((adj) => (
+                      <tr key={adj.id}>
+                        <td className="px-3 py-2">{adj.adjustmentType}</td>
+                        <td className="px-3 py-2 font-semibold">{formatINR(adj.amountPaise)}</td>
+                        <td className="px-3 py-2">{adj.reason}</td>
+                        <td className="px-3 py-2">
+                          <Badge variant={adj.status === 'POSTED' ? 'success' : 'default'}>{adj.status}</Badge>
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {adj.status === 'POSTED' ? (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => {
+                                onClose();
+                                onVoidAdjustment(adj);
+                              }}
+                            >
+                              Void
+                            </Button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+function AllocatePaymentDialog({ payment, studentLabel, onClose, onAllocated }) {
+  const [loading, setLoading] = useState(true);
+  const [paymentDetail, setPaymentDetail] = useState(null);
+  const [openInvoices, setOpenInvoices] = useState([]);
+  const [invoiceId, setInvoiceId] = useState('');
+  const [amountRupees, setAmountRupees] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      apiFetch(`/api/v1/finance/payments/${payment.id}`),
+      apiFetch(`/api/v1/finance/invoices?studentId=${encodeURIComponent(payment.studentId)}&page=1&pageSize=50`),
+    ])
+      .then(([payRes, invRes]) => {
+        if (cancelled) return;
+        const det = payRes?.data ?? null;
+        setPaymentDetail(det);
+        const alreadyAllocatedIds = new Set((det?.allocations || []).map((a) => a.invoiceId));
+        const rows = (Array.isArray(invRes?.data) ? invRes.data : []).filter(
+          (inv) => inv.status !== 'PAID' && !alreadyAllocatedIds.has(inv.id)
+        );
+        setOpenInvoices(rows);
+        if (rows[0] && det?.unallocatedPaise > 0) {
+          setInvoiceId(rows[0].id);
+          const invOut =
+            typeof rows[0].outstandingPaise === 'number'
+              ? rows[0].outstandingPaise
+              : rows[0].totalAmountPaise;
+          setAmountRupees(paiseToRupeesString(Math.min(det.unallocatedPaise, invOut)));
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setErrorMsg(err?.message || 'Unable to load unallocated payment state.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [payment.id, payment.studentId]);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setErrorMsg('');
+    if (!invoiceId) {
+      setErrorMsg('Select a target invoice.');
+      return;
+    }
+    let paise;
+    try {
+      paise = rupeesToPaise(amountRupees, { allowNegative: false, allowZero: false });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Enter a valid positive INR amount.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await apiFetch('/api/v1/finance/allocations', {
+        method: 'POST',
+        body: {
+          paymentId: payment.id,
+          invoiceId,
+          allocatedAmountPaise: paise,
+        },
+      });
+      onAllocated?.();
+      onClose();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to allocate payment.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Allocate Unallocated Payment"
+      description={`Payment for ${studentLabel(payment.studentId)} (${formatINR(payment.amountPaidPaise)}).`}
+    >
+      {loading ? (
+        <LoadingSkeleton rows={3} />
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {errorMsg ? (
+            <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p>
+          ) : null}
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800/60">
+            Remaining Unallocated:{' '}
+            <span className="font-semibold text-slate-900 dark:text-slate-100">
+              {formatINR(paymentDetail?.unallocatedPaise ?? 0)}
+            </span>
+          </div>
+
+          {paymentDetail?.unallocatedPaise <= 0 ? (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              This payment is already 100% allocated to invoices.
+            </p>
+          ) : openInvoices.length === 0 ? (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              No remaining unallocated open invoices found for this student.
+            </p>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="alloc-inv" required>Target Invoice</Label>
+                <Select
+                  id="alloc-inv"
+                  value={invoiceId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setInvoiceId(nextId);
+                    const inv = openInvoices.find((x) => x.id === nextId);
+                    if (inv && paymentDetail?.unallocatedPaise > 0) {
+                      const invOut =
+                        typeof inv.outstandingPaise === 'number'
+                          ? inv.outstandingPaise
+                          : inv.totalAmountPaise;
+                      setAmountRupees(paiseToRupeesString(Math.min(paymentDetail.unallocatedPaise, invOut)));
+                    }
+                  }}
+                  required
+                >
+                  <option value="">Select invoice…</option>
+                  {openInvoices.map((inv) => {
+                    const out =
+                      typeof inv.outstandingPaise === 'number'
+                        ? inv.outstandingPaise
+                        : inv.totalAmountPaise;
+                    return (
+                      <option key={inv.id} value={inv.id}>
+                        {inv.invoiceNumber} ({inv.billingMonth}/{inv.billingYear}) · Due {formatINR(out)}
+                      </option>
+                    );
+                  })}
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="alloc-amt" required>Allocated Amount (INR ₹)</Label>
+                <Input
+                  id="alloc-amt"
+                  inputMode="decimal"
+                  value={amountRupees}
+                  onChange={(e) => setAmountRupees(e.target.value)}
+                  required
+                  placeholder="0.00"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? 'Allocating…' : 'Allocate'}
+                </Button>
+              </div>
+            </>
+          )}
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
+function CreateAdjustmentDialog({ initialContext, students, components, onClose, onCreated }) {
+  const [studentId, setStudentId] = useState(initialContext?.studentId || '');
+  const [invoices, setInvoices] = useState([]);
+  const [invoiceId, setInvoiceId] = useState(initialContext?.invoiceId || '');
+  const [enrollmentId, setEnrollmentId] = useState(initialContext?.enrollmentId || '');
+  const [feeComponentId, setFeeComponentId] = useState('');
+  const [adjustmentType, setAdjustmentType] = useState('WAIVER');
+  const [amountRupees, setAmountRupees] = useState('');
+  const [reason, setReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!initialContext?.studentId) return undefined;
+    let cancelled = false;
+    apiFetch(
+      `/api/v1/finance/invoices?studentId=${encodeURIComponent(initialContext.studentId)}&page=1&pageSize=50`
+    )
+      .then((res) => {
+        if (!cancelled) setInvoices(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setInvoices([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialContext?.studentId]);
+
+  async function handleStudentChange(nextStudentId) {
+    setStudentId(nextStudentId);
+    setInvoiceId('');
+    setEnrollmentId('');
+    setInvoices([]);
+    if (!nextStudentId) return;
+    try {
+      const res = await apiFetch(
+        `/api/v1/finance/invoices?studentId=${encodeURIComponent(nextStudentId)}&page=1&pageSize=50`
+      );
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setInvoices(list);
+      if (list[0]) {
+        setInvoiceId(list[0].id);
+        setEnrollmentId(list[0].enrollmentId);
+      }
+    } catch {
+      setInvoices([]);
+    }
+  }
+
+  function handleInvoiceChange(nextInvId) {
+    setInvoiceId(nextInvId);
+    const inv = invoices.find((x) => x.id === nextInvId);
+    setEnrollmentId(inv?.enrollmentId || '');
+  }
+
+  function computeSignedPaise() {
+    if (!amountRupees.trim()) return null;
+    try {
+      const raw = rupeesToPaise(amountRupees, { allowNegative: true, allowZero: false });
+      if (adjustmentType === 'WAIVER' || adjustmentType === 'DISCOUNT') {
+        return -Math.abs(raw);
+      }
+      if (adjustmentType === 'LATE_FINE') {
+        return Math.abs(raw);
+      }
+      return raw;
+    } catch {
+      return null;
+    }
+  }
+
+  const previewPaise = computeSignedPaise();
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setErrorMsg('');
+
+    if (!studentId || !invoiceId || !enrollmentId) {
+      setErrorMsg('Select a student and target invoice.');
+      return;
+    }
+
+    let rawPaise;
+    try {
+      rawPaise = rupeesToPaise(amountRupees, { allowNegative: true, allowZero: false });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Enter a valid non-zero INR amount.');
+      return;
+    }
+
+    let amountPaise = rawPaise;
+    if (adjustmentType === 'WAIVER' || adjustmentType === 'DISCOUNT') {
+      amountPaise = -Math.abs(rawPaise);
+    } else if (adjustmentType === 'LATE_FINE') {
+      if (rawPaise < 0) {
+        setErrorMsg('LATE_FINE must be a positive amount.');
+        return;
+      }
+      amountPaise = rawPaise;
+    }
+
+    if (!reason.trim()) {
+      setErrorMsg('Reason is required.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await apiFetch('/api/v1/finance/adjustments', {
+        method: 'POST',
+        body: {
+          studentId,
+          enrollmentId,
+          invoiceId,
+          feeComponentId: feeComponentId || null,
+          adjustmentType,
+          amountPaise,
+          reason: reason.trim(),
+          idempotencyKey: crypto.randomUUID(),
+        },
+      });
+      onCreated?.();
+      onClose();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to post adjustment.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Create Fee Adjustment"
+      description="Waivers/Discounts reduce invoice net payable; Late Fines increase it; Corrections accept signed amounts."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="adj-student" required>Student</Label>
+            <Select
+              id="adj-student"
+              value={studentId}
+              onChange={(e) => handleStudentChange(e.target.value)}
+              disabled={Boolean(initialContext?.studentId)}
+              required
+            >
+              <option value="">Select student…</option>
+              {students.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.fullName} ({st.admissionNumber})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="adj-invoice" required>Target Invoice</Label>
+            <Select
+              id="adj-invoice"
+              value={invoiceId}
+              onChange={(e) => handleInvoiceChange(e.target.value)}
+              disabled={Boolean(initialContext?.invoiceId)}
+              required
+            >
+              <option value="">Select invoice…</option>
+              {invoices.map((inv) => (
+                <option key={inv.id} value={inv.id}>
+                  {inv.invoiceNumber} ({inv.billingMonth}/{inv.billingYear})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="adj-type" required>Adjustment Type</Label>
+            <Select
+              id="adj-type"
+              value={adjustmentType}
+              onChange={(e) => setAdjustmentType(e.target.value)}
+            >
+              {ADJUSTMENT_TYPES.map((t) => (
+                <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="adj-comp">Fee Component (optional)</Label>
+            <Select
+              id="adj-comp"
+              value={feeComponentId}
+              onChange={(e) => setFeeComponentId(e.target.value)}
+            >
+              <option value="">Invoice-wide</option>
+              {components.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="adj-amt" required>
+              {adjustmentType === 'WAIVER' || adjustmentType === 'DISCOUNT'
+                ? 'Waiver / Discount Amount (INR ₹, applied as negative credit)'
+                : adjustmentType === 'LATE_FINE'
+                  ? 'Late Fine Amount (INR ₹, positive)'
+                  : 'Signed Correction Amount (INR ₹, e.g. -250.00 or 250.00)'}
+            </Label>
+            <Input
+              id="adj-amt"
+              inputMode="decimal"
+              value={amountRupees}
+              onChange={(e) => setAmountRupees(e.target.value)}
+              required
+              placeholder={adjustmentType === 'CORRECTION' ? '-250.00 or 250.00' : '500.00'}
+            />
+            {previewPaise !== null ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Ledger delta: <span className="font-semibold">{formatINR(previewPaise)}</span>
+              </p>
+            ) : null}
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="adj-reason" required>Reason</Label>
+            <textarea
+              id="adj-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={3}
+              required
+              placeholder="Reason for adjustment (required)"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={submitting}>{submitting ? 'Posting…' : 'Post Adjustment'}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function FeeComponentDialog({ dialogState, onClose, onSaved }) {
+  const isEdit = dialogState.mode === 'edit';
+  const existing = dialogState.component;
+  const [code, setCode] = useState(existing?.code || FEE_COMPONENT_CODES[0]);
+  const [name, setName] = useState(existing?.name || '');
+  const [description, setDescription] = useState(existing?.description || '');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setErrorMsg('');
+    if (!name.trim()) {
+      setErrorMsg('Component name is required.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      if (isEdit) {
+        await apiFetch(`/api/v1/finance/fee-components/${existing.id}`, {
+          method: 'PATCH',
+          body: { name: name.trim(), description: description.trim() || null },
+        });
+      } else {
+        await apiFetch('/api/v1/finance/fee-components', {
+          method: 'POST',
+          body: { code, name: name.trim(), description: description.trim() || null },
+        });
+      }
+      onSaved?.();
+      onClose();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to save fee component.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={isEdit ? `Edit ${existing.code} Component` : 'Add Fee Component'}
+      description="Configure institute charge heads."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {!isEdit ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="comp-code" required>Code</Label>
+            <Select id="comp-code" value={code} onChange={(e) => setCode(e.target.value)}>
+              {FEE_COMPONENT_CODES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
+        <div className="space-y-1.5">
+          <Label htmlFor="comp-name" required>Name</Label>
+          <Input id="comp-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Coaching Fee" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="comp-desc">Description (optional)</Label>
+          <Input id="comp-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Monthly tuition charge" />
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function FeeStructureDialog({ dialogState, sessions, defaultSessionId, classes, components, onClose, onSaved }) {
+  const isEdit = dialogState.mode === 'edit';
+  const existing = dialogState.structure;
+  const [academicSessionId, setAcademicSessionId] = useState(existing?.academicSessionId || defaultSessionId || '');
+  const [classId, setClassId] = useState(existing?.classId || '');
+  const [feeComponentId, setFeeComponentId] = useState(existing?.feeComponentId || '');
+  const [amountRupees, setAmountRupees] = useState(
+    existing ? paiseToRupeesString(existing.defaultAmountPaise) : ''
+  );
+  const [effectiveFrom, setEffectiveFrom] = useState(existing?.effectiveFrom || todayIsoDate());
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setErrorMsg('');
+    let defaultAmountPaise;
+    try {
+      defaultAmountPaise = rupeesToPaise(amountRupees, { allowNegative: false, allowZero: true });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Enter a valid non-negative INR amount.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (isEdit) {
+        await apiFetch(`/api/v1/finance/fee-structures/${existing.id}`, {
+          method: 'PATCH',
+          body: {
+            defaultAmountPaise,
+            ...(effectiveFrom ? { effectiveFrom } : {}),
+          },
+        });
+      } else {
+        if (!academicSessionId || !classId || !feeComponentId) {
+          setErrorMsg('Session, class, and component are required.');
+          setSubmitting(false);
+          return;
+        }
+        await apiFetch('/api/v1/finance/fee-structures', {
+          method: 'POST',
+          body: {
+            academicSessionId,
+            classId,
+            feeComponentId,
+            defaultAmountPaise,
+            ...(effectiveFrom ? { effectiveFrom } : {}),
+          },
+        });
+      }
+      onSaved?.();
+      onClose();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to save fee structure.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={isEdit ? `Edit Fee Structure (${existing.componentCode})` : 'Add Class Fee Structure'}
+      description="Default monthly component amount in INR (stored as integer paise)."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+
+        {!isEdit ? (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="fs-session" required>Academic Session</Label>
+              <Select id="fs-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
+                <option value="">Select session…</option>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fs-class" required>Class</Label>
+              <Select id="fs-class" value={classId} onChange={(e) => setClassId(e.target.value)} required>
+                <option value="">Select class…</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fs-comp" required>Fee Component</Label>
+              <Select id="fs-comp" value={feeComponentId} onChange={(e) => setFeeComponentId(e.target.value)} required>
+                <option value="">Select component…</option>
+                {components.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
+                ))}
+              </Select>
+            </div>
+          </>
+        ) : null}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="fs-amt" required>Default Amount (INR ₹)</Label>
+            <Input
+              id="fs-amt"
+              inputMode="decimal"
+              value={amountRupees}
+              onChange={(e) => setAmountRupees(e.target.value)}
+              required
+              placeholder="1500.00"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="fs-eff">Effective From</Label>
+            <Input id="fs-eff" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function StudentOverrideDialog({ dialogState, students, components, sessionLabel, classLabel, onClose, onSaved }) {
+  const isEdit = dialogState.mode === 'edit';
+  const existing = dialogState.override;
+  const [studentId, setStudentId] = useState('');
+  const [enrollments, setEnrollments] = useState([]);
+  const [enrollmentId, setEnrollmentId] = useState(existing?.enrollmentId || '');
+  const [feeComponentId, setFeeComponentId] = useState(existing?.feeComponentId || '');
+  const [amountRupees, setAmountRupees] = useState(
+    existing ? paiseToRupeesString(existing.customAmountPaise) : ''
+  );
+  const [reason, setReason] = useState(existing?.reason || '');
+  const [effectiveFrom, setEffectiveFrom] = useState(existing?.effectiveFrom || todayIsoDate());
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  async function handleStudentChange(nextStudentId) {
+    setStudentId(nextStudentId);
+    setEnrollmentId('');
+    setEnrollments([]);
+    if (!nextStudentId) return;
+    try {
+      const res = await apiFetch(`/api/v1/students/${encodeURIComponent(nextStudentId)}/enrollments?page=1&pageSize=25`);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setEnrollments(list);
+      const active = list.find((e) => e.enrollmentStatus === 'ACTIVE') || list[0];
+      if (active) setEnrollmentId(active.id);
+    } catch {
+      setEnrollments([]);
+    }
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setErrorMsg('');
+
+    let customAmountPaise;
+    try {
+      customAmountPaise = rupeesToPaise(amountRupees, { allowNegative: false, allowZero: true });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Enter a valid non-negative INR amount.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (isEdit) {
+        await apiFetch(`/api/v1/finance/student-fee-assignments/${existing.id}`, {
+          method: 'PATCH',
+          body: {
+            customAmountPaise,
+            reason: reason.trim() || null,
+            effectiveFrom,
+          },
+        });
+      } else {
+        if (!enrollmentId || !feeComponentId || !effectiveFrom) {
+          setErrorMsg('Enrollment, fee component, and effective date are required.');
+          setSubmitting(false);
+          return;
+        }
+        await apiFetch('/api/v1/finance/student-fee-assignments', {
+          method: 'POST',
+          body: {
+            enrollmentId,
+            feeComponentId,
+            customAmountPaise,
+            reason: reason.trim() || null,
+            effectiveFrom,
+          },
+        });
+      }
+      onSaved?.();
+      onClose();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to save student fee override.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={isEdit ? `Edit Fee Override (${existing.componentCode})` : 'Add Student Fee Override'}
+      description="Override class default fee amount for a specific enrollment."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+
+        {!isEdit ? (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="ov-student" required>Student</Label>
+              <Select id="ov-student" value={studentId} onChange={(e) => handleStudentChange(e.target.value)} required>
+                <option value="">Select student…</option>
+                {students.map((st) => (
+                  <option key={st.id} value={st.id}>{st.fullName} ({st.admissionNumber})</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ov-enr" required>Enrollment</Label>
+              <Select id="ov-enr" value={enrollmentId} onChange={(e) => setEnrollmentId(e.target.value)} required>
+                <option value="">Select enrollment…</option>
+                {enrollments.map((enr) => (
+                  <option key={enr.id} value={enr.id}>
+                    {sessionLabel(enr.academicSessionId)} · {classLabel(enr.classId)} ({enr.enrollmentStatus})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ov-comp" required>Fee Component</Label>
+              <Select id="ov-comp" value={feeComponentId} onChange={(e) => setFeeComponentId(e.target.value)} required>
+                <option value="">Select component…</option>
+                {components.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
+                ))}
+              </Select>
+            </div>
+          </>
+        ) : null}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="ov-amt" required>Custom Amount (INR ₹)</Label>
+            <Input
+              id="ov-amt"
+              inputMode="decimal"
+              value={amountRupees}
+              onChange={(e) => setAmountRupees(e.target.value)}
+              required
+              placeholder="1000.00"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ov-eff" required>Effective From</Label>
+            <Input id="ov-eff" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="ov-reason">Reason (optional)</Label>
+            <Input id="ov-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Sibling concession / merit scholarship" />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

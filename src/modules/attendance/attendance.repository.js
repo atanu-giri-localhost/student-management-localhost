@@ -853,9 +853,13 @@ export async function listStudentAttendancePaginated(dbAttendance, filters) {
  */
 export async function summarizeAttendancePaginated(dbAttendance, filters) {
   const isDaily = filters.registerType === 'DAILY';
-  const where = [isDaily ? 'ad.academic_session_id = ?' : 'par.academic_session_id = ?'];
-  const params = [filters.academicSessionId];
+  const where = [];
+  const params = [];
 
+  if (filters.academicSessionId) {
+    where.push(isDaily ? 'ad.academic_session_id = ?' : 'par.academic_session_id = ?');
+    params.push(filters.academicSessionId);
+  }
   if (filters.classId) {
     where.push(isDaily ? 'ad.class_id = ?' : 'par.class_id = ?');
     params.push(filters.classId);
@@ -873,7 +877,7 @@ export async function summarizeAttendancePaginated(dbAttendance, filters) {
     params.push(filters.toDate);
   }
 
-  const clause = `WHERE ${where.join(' AND ')}`;
+  const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
   const fromJoin = isDaily
     ? `FROM daily_attendance_records r
        INNER JOIN attendance_days ad ON ad.id = r.attendance_day_id`
@@ -925,4 +929,40 @@ export async function summarizeAttendancePaginated(dbAttendance, filters) {
       };
     }),
   };
+}
+
+/**
+ * Lock or unlock a daily attendance register together with an `audit_outbox` entry.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
+ * @param {{ registerId: string, isLockedInt: number, auditStatement: import('@cloudflare/workers-types').D1PreparedStatement }} params
+ */
+export async function updateDailyRegisterLockBatch(
+  dbAttendance,
+  { registerId, isLockedInt, auditStatement }
+) {
+  return await dbAttendance.batch([
+    dbAttendance
+      .prepare('UPDATE attendance_days SET is_locked = ? WHERE id = ?')
+      .bind(isLockedInt, registerId),
+    auditStatement,
+  ]);
+}
+
+/**
+ * Lock or unlock a period attendance register together with an `audit_outbox` entry.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
+ * @param {{ registerId: string, isLockedInt: number, auditStatement: import('@cloudflare/workers-types').D1PreparedStatement }} params
+ */
+export async function updatePeriodRegisterLockBatch(
+  dbAttendance,
+  { registerId, isLockedInt, auditStatement }
+) {
+  return await dbAttendance.batch([
+    dbAttendance
+      .prepare('UPDATE period_attendance_registers SET is_locked = ? WHERE id = ?')
+      .bind(isLockedInt, registerId),
+    auditStatement,
+  ]);
 }

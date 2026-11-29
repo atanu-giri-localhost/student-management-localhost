@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
+import { cn } from '@/lib/utils';
 
 function statusBadgeVariant(status) {
   if (status === 'PRESENT') return 'success';
@@ -20,13 +22,100 @@ function statusBadgeVariant(status) {
   return 'default';
 }
 
+const CALENDAR_STATUS_STYLES = {
+  PRESENT: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+  ABSENT: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+  LEAVE: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+  LATE: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300',
+};
+
+function buildAttendanceMonth(records) {
+  const byDate = new Map();
+  for (const rec of records) {
+    const date = rec.attendanceDate || rec.date;
+    if (!date) continue;
+    const existing = byDate.get(date);
+    if (!existing || (existing.registerType !== 'DAILY' && rec.registerType === 'DAILY')) {
+      byDate.set(date, { status: rec.status, registerType: rec.registerType || 'DAILY' });
+    }
+  }
+
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells = [];
+
+  for (let i = 0; i < firstDay; i += 1) cells.push(null);
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const entry = byDate.get(dateStr);
+    cells.push({ day, dateStr, status: entry?.status ?? null });
+  }
+
+  return {
+    label: today.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+    cells,
+  };
+}
+
+function AttendanceCalendar({ records }) {
+  const { label, cells } = buildAttendanceMonth(records);
+  const weekdays = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{label}</CardTitle>
+        <CardDescription>Monthly attendance calendar (current month).</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+          {weekdays.map((d, i) => (
+            <div key={`${d}-${i}`} className="py-1">{d}</div>
+          ))}
+        </div>
+        <div className="mt-1 grid grid-cols-7 gap-1">
+          {cells.map((cell, idx) =>
+            cell ? (
+              <div
+                key={cell.dateStr}
+                title={cell.status ? `${cell.dateStr}: ${cell.status}` : cell.dateStr}
+                className={cn(
+                  'flex h-9 items-center justify-center rounded-md text-xs font-medium',
+                  cell.status
+                    ? CALENDAR_STATUS_STYLES[cell.status] || 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                    : 'text-slate-400 dark:text-slate-600'
+                )}
+              >
+                {cell.day}
+              </div>
+            ) : (
+              <div key={`empty-${idx}`} />
+            )
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function StudentAttendancePage() {
-  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
+  const {
+    sessionData,
+    loading,
+    errorMsg,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'student' });
   const [records, setRecords] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
-  const isAuthorized = hasAnyRole(sessionData, ['STUDENT', 'SUPER_ADMIN', 'COACHING_ADMIN']);
+  const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
   const studentId = sessionData?.profiles?.studentId || null;
 
   useEffect(() => {
@@ -76,21 +165,28 @@ export default function StudentAttendancePage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'STUDENT';
-
   if (!isAuthorized) {
     return (
       <PortalShell
-        roleName={primaryRole}
-        roleLabel={primaryRole.replace(/_/g, ' ')}
+        roleName="STUDENT"
+        roleLabel="Student"
         pageTitle="Attendance"
         activePath="/student/attendance"
         userLabel={sessionData.user.phoneNormalized}
         onLogout={handleLogout}
+        assignedRoles={sessionData.assignedRoles}
+        activeRole={sessionData.activeRole}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
       >
-        <ErrorBanner
-          title="Access restricted"
-          message="Student privileges are required to view this page."
+        <PortalRoleGuard
+          sessionData={sessionData}
+          allowedRoles={['STUDENT']}
+          targetPortalKey="student"
+          targetPortalLabel="Student"
+          onSwitchPortal={switchPortal}
+          switchingPortal={switchingPortal}
+          restrictedMessage="Student privileges are required to view this page."
         />
       </PortalShell>
     );
@@ -101,17 +197,21 @@ export default function StudentAttendancePage() {
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName="STUDENT"
       roleLabel="Student"
       pageTitle="Attendance"
       activePath="/student/attendance"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
       <div className="space-y-6">
         <SectionHeader
           title="Attendance"
-          description="Daily and period attendance records from DB_ATTENDANCE."
+          description="Daily and period attendance records."
         />
 
         {dataError ? <ErrorBanner title="Attendance unavailable" message={dataError} /> : null}
@@ -129,10 +229,12 @@ export default function StudentAttendancePage() {
               <StatCard title="Absent" value={dataLoading ? '...' : String(absentCount)} />
             </div>
 
+            <AttendanceCalendar records={records} />
+
             <Card>
               <CardHeader>
                 <CardTitle>Attendance Log</CardTitle>
-                <CardDescription>Loaded from GET /api/v1/attendance/students/{studentId}</CardDescription>
+                <CardDescription>Your attendance history.</CardDescription>
               </CardHeader>
               <CardContent>
                 {dataLoading ? (
@@ -156,6 +258,7 @@ export default function StudentAttendancePage() {
                           <p className="text-xs text-slate-500 dark:text-slate-400">
                             {rec.registerType || 'DAILY'}
                             {rec.periodNumber ? ` • Period ${rec.periodNumber}` : ''}
+                            {rec.remarks ? ` • ${rec.remarks}` : ''}
                           </p>
                         </div>
                         <Badge variant={statusBadgeVariant(rec.status)}>{rec.status}</Badge>

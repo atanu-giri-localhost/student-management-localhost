@@ -1,9 +1,11 @@
+import { D1_BINDINGS, getDomainDb, WorkerBindingError } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   deleteFileObjectBatch,
   findFileObjectById,
   insertFileObjectBatch,
+  listFilesPaginated,
 } from '@/modules/files/files.repository';
 import {
   detectMimeFromMagicBytes,
@@ -93,11 +95,66 @@ export async function uploadFileService(
     if (!parentRow) {
       throw new FilesServiceError('NOT_FOUND', 'Target parent profile not found.', 404);
     }
+  } else if (ownerEntityType === 'TEACHER' && ownerEntityId) {
+    let dbAcademics;
+    try {
+      dbAcademics = getDomainDb(meta?.workerEnv, D1_BINDINGS.ACADEMICS);
+    } catch (err) {
+      if (err instanceof WorkerBindingError) {
+        throw new FilesServiceError('DB_UNAVAILABLE', 'Academics database is unavailable.', 503);
+      }
+      throw err;
+    }
+    const teacherRow = await dbAcademics
+      .prepare('SELECT id FROM teacher_profiles WHERE id = ? LIMIT 1')
+      .bind(ownerEntityId)
+      .first();
+    if (!teacherRow) {
+      throw new FilesServiceError('NOT_FOUND', 'Target teacher profile not found.', 404);
+    }
+  } else if (ownerEntityType === 'INVOICE' && ownerEntityId) {
+    let dbFinance;
+    try {
+      dbFinance = getDomainDb(meta?.workerEnv, D1_BINDINGS.FINANCE);
+    } catch (err) {
+      if (err instanceof WorkerBindingError) {
+        throw new FilesServiceError('DB_UNAVAILABLE', 'Finance database is unavailable.', 503);
+      }
+      throw err;
+    }
+    const invoiceRow = await dbFinance
+      .prepare('SELECT id FROM invoices WHERE id = ? LIMIT 1')
+      .bind(ownerEntityId)
+      .first();
+    if (!invoiceRow) {
+      throw new FilesServiceError('NOT_FOUND', 'Target invoice not found.', 404);
+    }
+  } else if (ownerEntityType === 'PAYMENT' && ownerEntityId) {
+    let dbFinance;
+    try {
+      dbFinance = getDomainDb(meta?.workerEnv, D1_BINDINGS.FINANCE);
+    } catch (err) {
+      if (err instanceof WorkerBindingError) {
+        throw new FilesServiceError('DB_UNAVAILABLE', 'Finance database is unavailable.', 503);
+      }
+      throw err;
+    }
+    const paymentRow = await dbFinance
+      .prepare('SELECT id FROM payments WHERE id = ? LIMIT 1')
+      .bind(ownerEntityId)
+      .first();
+    if (!paymentRow) {
+      throw new FilesServiceError('NOT_FOUND', 'Target payment not found.', 404);
+    }
   }
 
   const fileId = crypto.randomUUID();
   const ext = MIME_TO_EXT[verifiedMime];
-  const r2ObjectKey = `uploads/${category.toLowerCase()}/${fileId}.${ext}`;
+  const safeCategory = String(category).toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const safeOwnerId = ownerEntityId
+    ? String(ownerEntityId).toLowerCase().replace(/[^a-z0-9_-]/g, '')
+    : 'general';
+  const r2ObjectKey = `uploads/${safeCategory}/${safeOwnerId}/${fileId}.${ext}`;
   const timestamp = nowIso();
 
   try {
@@ -168,6 +225,21 @@ export async function getFileRecordOrThrow(dbStudents, fileId) {
   return record;
 }
 
+export async function listFilesService(dbStudents, query) {
+  const { total, files } = await listFilesPaginated(dbStudents, {
+    ownerEntityType: query.ownerEntityType,
+    ownerEntityId: query.ownerEntityId,
+    category: query.category,
+    limit: query.pageSize,
+    offset: (query.page - 1) * query.pageSize,
+  });
+
+  return {
+    total,
+    files: files.map(toPublicFileDto),
+  };
+}
+
 export async function downloadFileFromStorage(storage, fileRecord) {
   const obj = await storage.get(fileRecord.r2ObjectKey);
   if (!obj) {
@@ -177,6 +249,7 @@ export async function downloadFileFromStorage(storage, fileRecord) {
   return {
     bytes,
     mimeType: fileRecord.mimeType,
+    httpEtag: obj.httpEtag ?? null,
   };
 }
 

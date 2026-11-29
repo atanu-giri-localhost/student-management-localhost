@@ -1,12 +1,14 @@
+import { sortRolesCanonically } from '@/lib/portals';
+
 /**
  * Direct Cloudflare D1 (`DB_IDENTITY`) repository for `users`, `roles`, and `user_roles`.
  */
 
 function mapUserRow(row) {
   if (!row) return null;
-  const roles =
+  const rawRoles =
     typeof row.role_names === 'string' && row.role_names.length > 0
-      ? Array.from(new Set(row.role_names.split(',').filter(Boolean)))
+      ? row.role_names.split(',').filter(Boolean)
       : [];
 
   return {
@@ -14,7 +16,7 @@ function mapUserRow(row) {
     phoneNormalized: row.phone_normalized,
     email: row.email ?? null,
     isActive: row.is_active === 1,
-    roles,
+    roles: sortRolesCanonically(rawRoles),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -213,6 +215,19 @@ export async function deactivateUserBatch(db, { userId, nowIso, auditStatement }
     db
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
       .bind(nowIso, userId),
+    auditStatement,
+  ]);
+}
+
+/**
+ * Reactivate a previously deactivated user and persist the `audit_outbox` event atomically.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {{ userId: string, nowIso: string, auditStatement: import('@cloudflare/workers-types').D1PreparedStatement }} params
+ */
+export async function reactivateUserBatch(db, { userId, nowIso, auditStatement }) {
+  return await db.batch([
+    db.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').bind(nowIso, userId),
     auditStatement,
   ]);
 }

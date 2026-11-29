@@ -56,7 +56,7 @@ export async function GET(request) {
   if (!dbRes.ok) return dbRes.response;
 
   try {
-    const result = await listInvoicesService(dbRes.db, query.data);
+    const result = await listInvoicesService(dbRes.db, query.data, auth.workerEnv);
     return jsonPaginated(
       result.invoices,
       { page: query.data.page, pageSize: query.data.pageSize, total: result.total },

@@ -1,11 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
@@ -14,26 +14,24 @@ import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
-const PARENT_QUICK_LINKS = [
-  { label: 'Child Profile', href: '/parent/profile' },
-  { label: 'Attendance', href: '/parent/attendance' },
-  { label: 'Performance', href: '/parent/performance' },
-  { label: 'Exam Results', href: '/parent/exam-results' },
-  { label: 'Timetable', href: '/parent/timetable' },
-  { label: 'Fee Status', href: '/parent/fees' },
-];
-
 export default function ParentDashboardPage() {
-  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
+  const {
+    sessionData,
+    loading,
+    errorMsg,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'parent' });
   const [children, setChildren] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
-  const isAuthorized = hasAnyRole(sessionData, ['PARENT', 'SUPER_ADMIN', 'COACHING_ADMIN']);
-  const isParentRole = hasAnyRole(sessionData, ['PARENT']);
+  const isAuthorized = hasAnyRole(sessionData, ['PARENT']);
 
   useEffect(() => {
-    if (!sessionData || !isParentRole) return;
+    if (!sessionData || !isAuthorized) return;
 
     let cancelled = false;
     async function loadChildren() {
@@ -57,7 +55,7 @@ export default function ParentDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [sessionData, isParentRole]);
+  }, [sessionData, isAuthorized]);
 
   if (loading) {
     return (
@@ -79,21 +77,28 @@ export default function ParentDashboardPage() {
     );
   }
 
-  const primaryRole = sessionData.roles?.[0] || 'PARENT';
-
   if (!isAuthorized) {
     return (
       <PortalShell
-        roleName={primaryRole}
-        roleLabel={primaryRole.replace(/_/g, ' ')}
+        roleName="PARENT"
+        roleLabel="Parent"
         pageTitle="Parent Dashboard"
         activePath="/parent/dashboard"
         userLabel={sessionData.user.phoneNormalized}
         onLogout={handleLogout}
+        assignedRoles={sessionData.assignedRoles}
+        activeRole={sessionData.activeRole}
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
       >
-        <ErrorBanner
-          title="Access restricted"
-          message="Parent privileges are required to view this portal."
+        <PortalRoleGuard
+          sessionData={sessionData}
+          allowedRoles={['PARENT']}
+          targetPortalKey="parent"
+          targetPortalLabel="Parent"
+          onSwitchPortal={switchPortal}
+          switchingPortal={switchingPortal}
+          restrictedMessage="Parent privileges are required to view this portal."
         />
       </PortalShell>
     );
@@ -101,12 +106,16 @@ export default function ParentDashboardPage() {
 
   return (
     <PortalShell
-      roleName={primaryRole}
+      roleName="PARENT"
       roleLabel="Parent"
       pageTitle="Parent Dashboard"
       activePath="/parent/dashboard"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
       <div className="space-y-6">
         <SectionHeader
@@ -129,7 +138,7 @@ export default function ParentDashboardPage() {
           />
           <StatCard
             title="Role"
-            value={primaryRole.replace(/_/g, ' ')}
+            value="Parent"
             subtitle="Read-only guardian access"
           />
         </div>
@@ -167,23 +176,6 @@ export default function ParentDashboardPage() {
                 ))}
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        <Card className="lg:hidden">
-          <CardHeader>
-            <CardTitle>Quick Links</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-2">
-            {PARENT_QUICK_LINKS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                {item.label}
-              </Link>
-            ))}
           </CardContent>
         </Card>
       </div>

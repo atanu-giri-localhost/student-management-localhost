@@ -1,14 +1,19 @@
 import { z } from 'zod';
-import { e164PhoneSchema, nonEmptyTrimmedString, uuidSchema } from '@/lib/validation/common';
+import { e164PhoneSchema, nonEmptyTrimmedString, paginationSchema, uuidSchema } from '@/lib/validation/common';
 
 export const RELATIONSHIP_TYPES = ['Father', 'Mother', 'Guardian'];
 export const VERIFICATION_STATUSES = ['VERIFIED', 'PENDING'];
 
 export const parentIdSchema = uuidSchema;
 
+export const listParentsQuerySchema = paginationSchema.extend({
+  search: z.string().trim().max(100).optional(),
+});
+
 export const createParentProfileSchema = z
   .object({
-    userId: uuidSchema,
+    userId: uuidSchema.optional(),
+    loginPhone: e164PhoneSchema.optional(),
     fullName: nonEmptyTrimmedString(150, 'Full name'),
     phoneNormalized: e164PhoneSchema,
     email: z.string().trim().email('Invalid email address.').max(255).nullable().optional(),
@@ -35,3 +40,13 @@ export const linkParentStudentSchema = z
     verificationStatus: z.enum(VERIFICATION_STATUSES).default('VERIFIED'),
   })
   .strict();
+
+export const updateParentStudentLinkSchema = z
+  .object({
+    isPrimary: z.boolean().optional(),
+    verificationStatus: z.enum(VERIFICATION_STATUSES).optional(),
+  })
+  .strict()
+  .refine((val) => val.isPrimary !== undefined || val.verificationStatus !== undefined, {
+    message: 'At least one field (isPrimary or verificationStatus) must be provided.',
+  });

@@ -5,9 +5,11 @@ import {
   createParentBatch,
   findParentById,
   linkParentStudentBatch,
+  listParentsPaginated,
   listVerifiedChildrenForParent,
   unlinkParentStudentBatch,
   updateParentBatch,
+  updateParentStudentLinkBatch,
 } from '@/modules/parents/parents.repository';
 
 export class ParentsServiceError extends Error {
@@ -24,20 +26,54 @@ export class ParentsServiceError extends Error {
   }
 }
 
-export async function createParentProfileService(dbStudents, workerEnv, actorSession, input, meta) {
+async function resolveActiveParentUserId(workerEnv, { userId, loginPhone, phoneNormalized }) {
   const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
+
+  if (userId) {
+    const userRow = await dbIdentity
+      .prepare('SELECT id, phone_normalized, is_active FROM users WHERE id = ? LIMIT 1')
+      .bind(userId)
+      .first();
+
+    if (!userRow || userRow.is_active !== 1) {
+      throw new ParentsServiceError(
+        'VALIDATION_ERROR',
+        'Referenced user account does not exist or is inactive.',
+        400
+      );
+    }
+    if (loginPhone && userRow.phone_normalized !== loginPhone) {
+      throw new ParentsServiceError(
+        'VALIDATION_ERROR',
+        'Provided userId and loginPhone belong to different user accounts.',
+        400
+      );
+    }
+    return userRow.id;
+  }
+
+  const lookupPhone = loginPhone ?? phoneNormalized;
   const userRow = await dbIdentity
-    .prepare('SELECT id, is_active FROM users WHERE id = ? LIMIT 1')
-    .bind(input.userId)
+    .prepare('SELECT id, is_active FROM users WHERE phone_normalized = ? LIMIT 1')
+    .bind(lookupPhone)
     .first();
 
   if (!userRow || userRow.is_active !== 1) {
     throw new ParentsServiceError(
       'VALIDATION_ERROR',
-      'Referenced user account does not exist or is inactive.',
+      'No active user account exists for the specified login phone.',
       400
     );
   }
+  return userRow.id;
+}
+
+export async function createParentProfileService(dbStudents, workerEnv, actorSession, input, meta) {
+  const resolvedUserId = await resolveActiveParentUserId(workerEnv, {
+    userId: input.userId,
+    loginPhone: input.loginPhone,
+    phoneNormalized: input.phoneNormalized,
+  });
 
   const timestamp = nowIso();
   const parentId = crypto.randomUUID();
@@ -47,7 +83,7 @@ export async function createParentProfileService(dbStudents, workerEnv, actorSes
     entityType: 'PARENT_PROFILE',
     entityId: parentId,
     newValues: {
-      userId: input.userId,
+      userId: resolvedUserId,
       fullName: input.fullName,
       relationshipType: input.relationshipType,
     },
@@ -60,7 +96,7 @@ export async function createParentProfileService(dbStudents, workerEnv, actorSes
     await createParentBatch(dbStudents, {
       parent: {
         id: parentId,
-        userId: input.userId,
+        userId: resolvedUserId,
         fullName: input.fullName,
         phoneNormalized: input.phoneNormalized,
         email: input.email ?? null,
@@ -89,6 +125,20 @@ export async function getParentProfileService(dbStudents, parentId) {
     throw new ParentsServiceError('NOT_FOUND', 'Parent profile not found.', 404);
   }
   return parent;
+}
+
+/**
+ * List parent profiles with bounded pagination and optional search.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbStudents
+ * @param {{ page: number, pageSize: number, search?: string }} query
+ */
+export async function listParentsService(dbStudents, query) {
+  return await listParentsPaginated(dbStudents, {
+    search: query.search,
+    limit: query.pageSize,
+    offset: (query.page - 1) * query.pageSize,
+  });
 }
 
 export async function updateParentProfileService(dbStudents, actorSession, parentId, input, meta) {
@@ -224,4 +274,61 @@ export async function unlinkParentStudentService(dbStudents, actorSession, paren
     parentProfileId: parentId,
     studentId,
   };
+}
+
+export async function updateParentStudentLinkService(
+  dbStudents,
+  actorSession,
+  parentId,
+  studentId,
+  input,
+  meta
+) {
+  const existingLink = await dbStudents
+    .prepare(
+      'SELECT id, is_primary, verification_status FROM parent_students WHERE parent_profile_id = ? AND student_id = ? LIMIT 1'
+    )
+    .bind(parentId, studentId)
+    .first();
+
+  if (!existingLink) {
+    throw new ParentsServiceError('NOT_FOUND', 'Parent-student relationship not found.', 404);
+  }
+
+  const nextIsPrimary =
+    input.isPrimary !== undefined ? Boolean(input.isPrimary) : existingLink.is_primary === 1;
+  const nextVerificationStatus = input.verificationStatus ?? existingLink.verification_status;
+  const timestamp = nowIso();
+
+  const auditStatement = createAuditOutboxStatement(dbStudents, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'PARENT_STUDENT',
+    entityId: existingLink.id,
+    oldValues: {
+      parentProfileId: parentId,
+      studentId,
+      isPrimary: existingLink.is_primary === 1,
+      verificationStatus: existingLink.verification_status,
+    },
+    newValues: {
+      parentProfileId: parentId,
+      studentId,
+      isPrimary: nextIsPrimary,
+      verificationStatus: nextVerificationStatus,
+    },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: timestamp,
+  });
+
+  await updateParentStudentLinkBatch(dbStudents, {
+    parentProfileId: parentId,
+    studentId,
+    isPrimaryInt: nextIsPrimary ? 1 : 0,
+    verificationStatus: nextVerificationStatus,
+    auditStatement,
+  });
+
+  return await findParentById(dbStudents, parentId);
 }

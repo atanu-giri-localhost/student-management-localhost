@@ -1,3 +1,5 @@
+import { sortRolesCanonically } from '@/lib/portals';
+
 /**
  * Direct Cloudflare D1 (`DB_IDENTITY`) repository for WhatsApp OTP challenges and sessions.
  */
@@ -152,6 +154,28 @@ export async function findUserForAuthByPhone(db, phoneNormalized) {
 }
 
 /**
+ * Return canonically sorted assigned role names for `userId` from `DB_IDENTITY`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} identityDb
+ * @param {string} userId
+ * @returns {Promise<string[]>}
+ */
+export async function findUserRolesByUserId(identityDb, userId) {
+  const { results } = await identityDb
+    .prepare(
+      `SELECT r.name AS role_name
+       FROM user_roles ur
+       INNER JOIN roles r ON r.id = ur.role_id
+       WHERE ur.user_id = ?`
+    )
+    .bind(userId)
+    .all();
+
+  const rawRoles = (results || []).map((row) => row.role_name).filter(Boolean);
+  return sortRolesCanonically(rawRoles);
+}
+
+/**
  * Atomically mark the OTP challenge as consumed and create a new active session.
  * Guards against race-condition replays via `WHERE consumed_at IS NULL AND attempts < ? AND expires_at > ?`.
  *
@@ -164,6 +188,7 @@ export async function findUserForAuthByPhone(db, phoneNormalized) {
  *     id: string,
  *     userId: string,
  *     tokenHash: string,
+ *     activeRole?: string | null,
  *     expiresAt: string,
  *     userAgent: string | null,
  *     ipAddress: string | null,
@@ -185,13 +210,14 @@ export async function consumeOtpAndCreateSessionBatch(db, { challengeId, nowIso,
     db
       .prepare(
         `INSERT INTO sessions (
-          id, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, created_at
-        ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)`
+          id, user_id, token_hash, active_role, expires_at, revoked_at, user_agent, ip_address, created_at
+        ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`
       )
       .bind(
         session.id,
         session.userId,
         session.tokenHash,
+        session.activeRole ?? null,
         session.expiresAt,
         session.userAgent ?? null,
         session.ipAddress ?? null,
@@ -214,6 +240,7 @@ export async function findActiveSessionByTokenHash(identityDb, tokenHash, nowIso
       `SELECT
          s.id AS session_id,
          s.user_id,
+         s.active_role,
          s.expires_at,
          u.phone_normalized,
          u.email,
@@ -236,20 +263,42 @@ export async function findActiveSessionByTokenHash(identityDb, tokenHash, nowIso
     return null;
   }
 
-  const roles =
+  const rawRoles =
     typeof row.role_names === 'string' && row.role_names.length > 0
-      ? Array.from(new Set(row.role_names.split(',').filter(Boolean)))
+      ? row.role_names.split(',').filter(Boolean)
       : [];
+  const assignedRoles = sortRolesCanonically(rawRoles);
 
   return {
     sessionId: row.session_id,
     userId: row.user_id,
+    activeRole: row.active_role ?? null,
     expiresAt: row.expires_at,
     phoneNormalized: row.phone_normalized,
     email: row.email ?? null,
     isActive: row.is_active === 1,
-    roles,
+    assignedRoles,
+    roles: assignedRoles,
   };
+}
+
+/**
+ * Update `active_role` on an unrevoked session in `DB_IDENTITY`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} identityDb
+ * @param {string} sessionId
+ * @param {string | null} activeRole
+ */
+export async function updateSessionActiveRole(identityDb, sessionId, activeRole) {
+  return await identityDb
+    .prepare(
+      `UPDATE sessions
+       SET active_role = ?
+       WHERE id = ?
+         AND revoked_at IS NULL`
+    )
+    .bind(activeRole ?? null, sessionId)
+    .run();
 }
 
 /**
