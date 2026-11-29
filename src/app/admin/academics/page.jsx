@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -69,6 +69,7 @@ export default function AdminAcademicsPage() {
     pageSize: 25,
   });
   const allSubjects = useApiList(isAuthorized ? '/api/v1/subjects?pageSize=100' : null);
+  const allTeachers = useApiList(isAuthorized ? '/api/v1/teachers?pageSize=100' : null);
 
   // Dialog states
   const [sessionDialog, setSessionDialog] = useState(null); // { mode: 'create' | 'edit', item? }
@@ -81,6 +82,13 @@ export default function AdminAcademicsPage() {
   const [selectedCurriculumSessionId, setSelectedCurriculumSessionId] = useState('');
   const [selectedCurriculumClassId, setSelectedCurriculumClassId] = useState('');
   const [subjectToAssign, setSubjectToAssign] = useState('');
+  const [teacherSelections, setTeacherSelections] = useState({});
+  const [editingTeacherSubject, setEditingTeacherSubject] = useState(null);
+  const [teacherBusySubject, setTeacherBusySubject] = useState('');
+  const [removingAssignmentId, setRemovingAssignmentId] = useState('');
+  const [createNewSubject, setCreateNewSubject] = useState(false);
+  const [newSubjectName, setNewSubjectName] = useState('');
+  const [newSubjectCode, setNewSubjectCode] = useState('');
   const [assignBusy, setAssignBusy] = useState(false);
   const [removingKey, setRemovingKey] = useState('');
   const [curriculumError, setCurriculumError] = useState('');
@@ -97,6 +105,33 @@ export default function AdminAcademicsPage() {
         }`
       : null;
   const classSubjects = useApiList(classSubjectsUrl);
+
+  const curriculumAssignmentsUrl =
+    isAuthorized && effectiveCurriculumClassId && effectiveCurriculumSessionId
+      ? `/api/v1/teacher-assignments?academicSessionId=${encodeURIComponent(
+          effectiveCurriculumSessionId
+        )}&classId=${encodeURIComponent(effectiveCurriculumClassId)}&pageSize=100`
+      : null;
+  const curriculumAssignments = useApiList(curriculumAssignmentsUrl);
+
+  const teacherNameById = useMemo(() => {
+    const map = new Map();
+    for (const t of allTeachers.data || []) {
+      map.set(t.id, t.fullName);
+    }
+    return map;
+  }, [allTeachers.data]);
+
+  const assignmentsBySubjectId = useMemo(() => {
+    const map = new Map();
+    for (const a of curriculumAssignments.data || []) {
+      if (!a?.subjectId) continue;
+      const list = map.get(a.subjectId) || [];
+      list.push(a);
+      map.set(a.subjectId, list);
+    }
+    return map;
+  }, [curriculumAssignments.data]);
 
   async function handleActivateSession(sessionItem) {
     if (!sessionItem?.id || sessionItem.isActive) return;
@@ -127,18 +162,41 @@ export default function AdminAcademicsPage() {
 
   async function handleAssignClassSubject(event) {
     event.preventDefault();
-    if (!effectiveCurriculumClassId || !effectiveCurriculumSessionId || !subjectToAssign) return;
     setCurriculumError('');
     setAssignBusy(true);
     try {
+      let subjectId = subjectToAssign;
+      if (createNewSubject) {
+        if (!newSubjectName.trim() || !newSubjectCode.trim()) {
+          setCurriculumError('Subject name and code are required.');
+          setAssignBusy(false);
+          return;
+        }
+        const res = await apiFetch('/api/v1/subjects', {
+          method: 'POST',
+          body: { name: newSubjectName.trim(), code: newSubjectCode.trim() },
+        });
+        subjectId = res?.data?.id;
+        if (!subjectId) throw new Error('Subject creation failed.');
+        allSubjects.reload();
+        subjects.reload();
+      }
+      if (!effectiveCurriculumClassId || !effectiveCurriculumSessionId || !subjectId) {
+        setCurriculumError('Select or create a subject.');
+        setAssignBusy(false);
+        return;
+      }
       await apiFetch(`/api/v1/classes/${effectiveCurriculumClassId}/subjects`, {
         method: 'POST',
         body: {
           academicSessionId: effectiveCurriculumSessionId,
-          subjectId: subjectToAssign,
+          subjectId,
         },
       });
       setSubjectToAssign('');
+      setNewSubjectName('');
+      setNewSubjectCode('');
+      setCreateNewSubject(false);
       classSubjects.reload();
       showToast({
         variant: 'success',
@@ -152,6 +210,70 @@ export default function AdminAcademicsPage() {
     }
   }
 
+  async function handleAssignTeacherToSubject(subjectId, existingAssignment = null) {
+    const selectedTeacherId = teacherSelections[subjectId] || '';
+    if (!effectiveCurriculumClassId || !effectiveCurriculumSessionId || !subjectId || !selectedTeacherId) return;
+    if (existingAssignment && existingAssignment.teacherProfileId === selectedTeacherId) {
+      setEditingTeacherSubject(null);
+      return;
+    }
+    setCurriculumError('');
+    setTeacherBusySubject(subjectId);
+    try {
+      if (existingAssignment?.id) {
+        await apiFetch(`/api/v1/teacher-assignments/${existingAssignment.id}`, {
+          method: 'DELETE',
+        });
+      }
+      await apiFetch('/api/v1/teacher-assignments', {
+        method: 'POST',
+        body: {
+          academicSessionId: effectiveCurriculumSessionId,
+          classId: effectiveCurriculumClassId,
+          subjectId,
+          teacherProfileId: selectedTeacherId,
+          responsibilityCategory: existingAssignment?.responsibilityCategory || 'REGULAR_TEACHER',
+        },
+      });
+      curriculumAssignments.reload();
+      setEditingTeacherSubject(null);
+      setTeacherSelections((prev) => {
+        const next = { ...prev };
+        delete next[subjectId];
+        return next;
+      });
+      showToast({
+        variant: 'success',
+        title: existingAssignment ? 'Teacher updated' : 'Teacher assigned',
+        message: 'Subject teacher assignment saved.',
+      });
+    } catch (err) {
+      setCurriculumError(err?.message || 'Unable to assign teacher.');
+    } finally {
+      setTeacherBusySubject('');
+    }
+  }
+
+  async function handleRemoveTeacherAssignment(assignment, subjectName) {
+    if (!assignment?.id) return;
+    setCurriculumError('');
+    setRemovingAssignmentId(assignment.id);
+    try {
+      await apiFetch(`/api/v1/teacher-assignments/${assignment.id}`, {
+        method: 'DELETE',
+      });
+      curriculumAssignments.reload();
+      showToast({
+        variant: 'success',
+        title: 'Teacher removed',
+        message: `Removed teacher from ${subjectName || 'subject'}.`,
+      });
+    } catch (err) {
+      setCurriculumError(err?.message || 'Unable to remove teacher assignment.');
+    } finally {
+      setRemovingAssignmentId('');
+    }
+  }
   async function handleRemoveClassSubject(mapping) {
     if (!mapping?.classId || !mapping?.subjectId || !mapping?.academicSessionId) return;
     setCurriculumError('');
@@ -557,26 +679,58 @@ export default function AdminAcademicsPage() {
                   >
                     <div className="flex-1 space-y-1.5">
                       <Label htmlFor="curr-add-subject">Add Subject to Class</Label>
-                      <Select
-                        id="curr-add-subject"
-                        value={subjectToAssign}
-                        onChange={(e) => setSubjectToAssign(e.target.value)}
-                      >
-                        <option value="">
-                          {availableSubjectsToAssign.length === 0
-                            ? 'All master subjects already mapped'
-                            : 'Select a subject…'}
-                        </option>
-                        {availableSubjectsToAssign.map((sub) => (
-                          <option key={sub.id} value={sub.id}>
-                            {sub.code} — {sub.name}
+                      <label className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400">
+                        <input
+                          type="checkbox"
+                          checked={createNewSubject}
+                          onChange={(e) => setCreateNewSubject(e.target.checked)}
+                          className="h-3.5 w-3.5"
+                        />
+                        Create new subject
+                      </label>
+                      {createNewSubject ? (
+                        <div className="flex gap-2">
+                          <Input
+                            placeholder="Subject name"
+                            value={newSubjectName}
+                            onChange={(e) => setNewSubjectName(e.target.value)}
+                            required
+                          />
+                          <Input
+                            placeholder="Code"
+                            value={newSubjectCode}
+                            onChange={(e) => setNewSubjectCode(e.target.value)}
+                            required
+                            className="w-28"
+                          />
+                        </div>
+                      ) : (
+                        <Select
+                          id="curr-add-subject"
+                          value={subjectToAssign}
+                          onChange={(e) => setSubjectToAssign(e.target.value)}
+                        >
+                          <option value="">
+                            {availableSubjectsToAssign.length === 0
+                              ? 'All master subjects already mapped'
+                              : 'Select a subject…'}
                           </option>
-                        ))}
-                      </Select>
+                          {availableSubjectsToAssign.map((sub) => (
+                            <option key={sub.id} value={sub.id}>
+                              {sub.code} — {sub.name}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
                     </div>
                     <Button
                       type="submit"
-                      disabled={assignBusy || !subjectToAssign}
+                      disabled={
+                        assignBusy ||
+                        (createNewSubject
+                          ? !newSubjectName.trim() || !newSubjectCode.trim()
+                          : !subjectToAssign)
+                      }
                       className="shrink-0"
                     >
                       {assignBusy ? 'Assigning…' : 'Assign Subject'}
@@ -610,33 +764,144 @@ export default function AdminAcademicsPage() {
                           <th className="px-4 py-3">Code</th>
                           <th className="px-4 py-3">Subject</th>
                           <th className="px-4 py-3">Session</th>
+                          <th className="px-4 py-3">Assigned Teacher</th>
                           <th className="px-4 py-3 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                        {classSubjects.data.map((m) => (
-                          <tr key={m.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
-                              {m.subjectCode || '—'}
-                            </td>
-                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
-                              {m.subjectName || m.subjectId}
-                            </td>
-                            <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
-                              {m.academicSessionName || m.academicSessionId}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <Button
-                                variant="destructive"
-                                size="sm"
-                                disabled={removingKey === m.id}
-                                onClick={() => handleRemoveClassSubject(m)}
-                              >
-                                {removingKey === m.id ? 'Removing…' : 'Remove'}
-                              </Button>
-                            </td>
-                          </tr>
-                        ))}
+                        {classSubjects.data.map((m) => {
+                          const subjectAssignments = assignmentsBySubjectId.get(m.subjectId) || [];
+                          const primaryAssignment = subjectAssignments[0] || null;
+                          const isEditingTeacher = editingTeacherSubject === m.subjectId;
+                          const selectedTeacherId =
+                            teacherSelections[m.subjectId] ?? primaryAssignment?.teacherProfileId ?? '';
+                          const busy = teacherBusySubject === m.subjectId;
+
+                          return (
+                            <tr key={m.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+                                {m.subjectCode || '—'}
+                              </td>
+                              <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
+                                {m.subjectName || m.subjectId}
+                              </td>
+                              <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
+                                {m.academicSessionName || m.academicSessionId}
+                              </td>
+                              <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
+                                {primaryAssignment && !isEditingTeacher ? (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {subjectAssignments.length > 1 ? (
+                                      subjectAssignments.map((a) => {
+                                        const teacherLabel =
+                                          a.teacherName ||
+                                          teacherNameById.get(a.teacherProfileId) ||
+                                          a.teacherProfileId;
+                                        const isRemovingThis = removingAssignmentId === a.id;
+                                        return (
+                                          <span
+                                            key={a.id}
+                                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                          >
+                                            <span>{teacherLabel}</span>
+                                            <button
+                                              type="button"
+                                              disabled={isRemovingThis}
+                                              onClick={() =>
+                                                handleRemoveTeacherAssignment(
+                                                  a,
+                                                  m.subjectName || m.subjectId
+                                                )
+                                              }
+                                              aria-label={`Remove ${teacherLabel} from ${m.subjectName || m.subjectId}`}
+                                              title={`Remove ${teacherLabel}`}
+                                              className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-slate-400 transition hover:bg-rose-100 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                                            >
+                                              ×
+                                            </button>
+                                          </span>
+                                        );
+                                      })
+                                    ) : (
+                                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                                        {primaryAssignment.teacherName ||
+                                          teacherNameById.get(primaryAssignment.teacherProfileId) ||
+                                          primaryAssignment.teacherProfileId}
+                                      </span>
+                                    )}
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => {
+                                        setTeacherSelections((prev) => ({
+                                          ...prev,
+                                          [m.subjectId]: primaryAssignment.teacherProfileId,
+                                        }));
+                                        setEditingTeacherSubject(m.subjectId);
+                                      }}
+                                    >
+                                      Edit
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Select
+                                      className="h-8 w-44"
+                                      value={selectedTeacherId}
+                                      onChange={(e) =>
+                                        setTeacherSelections((prev) => ({
+                                          ...prev,
+                                          [m.subjectId]: e.target.value,
+                                        }))
+                                      }
+                                      aria-label={`Select teacher for ${m.subjectName || m.subjectId}`}
+                                    >
+                                      <option value="">Select teacher…</option>
+                                      {(allTeachers.data || []).map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                          {t.fullName}
+                                        </option>
+                                      ))}
+                                    </Select>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={busy || !selectedTeacherId}
+                                      onClick={() =>
+                                        handleAssignTeacherToSubject(
+                                          m.subjectId,
+                                          isEditingTeacher ? primaryAssignment : null
+                                        )
+                                      }
+                                    >
+                                      {busy ? 'Saving…' : isEditingTeacher ? 'Save' : 'Assign'}
+                                    </Button>
+                                    {isEditingTeacher ? (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        disabled={busy}
+                                        onClick={() => setEditingTeacherSubject(null)}
+                                      >
+                                        Cancel
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <Button
+                                  variant="destructive"
+                                  size="sm"
+                                  disabled={removingKey === m.id}
+                                  onClick={() => handleRemoveClassSubject(m)}
+                                >
+                                  {removingKey === m.id ? 'Removing…' : 'Remove'}
+                                </Button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

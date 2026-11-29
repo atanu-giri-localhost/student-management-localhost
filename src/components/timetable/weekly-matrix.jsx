@@ -263,10 +263,17 @@ export function WeeklyMatrix({
             </div>
           ))}
         </div>
-        {periods.map((period) => (
+        {periods.map((period) => {
+          const periodSlots = normalized.filter((s) => s.periodNumber === period && s.startTime && s.endTime);
+          const rangeStart = periodSlots.length > 0 ? periodSlots.map((s) => s.startTime).sort()[0] : null;
+          const rangeEnd = periodSlots.length > 0 ? periodSlots.map((s) => s.endTime).sort().slice(-1)[0] : null;
+          return (
           <div key={period} className={cn('grid border-b border-slate-100 last:border-b-0 dark:border-slate-800', colTemplate)}>
-            <div className="flex items-center justify-center bg-slate-50 px-2 py-2 text-xs font-medium text-slate-500 dark:bg-slate-800/80 dark:text-slate-400">
-              P{period}
+            <div className="flex flex-col items-center justify-center bg-slate-50 px-2 py-2 text-xs font-medium text-slate-500 dark:bg-slate-800/80 dark:text-slate-400">
+              <span>P{period}</span>
+              {rangeStart && rangeEnd ? (
+                <span className="mt-0.5 font-mono text-[10px] opacity-80">{rangeStart}–{rangeEnd}</span>
+              ) : null}
             </div>
             {days.map((day) => {
               const cellSlots = byCell.get(`${day.dayOfWeek}-${period}`) || [];
@@ -367,7 +374,8 @@ export function WeeklyMatrix({
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

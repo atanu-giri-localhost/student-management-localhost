@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -22,6 +22,7 @@ import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { useSession } from '@/lib/auth/use-session';
+import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
 function statusVariant(status) {
@@ -183,38 +184,112 @@ function RegisterTeacherDialog({ open, onClose, onCreated, isSuperAdmin }) {
 function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAssigned }) {
   const activeSession = sessions.find((s) => s.isActive) || sessions[0] || null;
   const [academicSessionId, setAcademicSessionId] = useState(activeSession?.id || '');
-  const [classId, setClassId] = useState(classes[0]?.id || '');
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id || '');
+  const [selectedClassIds, setSelectedClassIds] = useState(() =>
+    classes[0]?.id ? [classes[0].id] : []
+  );
+  const [selectedSubjectIds, setSelectedSubjectIds] = useState(() =>
+    subjects[0]?.id ? [subjects[0].id] : []
+  );
+  const [classSearch, setClassSearch] = useState('');
+  const [subjectSearch, setSubjectSearch] = useState('');
   const [responsibilityCategory, setResponsibilityCategory] = useState('REGULAR_TEACHER');
-  const { submit, loading, errorMsg } = useApiSubmit('POST');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const filteredClasses = useMemo(() => {
+    const q = classSearch.trim().toLowerCase();
+    if (!q) return classes;
+    return classes.filter((c) =>
+      `${c.name || ''} ${c.section || ''}`.toLowerCase().includes(q)
+    );
+  }, [classes, classSearch]);
+
+  const filteredSubjects = useMemo(() => {
+    const q = subjectSearch.trim().toLowerCase();
+    if (!q) return subjects;
+    return subjects.filter((sub) =>
+      `${sub.code || ''} ${sub.name || ''}`.toLowerCase().includes(q)
+    );
+  }, [subjects, subjectSearch]);
+
+  function toggleId(setter, id) {
+    setter((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
+
+  function selectAllFiltered(setter, items) {
+    const ids = items.map((item) => item.id);
+    setter((prev) => Array.from(new Set([...prev, ...ids])));
+  }
+
+  function clearFiltered(setter, items) {
+    const removeSet = new Set(items.map((item) => item.id));
+    setter((prev) => prev.filter((id) => !removeSet.has(id)));
+  }
+
+  const totalPairs = selectedClassIds.length * selectedSubjectIds.length;
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!teacher?.id) return;
-    try {
-      await submit('/api/v1/teacher-assignments', {
-        teacherProfileId: teacher.id,
-        academicSessionId,
-        classId,
-        subjectId,
-        responsibilityCategory,
-      });
-      onAssigned();
-      onClose();
-    } catch {
-      /* inline error shown */
+    if (!teacher?.id || totalPairs === 0) return;
+    setLoading(true);
+    setErrorMsg('');
+
+    let created = 0;
+    let skipped = 0;
+    let firstError = '';
+
+    for (const classId of selectedClassIds) {
+      for (const subjectId of selectedSubjectIds) {
+        try {
+          await apiFetch('/api/v1/teacher-assignments', {
+            method: 'POST',
+            body: JSON.stringify({
+              teacherProfileId: teacher.id,
+              academicSessionId,
+              classId,
+              subjectId,
+              responsibilityCategory,
+            }),
+          });
+          created += 1;
+        } catch (err) {
+          if (err?.status === 409) {
+            skipped += 1;
+          } else if (!firstError) {
+            firstError = err?.message || 'Unable to create one or more assignments.';
+          }
+        }
+      }
     }
+
+    setLoading(false);
+
+    if (firstError) {
+      if (created > 0) {
+        onAssigned({ created, skipped });
+      }
+      setErrorMsg(
+        created > 0
+          ? `${firstError} (${created} created, ${skipped} already existed)`
+          : firstError
+      );
+      return;
+    }
+
+    onAssigned({ created, skipped });
+    onClose();
   }
 
   return (
     <Dialog
       open
       onClose={onClose}
-      title={`Assign Class & Subject — ${teacher.fullName}`}
-      description="Create a session-scoped REGULAR_TEACHER or CLASS_TEACHER assignment."
+      title={`Assign Classes & Subjects — ${teacher.fullName}`}
+      description="Checkmark one or more classes and subjects to create session-scoped assignments."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="qa-session">Academic Session</Label>
@@ -238,31 +313,116 @@ function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAs
               <option value="CLASS_TEACHER">CLASS_TEACHER</option>
             </Select>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="qa-class">Class</Label>
-            <Select id="qa-class" value={classId} onChange={(e) => setClassId(e.target.value)} required>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}{c.section ? ` - ${c.section}` : ''}
-                </option>
-              ))}
-            </Select>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-2">
+              <Label>Classes ({selectedClassIds.length}/{classes.length})</Label>
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => selectAllFiltered(setSelectedClassIds, filteredClasses)}
+                  className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => clearFiltered(setSelectedClassIds, filteredClasses)}
+                  className="font-medium text-slate-500 hover:underline dark:text-slate-400"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+            <Input
+              value={classSearch}
+              onChange={(e) => setClassSearch(e.target.value)}
+              placeholder="Filter classes…"
+              aria-label="Filter classes"
+            />
+            <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+              {filteredClasses.length === 0 ? (
+                <p className="py-2 text-xs text-slate-500 dark:text-slate-400">No matching classes.</p>
+              ) : (
+                filteredClasses.map((c) => (
+                  <label
+                    key={c.id}
+                    className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-slate-800 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800/60"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedClassIds.includes(c.id)}
+                      onChange={() => toggleId(setSelectedClassIds, c.id)}
+                      className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                    />
+                    <span>{c.name}{c.section ? ` - ${c.section}` : ''}</span>
+                  </label>
+                ))
+              )}
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="qa-subject">Subject</Label>
-            <Select id="qa-subject" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} required>
-              {subjects.map((sub) => (
-                <option key={sub.id} value={sub.id}>
-                  {sub.code} — {sub.name}
-                </option>
-              ))}
-            </Select>
+
+          <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-2">
+              <Label>Subjects ({selectedSubjectIds.length}/{subjects.length})</Label>
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => selectAllFiltered(setSelectedSubjectIds, filteredSubjects)}
+                  className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => clearFiltered(setSelectedSubjectIds, filteredSubjects)}
+                  className="font-medium text-slate-500 hover:underline dark:text-slate-400"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+            <Input
+              value={subjectSearch}
+              onChange={(e) => setSubjectSearch(e.target.value)}
+              placeholder="Filter subjects…"
+              aria-label="Filter subjects"
+            />
+            <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+              {filteredSubjects.length === 0 ? (
+                <p className="py-2 text-xs text-slate-500 dark:text-slate-400">No matching subjects.</p>
+              ) : (
+                filteredSubjects.map((sub) => (
+                  <label
+                    key={sub.id}
+                    className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-slate-800 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800/60"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedSubjectIds.includes(sub.id)}
+                      onChange={() => toggleId(setSelectedSubjectIds, sub.id)}
+                      className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                    />
+                    <span>{sub.code} — {sub.name}</span>
+                  </label>
+                ))
+              )}
+            </div>
           </div>
         </div>
+
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Selected: <span className="font-medium text-slate-700 dark:text-slate-200">{selectedClassIds.length}</span> class(es) ×{' '}
+          <span className="font-medium text-slate-700 dark:text-slate-200">{selectedSubjectIds.length}</span> subject(s) ={' '}
+          <span className="font-medium text-slate-700 dark:text-slate-200">{totalPairs}</span> assignment(s). Existing duplicates are skipped automatically.
+        </p>
+
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={loading || !academicSessionId || !classId || !subjectId}>
-            {loading ? 'Assigning…' : 'Create Assignment'}
+          <Button type="submit" disabled={loading || !academicSessionId || totalPairs === 0}>
+            {loading ? 'Assigning…' : `Create ${totalPairs || ''} Assignment${totalPairs === 1 ? '' : 's'}`}
           </Button>
         </div>
       </form>
@@ -483,12 +643,12 @@ export default function AdminTeachersPage() {
           classes={classes.data}
           subjects={subjects.data}
           onClose={() => setAssignTarget(null)}
-          onAssigned={() => {
+          onAssigned={({ created, skipped }) => {
             assignmentsLookup.reload();
             showToast({
               variant: 'success',
-              title: 'Assignment created',
-              message: `Updated teaching assignments for ${assignTarget.fullName}.`,
+              title: 'Assignments updated',
+              message: `${created} assignment(s) created for ${assignTarget.fullName}${skipped ? `, ${skipped} already existed` : ''}.`,
             });
           }}
         />

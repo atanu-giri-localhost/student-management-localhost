@@ -32,7 +32,7 @@ const TABS = [
   { id: 'calendar', label: 'Academic Calendar & Holidays' },
 ];
 
-const DAY_NAMES = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
 const CALENDAR_DAY_TYPES = ['WORKING', 'HOLIDAY', 'EXAM_DAY', 'SPECIAL_EVENT'];
 
 function slotsTimeOverlap(a, b) {
@@ -660,7 +660,6 @@ export default function AdminTimetablePage() {
             defaultSessionId={effectiveSessionId}
             sessions={sessions.data}
             classes={classes.data}
-            subjects={subjects.data}
             teachers={teachers.data}
             rooms={allRooms.data}
             onClose={() => setSlotDialog(null)}
@@ -736,27 +735,26 @@ function TimetableSlotDialog({
   defaultSessionId,
   sessions,
   classes,
-  subjects,
   teachers,
   rooms,
   onClose,
   onSaved,
 }) {
   const isEdit = mode === 'edit';
-  const [academicSessionId, setAcademicSessionId] = useState(
+  const [academicSessionId] = useState(
     slot?.academicSessionId || defaultSessionId || sessions[0]?.id || ''
   );
-  const [classId, setClassId] = useState(slot?.classId || preset?.classId || classes[0]?.id || '');
+  const [classId] = useState(slot?.classId || preset?.classId || classes[0]?.id || '');
   const [subjectId, setSubjectId] = useState(slot?.subjectId || '');
   const [teacherProfileId, setTeacherProfileId] = useState(
     slot?.teacherProfileId || preset?.teacherProfileId || ''
   );
-  const [roomId, setRoomId] = useState(slot?.roomId || '');
-  const [roomName, setRoomName] = useState(slot?.roomName || '');
-  const [dayOfWeek, setDayOfWeek] = useState(String(slot?.dayOfWeek || preset?.dayOfWeek || 1));
-  const [periodNumber, setPeriodNumber] = useState(String(slot?.periodNumber || preset?.periodNumber || 1));
-  const [startTime, setStartTime] = useState(slot?.startTime || '09:00');
-  const [endTime, setEndTime] = useState(slot?.endTime || '09:45');
+  const [roomId] = useState(slot?.roomId || '');
+  const [roomName] = useState(slot?.roomName || '');
+  const [dayOfWeek] = useState(String(slot?.dayOfWeek || preset?.dayOfWeek || 1));
+  const [periodNumber] = useState(String(slot?.periodNumber || preset?.periodNumber || 1));
+  const [startTime] = useState(slot?.startTime || '09:00');
+  const [endTime] = useState(slot?.endTime || '09:45');
   const [deleting, setDeleting] = useState(false);
   const { submit, loading, errorMsg } = useApiSubmit(isEdit ? 'PATCH' : 'POST');
 
@@ -771,7 +769,7 @@ function TimetableSlotDialog({
           id: m.subjectId,
           label: `${m.subjectCode || ''} — ${m.subjectName || m.subjectId}`,
         }))
-      : subjects.map((s) => ({ id: s.id, label: `${s.code} — ${s.name}` }));
+      : [];
   const effectiveSubjectId = subjectId || subjectOptions[0]?.id || '';
 
   const matchingAssignments = useApiList(
@@ -781,10 +779,7 @@ function TimetableSlotDialog({
   );
   const assignedTeacherIds = new Set(matchingAssignments.data.map((a) => a.teacherProfileId));
   const activeTeachers = teachers.filter((t) => t.employmentStatus === 'ACTIVE');
-  const sortedTeachers = [
-    ...activeTeachers.filter((t) => assignedTeacherIds.has(t.id)),
-    ...activeTeachers.filter((t) => !assignedTeacherIds.has(t.id)),
-  ];
+  const sortedTeachers = activeTeachers.filter((t) => assignedTeacherIds.has(t.id));
   const effectiveTeacherId = teacherProfileId || sortedTeachers[0]?.id || '';
 
   async function handleSubmit(event) {
@@ -850,40 +845,6 @@ function TimetableSlotDialog({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="sl-session">Academic Session</Label>
-            <Select
-              id="sl-session"
-              disabled={isEdit}
-              value={academicSessionId}
-              onChange={(e) => {
-                setAcademicSessionId(e.target.value);
-                setSubjectId('');
-              }}
-              required
-            >
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sl-class">Class</Label>
-            <Select
-              id="sl-class"
-              disabled={isEdit}
-              value={classId}
-              onChange={(e) => {
-                setClassId(e.target.value);
-                setSubjectId('');
-              }}
-              required
-            >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
             <Label htmlFor="sl-subject">Subject</Label>
             <Select
               id="sl-subject"
@@ -891,6 +852,7 @@ function TimetableSlotDialog({
               onChange={(e) => setSubjectId(e.target.value)}
               required
             >
+              {subjectOptions.length === 0 ? <option value="">No subjects mapped to this class</option> : null}
               {subjectOptions.map((o) => (
                 <option key={o.id} value={o.id}>{o.label}</option>
               ))}
@@ -904,64 +866,13 @@ function TimetableSlotDialog({
               onChange={(e) => setTeacherProfileId(e.target.value)}
               required
             >
+              {sortedTeachers.length === 0 ? <option value="">No teachers assigned to this subject</option> : null}
               {sortedTeachers.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {assignedTeacherIds.has(t.id) ? '★ ' : ''}{t.fullName} ({t.employeeCode})
+                  {t.fullName} ({t.employeeCode})
                 </option>
               ))}
             </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sl-day">Day of Week</Label>
-            <Select id="sl-day" value={dayOfWeek} onChange={(e) => setDayOfWeek(e.target.value)} required>
-              {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                <option key={d} value={d}>{DAY_NAMES[d]}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sl-period">Period Number</Label>
-            <Input
-              id="sl-period"
-              type="number"
-              min={1}
-              max={24}
-              value={periodNumber}
-              onChange={(e) => setPeriodNumber(e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sl-start">Start Time (HH:MM)</Label>
-            <Input id="sl-start" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sl-end">End Time (HH:MM)</Label>
-            <Input id="sl-end" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sl-room">Room (optional)</Label>
-            <Select
-              id="sl-room"
-              value={roomId}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                setRoomId(nextId);
-                const found = rooms.find((r) => r.id === nextId);
-                if (found) setRoomName(found.name);
-              }}
-            >
-              <option value="">No assigned room</option>
-              {rooms
-                .filter((r) => r.isActive || r.id === slot?.roomId)
-                .map((r) => (
-                  <option key={r.id} value={r.id}>{r.code} — {r.name}</option>
-                ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sl-room-name">Room Label (optional)</Label>
-            <Input id="sl-room-name" value={roomName} onChange={(e) => setRoomName(e.target.value)} placeholder="Room 101" />
           </div>
         </div>
 
