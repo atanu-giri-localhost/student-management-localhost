@@ -71,7 +71,7 @@ export default function ParentFeesPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -79,7 +79,7 @@ export default function ParentFeesPage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
       </main>
     );
@@ -125,17 +125,17 @@ export default function ParentFeesPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader title="Fee Status" description="Read-only fee balance and invoices for your verified children." />
+      <div className="space-y-3.5 sm:space-y-6">
+        <SectionHeader className="hidden sm:flex" title="Fee Status" description="Read-only fee balance and invoices for your verified children." />
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
 
         <Card>
-          <CardHeader>
+          <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Fee Overview</CardTitle>
             <CardDescription>Select a child to view their fee balance and invoices.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
             {childrenLoading ? (
               <LoadingSkeleton rows={2} />
             ) : children.length === 0 ? (
@@ -149,7 +149,7 @@ export default function ParentFeesPage() {
                   <LoadingSkeleton rows={4} />
                 ) : (
                   <div className="space-y-4">
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
                       <StatCard title="Total Billed" value={balance ? formatINR(balance.totalBilledPaise) : '—'} subtitle="Invoices" />
                       <StatCard title="Paid" value={balance ? formatINR(balance.totalPaidPaise) : '—'} subtitle="Posted payments" />
                       <StatCard title="Adjustments" value={balance ? formatINR(balance.totalAdjustmentsPaise) : '—'} subtitle="Posted" />

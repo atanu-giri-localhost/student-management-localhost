@@ -586,12 +586,12 @@ export default function AdminParentsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-6">
+        <div className="space-y-3.5 sm:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader
               title="Parents"
               description="Manage guardian profiles, linked children, and verification status."
-              className="mb-0 flex-1 border-b-0 pb-0"
+              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
             />
             {canManage ? (
               <Button onClick={() => setRegisterOpen(true)} className="shrink-0">Register Parent</Button>
@@ -604,7 +604,7 @@ export default function AdminParentsPage() {
           </div>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>Parent Directory</CardTitle>
               <CardDescription>Guardian accounts. Inspect or manage linked students and verification status.</CardDescription>
             </CardHeader>

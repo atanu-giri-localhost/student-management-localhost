@@ -73,7 +73,7 @@ export default function TeacherDashboardPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -81,7 +81,7 @@ export default function TeacherDashboardPage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
@@ -131,19 +131,20 @@ export default function TeacherDashboardPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader
+      <div className="space-y-3.5 sm:space-y-6">
+        <SectionHeader className="hidden sm:flex"
           title="Teacher Dashboard"
           description="View your assigned classes, attendance, performance records, and teaching schedule."
         />
 
         {dataError ? <ErrorBanner title="Unable to load teacher workspace" message={dataError} /> : null}
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
           <StatCard
             title="Phone"
             value={sessionData.user.phoneNormalized}
             subtitle="Verified via WhatsApp OTP"
+            className="hidden sm:block"
           />
           <StatCard
             title="Assigned Classes"
@@ -158,7 +159,7 @@ export default function TeacherDashboardPage() {
         </div>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Assigned Classes & Subjects</CardTitle>
             <CardDescription>Loaded from GET /api/v1/teachers/me/assignments</CardDescription>
           </CardHeader>

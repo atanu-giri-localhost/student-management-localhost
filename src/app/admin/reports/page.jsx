@@ -272,7 +272,7 @@ export default function AdminReportsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-6">
+        <div className="space-y-3.5 sm:space-y-6">
           <SectionHeader
             title="Reports & CSV Exports"
             description="Preview live institutional reports with filters and export formula-safe RFC 4180 CSV files."
@@ -290,7 +290,7 @@ export default function AdminReportsPage() {
             }
           />
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
             <StatCard title="Active Report" value={currentTabMeta.label} subtitle="Formula-safe CSV" />
             <StatCard title="Matching Records" value={activeList.loading ? '—' : activeList.total} subtitle="Server total" />
             <StatCard title={contextStat.title} value={contextStat.value} subtitle={contextStat.subtitle} />

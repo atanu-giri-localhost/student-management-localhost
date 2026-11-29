@@ -124,7 +124,7 @@ export default function ParentProfilePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -132,7 +132,7 @@ export default function ParentProfilePage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
@@ -185,8 +185,8 @@ export default function ParentProfilePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader
+      <div className="space-y-3.5 sm:space-y-6">
+        <SectionHeader className="hidden sm:flex"
           title="Child Profile"
           description="Student record, personal details, and session-scoped enrollments for your verified children."
         />
@@ -194,11 +194,11 @@ export default function ParentProfilePage() {
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
 
         <Card>
-          <CardHeader>
+          <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Linked Child Record</CardTitle>
             <CardDescription>Select a verified child to inspect their profile and enrollments.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-3.5 sm:space-y-6">
             {childrenLoading ? (
               <LoadingSkeleton rows={3} />
             ) : children.length === 0 ? (
@@ -220,12 +220,13 @@ export default function ParentProfilePage() {
                     description="No student record details were returned for the selected child."
                   />
                 ) : (
-                  <div className="space-y-6">
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-3.5 sm:space-y-6">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
                       <StatCard
                         title="Student Name"
                         value={profile.fullName || '—'}
                         subtitle={`Admission: ${profile.admissionNumber || '—'}`}
+                        className="col-span-2 sm:col-span-1"
                       />
                       <StatCard
                         title="Current Class"
@@ -247,7 +248,7 @@ export default function ParentProfilePage() {
                       />
                     </div>
 
-                    <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                    <div className="rounded-xl border border-slate-200 p-3.5 sm:p-4 dark:border-slate-800">
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                           Personal &amp; Contact Details

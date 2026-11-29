@@ -8,10 +8,107 @@ import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { ReportCardView } from '@/components/performance/report-card-view';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
+
+const SUBJECT_STATUS_VARIANT = {
+  PASS: 'success',
+  FAIL: 'danger',
+  ABSENT: 'warning',
+  MISSING: 'default',
+};
+
+function MobileResultCard({ result }) {
+  const subjects = Array.isArray(result?.subjects) ? result.subjects : [];
+  const outcome = result?.overallPassed ? 'PASS' : result?.incomplete ? 'INCOMPLETE' : 'FAIL';
+  const outcomeVariant = result?.overallPassed ? 'success' : result?.incomplete ? 'warning' : 'danger';
+  const gradeDisplay = result?.grade?.gradeLabel || result?.grade?.label || '—';
+  const percentageDisplay =
+    result?.percentage !== null && result?.percentage !== undefined ? `${result.percentage}%` : '—';
+
+  return (
+    <div className="md:hidden rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="min-w-0">
+          <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+            {result?.examination?.name || 'Examination'}
+          </h3>
+          {result?.examination?.examType ? (
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {result.examination.examType}
+            </p>
+          ) : null}
+        </div>
+        <Badge variant={outcomeVariant} className="shrink-0">
+          {outcome}
+        </Badge>
+      </div>
+
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2 dark:border-slate-800 dark:bg-slate-800/50">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">Obtained</div>
+          <div className="mt-0.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+            {result?.totalMarksObtained ?? 0} / {result?.gradedMaxMarks ?? 0}
+          </div>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2 dark:border-slate-800 dark:bg-slate-800/50">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">Percentage</div>
+          <div className="mt-0.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+            {percentageDisplay}
+          </div>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2 dark:border-slate-800 dark:bg-slate-800/50">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">Grade</div>
+          <div className="mt-0.5 truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+            {gradeDisplay}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+        {subjects.length === 0 ? (
+          <div className="px-3 py-3 text-center text-xs text-slate-500 dark:text-slate-400">
+            No exam subjects configured yet.
+          </div>
+        ) : (
+          subjects.map((s) => {
+            const marksText =
+              s.isAbsent || s.status === 'ABSENT'
+                ? `AB / ${s.maxMarks}`
+                : `${s.marksObtained ?? '—'} / ${s.maxMarks}`;
+
+            return (
+              <div key={s.examSubjectId} className="px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="block truncate text-xs font-medium text-slate-900 dark:text-slate-100">
+                      {s.subjectName || s.subjectId || '—'}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="font-mono text-xs text-slate-700 dark:text-slate-300">
+                      {marksText}
+                    </span>
+                    <Badge variant={SUBJECT_STATUS_VARIANT[s.status] || 'default'}>
+                      {s.status}
+                    </Badge>
+                  </div>
+                </div>
+                {s.remarks ? (
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    {s.remarks}
+                  </p>
+                ) : null}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function StudentResultsPage() {
   const {
@@ -60,7 +157,7 @@ export default function StudentResultsPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -68,7 +165,7 @@ export default function StudentResultsPage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4 sm:py-6">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
@@ -118,10 +215,11 @@ export default function StudentResultsPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
+      <div className="space-y-3.5 sm:space-y-6">
         <SectionHeader
           title="Exam Results"
           description="Published examination results."
+          className="hidden sm:flex"
         />
 
         {dataError ? <ErrorBanner title="Results unavailable" message={dataError} /> : null}
@@ -131,25 +229,22 @@ export default function StudentResultsPage() {
             title="No student profile linked"
             description="An active student profile is required to view exam results."
           />
+        ) : dataLoading ? (
+          <LoadingSkeleton rows={4} />
+        ) : results.length === 0 ? (
+          <EmptyState
+            title="No published results yet"
+            description="Published exam marks and grades will appear here once released."
+          />
         ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>Published Examinations</CardTitle>
-              <CardDescription>Only published examination results are visible to students.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {dataLoading ? (
-                <LoadingSkeleton rows={4} />
-              ) : results.length === 0 ? (
-                <EmptyState
-                  title="No published results yet"
-                  description="Published exam marks and grades will appear here once released."
-                />
-              ) : (
-                <div className="space-y-4">
-                  {results.map((item, idx) => (
+          <div className="space-y-3.5 sm:space-y-4">
+            {results.map((item, idx) => {
+              const itemKey = item.id || item.examination?.id || item.examinationId || idx;
+              return (
+                <div key={itemKey}>
+                  <MobileResultCard result={item} />
+                  <div className="hidden md:block">
                     <ReportCardView
-                      key={item.id || item.examination?.id || item.examinationId || idx}
                       result={item}
                       studentName={sessionData.user?.fullName || sessionData.user?.phoneNormalized}
                       studentMeta={{
@@ -160,11 +255,11 @@ export default function StudentResultsPage() {
                       sessionName={item.sessionName ?? undefined}
                       classLabel={item.classLabel ?? undefined}
                     />
-                  ))}
+                  </div>
                 </div>
-              )}
-            </CardContent>
-          </Card>
+              );
+            })}
+          </div>
         )}
       </div>
     </PortalShell>

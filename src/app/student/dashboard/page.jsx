@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -73,7 +72,7 @@ export default function StudentDashboardPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -81,7 +80,7 @@ export default function StudentDashboardPage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
@@ -133,8 +132,9 @@ export default function StudentDashboardPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
+      <div className="space-y-3.5 sm:space-y-6">
         <SectionHeader
+          className="hidden sm:flex"
           title="Student Dashboard"
           description="View your attendance, performance, published exam results, and weekly timetable."
         />
@@ -148,31 +148,51 @@ export default function StudentDashboardPage() {
           />
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <StatCard
-                title="Attendance Records"
-                value={dataLoading ? '...' : `${presentCount}/${attendanceRecords.length}`}
-                subtitle="Recent present entries"
-              />
-              <StatCard
-                title="Published Exams"
-                value={dataLoading ? '...' : String(examResults.length)}
-                subtitle="Available result sheets"
-              />
-              <StatCard
-                title="Weekly Timetable"
-                value={dataLoading ? '...' : String(timetableSlots.length)}
-                subtitle="Scheduled class periods"
-              />
+            <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              <Card className="p-2.5 sm:p-4">
+                <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:text-xs">
+                  Attendance
+                </p>
+                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
+                  {dataLoading ? '...' : `${presentCount}/${attendanceRecords.length}`}
+                </p>
+                <p className="mt-1 hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
+                  Recent present entries
+                </p>
+              </Card>
+              <Card className="p-2.5 sm:p-4">
+                <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:text-xs">
+                  Exams
+                </p>
+                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
+                  {dataLoading ? '...' : String(examResults.length)}
+                </p>
+                <p className="mt-1 hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
+                  Available result sheets
+                </p>
+              </Card>
+              <Card className="p-2.5 sm:p-4">
+                <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:text-xs">
+                  Timetable
+                </p>
+                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
+                  {dataLoading ? '...' : String(timetableSlots.length)}
+                </p>
+                <p className="mt-1 hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
+                  Scheduled class periods
+                </p>
+              </Card>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-2">
               <Card>
-                <CardHeader>
+                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                   <CardTitle>Recent Attendance</CardTitle>
-                  <CardDescription>Latest attendance entries.</CardDescription>
+                  <CardDescription className="hidden sm:block">
+                    Latest attendance entries.
+                  </CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
                   {dataLoading ? (
                     <LoadingSkeleton rows={3} />
                   ) : attendanceRecords.length === 0 ? (
@@ -201,7 +221,7 @@ export default function StudentDashboardPage() {
               </Card>
 
               <Card className="hidden lg:block">
-                <CardHeader>
+                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                   <CardTitle>Portal Sections</CardTitle>
                   <CardDescription>Navigate to detailed academic views</CardDescription>
                 </CardHeader>

@@ -68,7 +68,7 @@ export default function ParentExamResultsPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -76,7 +76,7 @@ export default function ParentExamResultsPage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
       </main>
     );
@@ -125,17 +125,17 @@ export default function ParentExamResultsPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader title="Exam Results" description="Subject-wise published examination results for your children." />
+      <div className="space-y-3.5 sm:space-y-6">
+        <SectionHeader className="hidden sm:flex" title="Exam Results" description="Subject-wise published examination results for your children." />
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
 
         <Card>
-          <CardHeader>
+          <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Detailed Results</CardTitle>
             <CardDescription>Select a child and examination to view subject-wise marks.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
             {childrenLoading ? (
               <LoadingSkeleton rows={2} />
             ) : children.length === 0 ? (
@@ -165,7 +165,7 @@ export default function ParentExamResultsPage() {
                   <EmptyState title="No published results" description="Results will appear once examinations are published." />
                 ) : (
                   <div className="space-y-4">
-                    <div className="grid gap-4 sm:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
                       <StatCard title="Obtained" value={active.totalMarksObtained} subtitle={`of ${active.gradedMaxMarks}`} />
                       <StatCard title="Percentage" value={active.percentage ?? '—'} subtitle="Rounded" />
                       <StatCard title="Grade" value={active.grade?.gradeLabel || active.grade?.label || '—'} subtitle="Overall" />

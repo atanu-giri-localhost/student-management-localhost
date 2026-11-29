@@ -53,7 +53,7 @@ export default function TeacherMyClassesPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -61,7 +61,7 @@ export default function TeacherMyClassesPage() {
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
       </main>
     );
@@ -107,19 +107,19 @@ export default function TeacherMyClassesPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-6">
-        <SectionHeader title="My Classes" description="Active class and subject assignments for the current academic session." />
+      <div className="space-y-3.5 sm:space-y-6">
+        <SectionHeader className="hidden sm:flex" title="My Classes" description="Active class and subject assignments for the current academic session." />
 
         {dataError ? <ErrorBanner title="Unable to load classes" message={dataError} /> : null}
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
           <StatCard title="Assignments" value={dataLoading ? '…' : String(assignments.length)} subtitle="Active mappings" />
           <StatCard title="Source" value="D1" subtitle="DB_ACADEMICS" />
           <StatCard title="Scope" value="Session" subtitle="Active session" />
         </div>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Assigned Classes &amp; Subjects</CardTitle>
             <CardDescription>Loaded from GET /api/v1/teachers/me/assignments</CardDescription>
           </CardHeader>
