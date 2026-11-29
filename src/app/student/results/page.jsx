@@ -7,7 +7,7 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
-import { Badge } from '@/components/ui/badge';
+import { ReportCardView } from '@/components/performance/report-card-view';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
@@ -121,7 +121,7 @@ export default function StudentResultsPage() {
       <div className="space-y-6">
         <SectionHeader
           title="Exam Results"
-          description="Published examination results from DB_PERFORMANCE."
+          description="Published examination results."
         />
 
         {dataError ? <ErrorBanner title="Results unavailable" message={dataError} /> : null}
@@ -146,53 +146,21 @@ export default function StudentResultsPage() {
                   description="Published exam marks and grades will appear here once released."
                 />
               ) : (
-                <div className="space-y-2">
-                  {results.map((item, idx) => {
-                    const gradeLabel =
-                      typeof item.grade === 'string'
-                        ? item.grade
-                        : item.grade?.gradeLabel || item.grade?.label || null;
-                    const badgeLabel =
-                      gradeLabel ||
-                      (item.overallPassed !== undefined
-                        ? item.overallPassed
-                          ? 'PASS'
-                          : item.incomplete
-                            ? 'INCOMPLETE'
-                            : 'FAIL'
-                        : item.status || 'PUBLISHED');
-                    const badgeVariant =
-                      item.overallPassed === false
-                        ? item.incomplete
-                          ? 'warning'
-                          : 'danger'
-                        : 'success';
-
-                    return (
-                      <div
-                        key={item.id || item.examination?.id || item.examinationId || idx}
-                        className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
-                      >
-                        <div>
-                          <p className="font-medium text-slate-900 dark:text-slate-100">
-                            {item.examination?.name || item.examinationName || item.subjectName || 'Examination'}
-                          </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {item.totalMarksObtained !== undefined
-                              ? `Marks: ${item.totalMarksObtained}/${item.gradedMaxMarks ?? '—'}${
-                                  item.percentage !== null && item.percentage !== undefined
-                                    ? ` (${item.percentage}%)`
-                                    : ''
-                                }`
-                              : item.marksObtained !== undefined
-                                ? `Marks: ${item.marksObtained}/${item.maxMarks ?? '—'}`
-                                : 'Result published'}
-                          </p>
-                        </div>
-                        <Badge variant={badgeVariant}>{badgeLabel}</Badge>
-                      </div>
-                    );
-                  })}
+                <div className="space-y-4">
+                  {results.map((item, idx) => (
+                    <ReportCardView
+                      key={item.id || item.examination?.id || item.examinationId || idx}
+                      result={item}
+                      studentName={sessionData.user?.fullName || sessionData.user?.phoneNormalized}
+                      studentMeta={{
+                        fullName: sessionData.user?.fullName,
+                        admissionNumber: item.admissionNumber ?? undefined,
+                        rollNumber: item.rollNumber ?? undefined,
+                      }}
+                      sessionName={item.sessionName ?? undefined}
+                      classLabel={item.classLabel ?? undefined}
+                    />
+                  ))}
                 </div>
               )}
             </CardContent>

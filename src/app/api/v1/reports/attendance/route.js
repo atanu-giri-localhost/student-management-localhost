@@ -1,7 +1,10 @@
 import { requireAuth } from '@/lib/auth/session';
 import { assertCanViewReports } from '@/modules/reports/reports.permissions';
 import { reportAttendanceQuerySchema } from '@/modules/reports/reports.schemas';
-import { attendanceReportService } from '@/modules/reports/reports.service';
+import {
+  ATTENDANCE_REPORT_COLUMNS,
+  attendanceReportService,
+} from '@/modules/reports/reports.service';
 import { createRequestId, runReport } from '../_lib';
 
 export async function GET(request) {
@@ -19,5 +22,6 @@ export async function GET(request) {
     workerEnv: auth.workerEnv,
     filename: 'attendance-summary',
     requestId,
+    columns: ATTENDANCE_REPORT_COLUMNS,
   });
 }

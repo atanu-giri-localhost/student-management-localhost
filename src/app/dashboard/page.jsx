@@ -1,14 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PortalIcon } from '@/components/ui/icons';
 import { useSession } from '@/lib/auth/use-session';
@@ -21,17 +19,7 @@ import {
 } from '@/lib/portals';
 
 export default function AuthenticatedDashboardPage() {
-  const router = useRouter();
-  const {
-    sessionData,
-    loading,
-    errorMsg,
-    switchingPortal,
-    handleRetry,
-    handleLogout,
-    switchPortal,
-  } = useSession();
-  const [switchError, setSwitchError] = useState('');
+  const { sessionData, loading, errorMsg, handleRetry, handleLogout } = useSession();
 
   if (loading) {
     return (
@@ -70,20 +58,6 @@ export default function AuthenticatedDashboardPage() {
   const activePortal = getPortalByKey(activePortalKey);
   const availablePortals = getAvailablePortalsForRoles(assignedRoles);
 
-  async function handleSelectPortal(portalKey) {
-    setSwitchError('');
-    try {
-      const nextSession = await switchPortal(portalKey);
-      const targetRole =
-        nextSession?.activeRole ??
-        nextSession?.data?.activeRole ??
-        resolveRoleForPortal(portalKey, assignedRoles);
-      router.push(targetRole ? getDashboardPathForRole(targetRole) : '/dashboard');
-    } catch (err) {
-      setSwitchError(err?.message || 'Unable to switch portal. Please try again.');
-    }
-  }
-
   return (
     <PortalShell
       roleName={activeRole || ''}
@@ -91,17 +65,9 @@ export default function AuthenticatedDashboardPage() {
       pageTitle="Authenticated Workspace"
       activePath="/dashboard"
       userLabel={sessionData.user.phoneNormalized}
-      assignedRoles={assignedRoles}
-      activeRole={activeRole}
-      onSwitchPortal={switchPortal}
-      switchingPortal={switchingPortal}
       onLogout={handleLogout}
     >
       <div className="space-y-6">
-        {switchError ? (
-          <ErrorBanner title="Could not open portal" message={switchError} />
-        ) : null}
-
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard
             title="Authenticated Phone"
@@ -117,19 +83,13 @@ export default function AuthenticatedDashboardPage() {
                 : 'Server-side RBAC enforced'
             }
           />
-          <StatCard
-            title="Session Status"
-            value="Active"
-            subtitle="HttpOnly cookie"
-          />
+          <StatCard title="Session Status" value="Active" subtitle="HttpOnly cookie" />
         </div>
 
         <Card>
           <CardHeader>
             <CardTitle>Available Portals</CardTitle>
-            <CardDescription>
-              Choose a portal assigned to your account. Switching updates your active server-side portal scope.
-            </CardDescription>
+            <CardDescription>Open any portal assigned to your account.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5 text-sm text-slate-600 dark:text-slate-400">
             <div className="grid gap-4 sm:grid-cols-3 text-xs">
@@ -157,6 +117,8 @@ export default function AuthenticatedDashboardPage() {
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {availablePortals.map((portal) => {
                   const isCurrent = activePortalKey === portal.key;
+                  const targetRole = resolveRoleForPortal(portal.key, assignedRoles);
+                  const targetPath = targetRole ? getDashboardPathForRole(targetRole) : '/dashboard';
                   return (
                     <div
                       key={portal.key}
@@ -179,20 +141,15 @@ export default function AuthenticatedDashboardPage() {
                         {isCurrent ? <Badge variant="info">Active</Badge> : null}
                       </div>
 
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={isCurrent ? 'outline' : 'default'}
-                        disabled={switchingPortal}
-                        onClick={() => handleSelectPortal(portal.key)}
-                        className="w-full"
+                      <Link
+                        href={targetPath}
+                        className={buttonVariants({
+                          size: 'sm',
+                          variant: isCurrent ? 'outline' : 'default',
+                        })}
                       >
-                        {switchingPortal
-                          ? 'Opening...'
-                          : isCurrent
-                            ? `Continue to ${portal.label}`
-                            : `Open ${portal.label} Portal`}
-                      </Button>
+                        {isCurrent ? `Continue to ${portal.label}` : `Open ${portal.label} Portal`}
+                      </Link>
                     </div>
                   );
                 })}

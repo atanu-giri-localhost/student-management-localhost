@@ -3,27 +3,30 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
+import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { EntityFilesPanel } from '@/components/files/entity-files-panel';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { useSession } from '@/lib/auth/use-session';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
+import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
 const LIFECYCLE_STATUSES = ['ACTIVE', 'INACTIVE', 'ALUMNI', 'LEFT'];
+const ENROLLMENT_STATUSES = ['ACTIVE', 'PROMOTED', 'REPEATED', 'TRANSFERRED', 'LEFT'];
+const GENDERS = ['Male', 'Female', 'Other'];
 
 function statusVariant(status) {
   return status === 'ACTIVE' ? 'success' : status === 'LEFT' ? 'danger' : 'default';
@@ -46,6 +49,7 @@ export default function AdminStudentDetailPage() {
   const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
 
   const classes = useApiList(isAuthorized ? '/api/v1/classes?pageSize=100' : null);
+  const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null);
 
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -53,6 +57,12 @@ export default function AdminStudentDetailPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [lifecycle, setLifecycle] = useState('');
   const [editOpen, setEditOpen] = useState(false);
+  const [enrollOpen, setEnrollOpen] = useState(false);
+  const [promoteTarget, setPromoteTarget] = useState(null);
+  const [linkGuardianOpen, setLinkGuardianOpen] = useState(false);
+  const [guardianActionError, setGuardianActionError] = useState('');
+  const [guardianBusyId, setGuardianBusyId] = useState('');
+  const [photoBroken, setPhotoBroken] = useState(false);
   const { submit, loading: saving, errorMsg: saveError } = useApiSubmit('POST');
 
   const load = useCallback(async () => {
@@ -63,6 +73,7 @@ export default function AdminStudentDetailPage() {
       const res = await apiFetch(`/api/v1/students/${studentId}`);
       setStudent(res?.data ?? null);
       setLifecycle(res?.data?.lifecycleStatus || '');
+      setPhotoBroken(false);
     } catch (err) {
       setLoadError(err?.message || 'Unable to load student.');
     } finally {
@@ -80,6 +91,7 @@ export default function AdminStudentDetailPage() {
         if (cancelled) return;
         setStudent(res?.data ?? null);
         setLifecycle(res?.data?.lifecycleStatus || '');
+        setPhotoBroken(false);
         setLoadError('');
       } catch (err) {
         if (!cancelled) setLoadError(err?.message || 'Unable to load student.');
@@ -103,9 +115,51 @@ export default function AdminStudentDetailPage() {
     }
   }
 
+  async function handlePhotoUpdated(nextPhotoFileId) {
+    if (!studentId) return;
+    await apiFetch(`/api/v1/students/${studentId}`, {
+      method: 'PATCH',
+      body: { photoFileId: nextPhotoFileId },
+    });
+    setReloadKey((k) => k + 1);
+  }
+
+  async function handleUpdateGuardianLink(guardian, patch) {
+    if (!studentId || !guardian?.parentProfileId) return;
+    setGuardianActionError('');
+    setGuardianBusyId(guardian.linkId);
+    try {
+      await apiFetch(`/api/v1/parents/${guardian.parentProfileId}/students/${studentId}`, {
+        method: 'PATCH',
+        body: patch,
+      });
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setGuardianActionError(err?.message || 'Unable to update guardian link.');
+    } finally {
+      setGuardianBusyId('');
+    }
+  }
+
+  async function handleUnlinkGuardian(guardian) {
+    if (!studentId || !guardian?.parentProfileId) return;
+    setGuardianActionError('');
+    setGuardianBusyId(guardian.linkId);
+    try {
+      await apiFetch(`/api/v1/parents/${guardian.parentProfileId}/students/${studentId}`, {
+        method: 'DELETE',
+      });
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setGuardianActionError(err?.message || 'Unable to unlink guardian.');
+    } finally {
+      setGuardianBusyId('');
+    }
+  }
+
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -113,8 +167,12 @@ export default function AdminStudentDetailPage() {
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-6">
-        <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
+      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+        <ErrorBanner
+          title="Session check failed"
+          message={sessionError || 'Please sign in again.'}
+          onRetry={handleRetry}
+        />
       </main>
     );
   }
@@ -123,6 +181,11 @@ export default function AdminStudentDetailPage() {
     if (!id) return '—';
     const c = classes.data.find((x) => x.id === id);
     return c ? `${c.name}${c.section ? ` - ${c.section}` : ''}` : id;
+  };
+  const sessionLabel = (id) => {
+    if (!id) return '—';
+    const s = sessions.data.find((x) => x.id === id);
+    return s ? `${s.name}${s.isActive ? ' (Active)' : ''}` : id;
   };
   const activeEnrollment = student?.enrollments?.find((e) => e.enrollmentStatus === 'ACTIVE') || null;
 
@@ -150,7 +213,11 @@ export default function AdminStudentDetailPage() {
       ) : (
         <div className="space-y-6">
           <div className="flex items-center justify-between gap-3">
-            <SectionHeader title="Student Detail" description="Profile, enrollments, and guardians for this student." />
+            <SectionHeader
+              title="Student Detail"
+              description="Profile, R2 photos & documents, session enrollments, and guardians."
+              className="mb-0 flex-1 border-b-0 pb-0"
+            />
             <div className="flex shrink-0 items-center gap-3">
               {student ? (
                 <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
@@ -171,20 +238,32 @@ export default function AdminStudentDetailPage() {
             <>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard title="Admission No" value={student.admissionNumber} subtitle="Permanent ID" />
-                <StatCard title="Class" value={classLabel(activeEnrollment?.classId)} subtitle="Current" />
+                <StatCard title="Class" value={classLabel(activeEnrollment?.classId)} subtitle="Active enrollment" />
                 <StatCard title="Status" value={student.lifecycleStatus} subtitle="Lifecycle" />
                 <StatCard title="Enrollments" value={String(student.enrollments?.length || 0)} subtitle="All sessions" />
               </div>
 
               <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    {student.fullName}
-                    <Badge variant={statusVariant(student.lifecycleStatus)}>{student.lifecycleStatus}</Badge>
-                  </CardTitle>
-                  <CardDescription>Permanent student profile.</CardDescription>
+                <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-4">
+                    {student.photoFileId && !photoBroken ? (
+                      <img
+                        src={`/api/v1/files/${student.photoFileId}`}
+                        alt={`${student.fullName} profile`}
+                        onError={() => setPhotoBroken(true)}
+                        className="h-14 w-14 shrink-0 rounded-full border border-slate-200 object-cover dark:border-slate-700"
+                      />
+                    ) : null}
+                    <div>
+                      <CardTitle className="flex flex-wrap items-center gap-2">
+                        {student.fullName}
+                        <Badge variant={statusVariant(student.lifecycleStatus)}>{student.lifecycleStatus}</Badge>
+                      </CardTitle>
+                      <CardDescription>Permanent student profile.</CardDescription>
+                    </div>
+                  </div>
                 </CardHeader>
-                <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+                <CardContent className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                   <Field label="Date of Birth" value={student.dateOfBirth} />
                   <Field label="Gender" value={student.gender} />
                   <Field label="Blood Group" value={student.bloodGroup} />
@@ -192,14 +271,27 @@ export default function AdminStudentDetailPage() {
                   <Field label="Admission Date" value={student.admissionDate} mono />
                   <Field label="Emergency Contact" value={student.emergencyContactName} sub={student.emergencyContactPhone} />
                   <Field label="Linked User ID" value={student.userId} mono />
-                  <Field label="Residential Address" value={student.residentialAddress} className="sm:col-span-2" />
+                  <Field label="Photo File ID" value={student.photoFileId} mono />
+                  <Field label="Residential Address" value={student.residentialAddress} className="sm:col-span-2 lg:col-span-3" />
                 </CardContent>
               </Card>
 
+              <EntityFilesPanel
+                ownerEntityType="STUDENT"
+                ownerEntityId={student.id}
+                photoCategory="STUDENT_PHOTO"
+                photoFileId={student.photoFileId}
+                allowUpload
+                allowDelete
+                onPhotoUpdated={handlePhotoUpdated}
+              />
+
               <Card>
                 <CardHeader>
-                  <CardTitle>Lifecycle</CardTitle>
-                  <CardDescription>Change lifecycle status without deleting history.</CardDescription>
+                  <CardTitle>Lifecycle &amp; Archival</CardTitle>
+                  <CardDescription>
+                    Change lifecycle status (ACTIVE, INACTIVE, ALUMNI, LEFT) without deleting academic or finance history.
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
                   <div className="space-y-1.5">
@@ -218,33 +310,58 @@ export default function AdminStudentDetailPage() {
               </Card>
 
               <Card>
-                <CardHeader>
-                  <CardTitle>Enrollments</CardTitle>
-                  <CardDescription>Session-scoped class enrollments.</CardDescription>
+                <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Enrollments</CardTitle>
+                    <CardDescription>Session-scoped class enrollments and rollover history.</CardDescription>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => setEnrollOpen(true)}>
+                    Enroll in Session
+                  </Button>
                 </CardHeader>
                 <CardContent className="p-0">
                   {!student.enrollments || student.enrollments.length === 0 ? (
-                    <div className="p-4"><EmptyState title="No enrollments" description="This student has no session enrollments yet." /></div>
+                    <div className="p-4">
+                      <EmptyState title="No enrollments" description="Use Enroll in Session to place this student in a class." />
+                    </div>
                   ) : (
                     <div className="w-full overflow-x-auto">
                       <table className="w-full min-w-full border-collapse text-left text-sm">
                         <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                           <tr>
+                            <th className="px-4 py-3">Academic Session</th>
                             <th className="px-4 py-3">Class</th>
                             <th className="px-4 py-3">Roll</th>
                             <th className="px-4 py-3">Start</th>
                             <th className="px-4 py-3">End</th>
                             <th className="px-4 py-3">Status</th>
+                            <th className="px-4 py-3 text-right">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
                           {student.enrollments.map((e) => (
                             <tr key={e.id}>
+                              <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-200">
+                                {sessionLabel(e.academicSessionId)}
+                              </td>
                               <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{classLabel(e.classId)}</td>
                               <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{e.rollNumber || '—'}</td>
                               <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{e.startDate || '—'}</td>
                               <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{e.endDate || '—'}</td>
-                              <td className="px-4 py-3"><Badge variant={e.enrollmentStatus === 'ACTIVE' ? 'success' : 'default'}>{e.enrollmentStatus}</Badge></td>
+                              <td className="px-4 py-3">
+                                <Badge variant={e.enrollmentStatus === 'ACTIVE' ? 'success' : 'default'}>
+                                  {e.enrollmentStatus}
+                                </Badge>
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                {e.enrollmentStatus === 'ACTIVE' ? (
+                                  <Button variant="outline" size="sm" onClick={() => setPromoteTarget(e)}>
+                                    Promote / Repeat
+                                  </Button>
+                                ) : (
+                                  <span className="text-xs text-slate-400">Closed</span>
+                                )}
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -255,13 +372,25 @@ export default function AdminStudentDetailPage() {
               </Card>
 
               <Card>
-                <CardHeader>
-                  <CardTitle>Guardians</CardTitle>
-                  <CardDescription>Verified parent/guardian links.</CardDescription>
+                <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Guardians</CardTitle>
+                    <CardDescription>Link, verify, prioritize, or unlink parent/guardian relationships.</CardDescription>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => setLinkGuardianOpen(true)}>
+                    Link Guardian
+                  </Button>
                 </CardHeader>
-                <CardContent className="p-0">
+                <CardContent className="space-y-3 p-0">
+                  {guardianActionError ? (
+                    <div className="px-4 pt-3">
+                      <ErrorBanner title="Guardian update failed" message={guardianActionError} />
+                    </div>
+                  ) : null}
                   {!student.guardians || student.guardians.length === 0 ? (
-                    <div className="p-4"><EmptyState title="No guardians linked" description="Link a verified parent from the Parents module." /></div>
+                    <div className="p-4">
+                      <EmptyState title="No guardians linked" description="Click Link Guardian to connect a parent profile." />
+                    </div>
                   ) : (
                     <div className="w-full overflow-x-auto">
                       <table className="w-full min-w-full border-collapse text-left text-sm">
@@ -271,19 +400,62 @@ export default function AdminStudentDetailPage() {
                             <th className="px-4 py-3">Phone</th>
                             <th className="px-4 py-3">Relationship</th>
                             <th className="px-4 py-3">Primary</th>
-                            <th className="px-4 py-3">Verified</th>
+                            <th className="px-4 py-3">Verification</th>
+                            <th className="px-4 py-3 text-right">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                          {student.guardians.map((g) => (
-                            <tr key={g.linkId}>
-                              <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{g.fullName || '—'}</td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{g.phoneNormalized || '—'}</td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{g.relationshipType || '—'}</td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{g.isPrimary ? 'Yes' : 'No'}</td>
-                              <td className="px-4 py-3"><Badge variant={g.verificationStatus === 'VERIFIED' ? 'success' : 'warning'}>{g.verificationStatus}</Badge></td>
-                            </tr>
-                          ))}
+                          {student.guardians.map((g) => {
+                            const busy = guardianBusyId === g.linkId;
+                            const isVerified = g.verificationStatus === 'VERIFIED';
+                            return (
+                              <tr key={g.linkId}>
+                                <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{g.fullName || '—'}</td>
+                                <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{g.phoneNormalized || '—'}</td>
+                                <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{g.relationshipType || '—'}</td>
+                                <td className="px-4 py-3">
+                                  <Badge variant={g.isPrimary ? 'info' : 'default'}>{g.isPrimary ? 'Primary' : 'Secondary'}</Badge>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <Badge variant={isVerified ? 'success' : 'warning'}>{g.verificationStatus}</Badge>
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <div className="flex flex-wrap justify-end gap-1.5">
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        handleUpdateGuardianLink(g, {
+                                          verificationStatus: isVerified ? 'PENDING' : 'VERIFIED',
+                                        })
+                                      }
+                                    >
+                                      {isVerified ? 'Set Pending' : 'Verify'}
+                                    </Button>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        handleUpdateGuardianLink(g, { isPrimary: !g.isPrimary })
+                                      }
+                                    >
+                                      {g.isPrimary ? 'Unset Primary' : 'Make Primary'}
+                                    </Button>
+                                    <Button
+                                      variant="destructive"
+                                      size="sm"
+                                      disabled={busy}
+                                      onClick={() => handleUnlinkGuardian(g)}
+                                    >
+                                      Unlink
+                                    </Button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -299,6 +471,37 @@ export default function AdminStudentDetailPage() {
                   onSaved={() => setReloadKey((k) => k + 1)}
                 />
               ) : null}
+
+              {enrollOpen ? (
+                <EnrollStudentDialog
+                  studentId={student.id}
+                  sessions={sessions.data}
+                  classes={classes.data}
+                  open
+                  onClose={() => setEnrollOpen(false)}
+                  onEnrolled={() => setReloadKey((k) => k + 1)}
+                />
+              ) : null}
+
+              {promoteTarget ? (
+                <PromoteEnrollmentDialog
+                  enrollment={promoteTarget}
+                  sessions={sessions.data}
+                  classes={classes.data}
+                  open
+                  onClose={() => setPromoteTarget(null)}
+                  onPromoted={() => setReloadKey((k) => k + 1)}
+                />
+              ) : null}
+
+              {linkGuardianOpen ? (
+                <LinkGuardianDialog
+                  studentId={student.id}
+                  open
+                  onClose={() => setLinkGuardianOpen(false)}
+                  onLinked={() => setReloadKey((k) => k + 1)}
+                />
+              ) : null}
             </>
           )}
         </div>
@@ -311,15 +514,13 @@ function Field({ label, value, sub, mono, className }) {
   return (
     <div className={className}>
       <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</div>
-      <div className={mono ? 'mt-1 font-mono text-xs text-slate-700 dark:text-slate-300' : 'mt-1 text-slate-700 dark:text-slate-300'}>
+      <div className={mono ? 'mt-1 break-all font-mono text-xs text-slate-700 dark:text-slate-300' : 'mt-1 text-slate-700 dark:text-slate-300'}>
         {value || '—'}
         {sub ? <span className="block font-mono text-xs text-slate-500 dark:text-slate-400">{sub}</span> : null}
       </div>
     </div>
   );
 }
-
-const GENDERS = ['Male', 'Female', 'Other'];
 
 function toForm(student) {
   return {
@@ -440,6 +641,297 @@ function EditStudentDialog({ student, open, onClose, onSaved }) {
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : 'Save Changes'}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function EnrollStudentDialog({ studentId, sessions, classes, open, onClose, onEnrolled }) {
+  const defaultSessionId = sessions.find((s) => s.isActive)?.id || sessions[0]?.id || '';
+  const [form, setForm] = useState({
+    academicSessionId: defaultSessionId,
+    classId: '',
+    rollNumber: '',
+    enrollmentStatus: 'ACTIVE',
+    startDate: new Date().toISOString().slice(0, 10),
+  });
+  const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  function set(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    try {
+      await submit('/api/v1/enrollments', {
+        studentId,
+        academicSessionId: form.academicSessionId || defaultSessionId,
+        classId: form.classId,
+        rollNumber: form.rollNumber.trim() || null,
+        enrollmentStatus: form.enrollmentStatus,
+        startDate: form.startDate,
+      });
+      onEnrolled?.();
+      onClose();
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Enroll in Session" description="Assign this student to a class for an academic session.">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="en-sess">Academic Session</Label>
+            <Select
+              id="en-sess"
+              value={form.academicSessionId || defaultSessionId}
+              onChange={(e) => set('academicSessionId', e.target.value)}
+              required
+            >
+              <option value="">Select session…</option>
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}{s.isActive ? ' (Active)' : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="en-cls">Class</Label>
+            <Select id="en-cls" value={form.classId} onChange={(e) => set('classId', e.target.value)} required>
+              <option value="">Select class…</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}{c.section ? ` - ${c.section}` : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="en-roll">Roll Number (optional)</Label>
+            <Input id="en-roll" value={form.rollNumber} onChange={(e) => set('rollNumber', e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="en-start">Start Date</Label>
+            <Input id="en-start" type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} required />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="en-status">Enrollment Status</Label>
+            <Select id="en-status" value={form.enrollmentStatus} onChange={(e) => set('enrollmentStatus', e.target.value)}>
+              {ENROLLMENT_STATUSES.map((st) => (
+                <option key={st} value={st}>{st}</option>
+              ))}
+            </Select>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={loading}>{loading ? 'Enrolling…' : 'Create Enrollment'}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function PromoteEnrollmentDialog({ enrollment, sessions, classes, open, onClose, onPromoted }) {
+  const [form, setForm] = useState(() => ({
+    academicSessionId: sessions.find((s) => s.id !== enrollment.academicSessionId && s.isActive)?.id || '',
+    classId: enrollment.classId || '',
+    rollNumber: enrollment.rollNumber || '',
+    startDate: new Date().toISOString().slice(0, 10),
+    newStatus: 'PROMOTED',
+  }));
+  const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  function set(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    try {
+      await submit(`/api/v1/enrollments/${enrollment.id}/promote`, {
+        academicSessionId: form.academicSessionId,
+        classId: form.classId,
+        rollNumber: form.rollNumber.trim() || null,
+        startDate: form.startDate,
+        newStatus: form.newStatus,
+      });
+      onPromoted?.();
+      onClose();
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Promote / Repeat Rollover"
+      description="Atomically closes the current active enrollment and opens an ACTIVE enrollment in the target session."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="pr-outcome">Outcome on Current Enrollment</Label>
+            <Select id="pr-outcome" value={form.newStatus} onChange={(e) => set('newStatus', e.target.value)}>
+              <option value="PROMOTED">PROMOTED</option>
+              <option value="REPEATED">REPEATED</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pr-sess">Target Academic Session</Label>
+            <Select id="pr-sess" value={form.academicSessionId} onChange={(e) => set('academicSessionId', e.target.value)} required>
+              <option value="">Select target session…</option>
+              {sessions
+                .filter((s) => s.id !== enrollment.academicSessionId)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}{s.isActive ? ' (Active)' : ''}
+                  </option>
+                ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pr-cls">Target Class</Label>
+            <Select id="pr-cls" value={form.classId} onChange={(e) => set('classId', e.target.value)} required>
+              <option value="">Select target class…</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}{c.section ? ` - ${c.section}` : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pr-roll">Target Roll Number</Label>
+            <Input id="pr-roll" value={form.rollNumber} onChange={(e) => set('rollNumber', e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="pr-start">Effective Start Date</Label>
+            <Input id="pr-start" type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} required />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={loading || !form.academicSessionId || !form.classId}>
+            {loading ? 'Processing…' : 'Confirm Rollover'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function LinkGuardianDialog({ studentId, open, onClose, onLinked }) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [parents, setParents] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [parentProfileId, setParentProfileId] = useState('');
+  const [isPrimary, setIsPrimary] = useState(true);
+  const [verificationStatus, setVerificationStatus] = useState('VERIFIED');
+  const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
+    return () => clearTimeout(id);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    let cancelled = false;
+    async function run() {
+      setSearching(true);
+      try {
+        const qs = new URLSearchParams({ page: '1', pageSize: '25' });
+        if (debouncedSearch) qs.set('search', debouncedSearch);
+        const res = await apiFetch(`/api/v1/parents?${qs.toString()}`);
+        if (!cancelled) {
+          setParents(Array.isArray(res?.data) ? res.data : []);
+        }
+      } catch {
+        if (!cancelled) setParents([]);
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, debouncedSearch]);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!parentProfileId) return;
+    try {
+      await submit(`/api/v1/parents/${parentProfileId}/students`, {
+        studentId,
+        isPrimary,
+        verificationStatus,
+      });
+      onLinked?.();
+      onClose();
+    } catch {
+      /* error shown inline */
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Link Guardian" description="Search parent profiles and link one to this student.">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        <div className="space-y-1.5">
+          <Label htmlFor="lg-search">Search Parents (name or phone)</Label>
+          <Input
+            id="lg-search"
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Type name or phone…"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="lg-parent">Parent Profile</Label>
+          <Select id="lg-parent" value={parentProfileId} onChange={(e) => setParentProfileId(e.target.value)} required>
+            <option value="">Select a parent…</option>
+            {parents.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.fullName} ({p.phoneNormalized}) — {p.relationshipType}
+              </option>
+            ))}
+          </Select>
+          {searching ? <p className="text-xs text-slate-500">Searching parents…</p> : null}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="lg-ver">Verification Status</Label>
+            <Select id="lg-ver" value={verificationStatus} onChange={(e) => setVerificationStatus(e.target.value)}>
+              <option value="VERIFIED">VERIFIED</option>
+              <option value="PENDING">PENDING</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="lg-prim">Primary Contact</Label>
+            <Select id="lg-prim" value={isPrimary ? '1' : '0'} onChange={(e) => setIsPrimary(e.target.value === '1')}>
+              <option value="1">Yes</option>
+              <option value="0">No</option>
+            </Select>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={loading || !parentProfileId}>
+            {loading ? 'Linking…' : 'Link Guardian'}
+          </Button>
         </div>
       </form>
     </Dialog>

@@ -168,9 +168,16 @@ export const studentAttendanceQuerySchema = paginationSchema
   })
   .refine(hasValidDateRange, DATE_RANGE_ERROR);
 
+export const updateRegisterLockSchema = z
+  .object({
+    isLocked: z.boolean(),
+    reason: nonEmptyTrimmedString(300, 'Lock reason').optional(),
+  })
+  .strict();
+
 export const attendanceSummaryQuerySchema = paginationSchema
   .extend({
-    academicSessionId: uuidSchema,
+    academicSessionId: uuidSchema.optional(),
     classId: uuidSchema.optional(),
     subjectId: uuidSchema.optional(),
     registerType: registerTypeSchema.default('DAILY'),

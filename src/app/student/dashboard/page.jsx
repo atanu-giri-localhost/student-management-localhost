@@ -170,7 +170,7 @@ export default function StudentDashboardPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>Recent Attendance</CardTitle>
-                  <CardDescription>Latest attendance entries from DB_ATTENDANCE</CardDescription>
+                  <CardDescription>Latest attendance entries.</CardDescription>
                 </CardHeader>
                 <CardContent>
                   {dataLoading ? (
@@ -200,7 +200,7 @@ export default function StudentDashboardPage() {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="hidden lg:block">
                 <CardHeader>
                   <CardTitle>Portal Sections</CardTitle>
                   <CardDescription>Navigate to detailed academic views</CardDescription>

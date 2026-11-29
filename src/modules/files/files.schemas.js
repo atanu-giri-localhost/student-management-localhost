@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { uuidSchema } from '@/lib/validation/common';
+import { paginationSchema, uuidSchema } from '@/lib/validation/common';
 
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const ALLOWED_FILE_CATEGORIES = ['STUDENT_PHOTO', 'TEACHER_PHOTO', 'DOCUMENT'];
@@ -14,6 +14,12 @@ export const MIME_TO_EXT = Object.freeze({
 });
 
 export const fileIdSchema = uuidSchema;
+
+export const listFilesQuerySchema = paginationSchema.extend({
+  ownerEntityType: z.enum(ALLOWED_OWNER_ENTITY_TYPES).optional(),
+  ownerEntityId: uuidSchema.optional(),
+  category: z.enum(ALLOWED_FILE_CATEGORIES).optional(),
+});
 
 export const uploadFileFieldsSchema = z
   .object({

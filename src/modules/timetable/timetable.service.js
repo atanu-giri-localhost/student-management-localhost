@@ -11,8 +11,9 @@ import {
   deleteTimetableSlotById,
   findAcademicCalendarEntryById,
   findAcademicCalendarEntryBySessionAndDate,
-  findConflictingTimetableSlots,
+  findBlockingTimetableSlotConflicts,
   findRoomById,
+  findRoomOverlappingTimetableSlots,
   findTimetableSlotById,
   listAcademicCalendarPaginated,
   listRoomsPaginated,
@@ -255,11 +256,34 @@ function describeSlotConflict(candidate, conflicts) {
     if (existing.teacherProfileId === candidate.teacherProfileId) {
       return `Teacher already has a conflicting timetable slot on day ${candidate.dayOfWeek} (period ${existing.periodNumber}, ${existing.startTime}-${existing.endTime}).`;
     }
-    if (candidate.roomId && existing.roomId === candidate.roomId) {
-      return `Room is already booked on day ${candidate.dayOfWeek} (period ${existing.periodNumber}, ${existing.startTime}-${existing.endTime}).`;
-    }
   }
-  return 'Timetable slot conflicts with an existing slot.';
+  return 'Timetable slot conflicts with an existing class or teacher slot.';
+}
+
+function buildRoomOverlapWarnings(candidate, roomOverlaps, resolvedRoomName) {
+  if (!candidate.roomId || !Array.isArray(roomOverlaps) || roomOverlaps.length === 0) {
+    return [];
+  }
+  return roomOverlaps
+    .filter(
+      (existing) =>
+        existing.roomId === candidate.roomId &&
+        existing.classId !== candidate.classId &&
+        existing.teacherProfileId !== candidate.teacherProfileId
+    )
+    .map((existing) => {
+      const roomLabel = String(resolvedRoomName || existing.roomName || candidate.roomId);
+      const roomPrefix = /^room\b/i.test(roomLabel) ? roomLabel : `Room ${roomLabel}`;
+      return {
+        code: 'ROOM_OVERLAP',
+        message: `${roomPrefix} is already assigned on day ${candidate.dayOfWeek} (period ${existing.periodNumber}, ${existing.startTime}-${existing.endTime}).`,
+        conflictingSlotId: existing.id,
+        conflictingClassId: existing.classId,
+        periodNumber: existing.periodNumber,
+        startTime: existing.startTime,
+        endTime: existing.endTime,
+      };
+    });
 }
 
 async function hydrateSlotsWithAcademics(workerEnv, slots) {
@@ -589,7 +613,7 @@ export async function createTimetableSlotService(
     roomName: input.roomName ?? null,
   });
 
-  const conflicts = await findConflictingTimetableSlots(dbTimetable, {
+  const candidate = {
     academicSessionId: input.academicSessionId,
     dayOfWeek: input.dayOfWeek,
     periodNumber: input.periodNumber,
@@ -598,35 +622,48 @@ export async function createTimetableSlotService(
     classId: input.classId,
     teacherProfileId: input.teacherProfileId,
     roomId: input.roomId ?? null,
-  });
+  };
 
-  if (conflicts.length > 0) {
+  const rawBlocking = await findBlockingTimetableSlotConflicts(dbTimetable, candidate);
+  const blockingConflicts = rawBlocking.filter(
+    (existing) =>
+      existing.classId === candidate.classId ||
+      existing.teacherProfileId === candidate.teacherProfileId
+  );
+
+  if (blockingConflicts.length > 0) {
     throw new TimetableServiceError(
       'CONFLICT',
-      describeSlotConflict(input, conflicts),
+      describeSlotConflict(candidate, blockingConflicts),
       409,
-      { conflictingSlotIds: conflicts.map((c) => c.id) }
+      { conflictingSlotIds: blockingConflicts.map((c) => c.id) }
     );
   }
 
+  const rawRoomOverlaps = candidate.roomId
+    ? await findRoomOverlappingTimetableSlots(dbTimetable, candidate)
+    : [];
+  const warnings = buildRoomOverlapWarnings(candidate, rawRoomOverlaps, resolvedRoomName);
+
   const id = crypto.randomUUID();
   const createdAt = nowIso();
+  const slotRecord = {
+    id,
+    academicSessionId: input.academicSessionId,
+    classId: input.classId,
+    subjectId: input.subjectId,
+    teacherProfileId: input.teacherProfileId,
+    roomId: input.roomId ?? null,
+    roomName: resolvedRoomName,
+    dayOfWeek: input.dayOfWeek,
+    periodNumber: input.periodNumber,
+    startTime: input.startTime,
+    endTime: input.endTime,
+    createdAt,
+  };
 
   try {
-    await createTimetableSlot(dbTimetable, {
-      id,
-      academicSessionId: input.academicSessionId,
-      classId: input.classId,
-      subjectId: input.subjectId,
-      teacherProfileId: input.teacherProfileId,
-      roomId: input.roomId ?? null,
-      roomName: resolvedRoomName,
-      dayOfWeek: input.dayOfWeek,
-      periodNumber: input.periodNumber,
-      startTime: input.startTime,
-      endTime: input.endTime,
-      createdAt,
-    });
+    await createTimetableSlot(dbTimetable, slotRecord);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       throw new TimetableServiceError(
@@ -638,19 +675,19 @@ export async function createTimetableSlotService(
     throw error;
   }
 
-  const created = await findTimetableSlotById(dbTimetable, id);
+  const created = (await findTimetableSlotById(dbTimetable, id)) ?? slotRecord;
   await recordBestEffortAudit(workerEnv, {
     actorUserId: actorSession?.userId ?? null,
     action: 'CREATE',
     entityType: 'timetable_slots',
     entityId: id,
     newValues: created,
-    ipAddress: meta.clientIp ?? null,
+    ipAddress: meta.ipAddress ?? meta.clientIp ?? null,
     requestId: meta.requestId ?? null,
     createdAt,
   });
 
-  return created;
+  return { ...created, warnings };
 }
 
 /**
@@ -721,15 +758,26 @@ export async function updateTimetableSlotService(
     excludeSlotId: slotId,
   };
 
-  const conflicts = await findConflictingTimetableSlots(dbTimetable, candidate);
-  if (conflicts.length > 0) {
+  const rawBlocking = await findBlockingTimetableSlotConflicts(dbTimetable, candidate);
+  const blockingConflicts = rawBlocking.filter(
+    (item) =>
+      item.classId === candidate.classId ||
+      item.teacherProfileId === candidate.teacherProfileId
+  );
+
+  if (blockingConflicts.length > 0) {
     throw new TimetableServiceError(
       'CONFLICT',
-      describeSlotConflict(candidate, conflicts),
+      describeSlotConflict(candidate, blockingConflicts),
       409,
-      { conflictingSlotIds: conflicts.map((c) => c.id) }
+      { conflictingSlotIds: blockingConflicts.map((c) => c.id) }
     );
   }
+
+  const rawRoomOverlaps = candidate.roomId
+    ? await findRoomOverlappingTimetableSlots(dbTimetable, candidate)
+    : [];
+  const warnings = buildRoomOverlapWarnings(candidate, rawRoomOverlaps, resolvedRoomName);
 
   try {
     await updateTimetableSlot(dbTimetable, slotId, {
@@ -754,7 +802,18 @@ export async function updateTimetableSlotService(
     throw error;
   }
 
-  const updated = await findTimetableSlotById(dbTimetable, slotId);
+  const updated =
+    (await findTimetableSlotById(dbTimetable, slotId)) ?? {
+      ...existing,
+      subjectId: nextSubjectId,
+      teacherProfileId: nextTeacherProfileId,
+      roomId: nextRoomId,
+      roomName: resolvedRoomName,
+      dayOfWeek: nextDayOfWeek,
+      periodNumber: nextPeriodNumber,
+      startTime: nextStartTime,
+      endTime: nextEndTime,
+    };
   await recordBestEffortAudit(workerEnv, {
     actorUserId: actorSession?.userId ?? null,
     action: 'UPDATE',
@@ -762,11 +821,11 @@ export async function updateTimetableSlotService(
     entityId: slotId,
     oldValues: existing,
     newValues: updated,
-    ipAddress: meta.clientIp ?? null,
+    ipAddress: meta.ipAddress ?? meta.clientIp ?? null,
     requestId: meta.requestId ?? null,
   });
 
-  return updated;
+  return { ...updated, warnings };
 }
 
 /**

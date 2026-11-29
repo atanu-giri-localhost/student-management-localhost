@@ -132,16 +132,24 @@ export async function listStudentsPaginated(dbStudents, filters) {
 async function attachActiveEnrollment(dbStudents, students) {
   if (!Array.isArray(students) || students.length === 0) return;
 
-  const placeholders = students.map(() => '?').join(', ');
-  const { results } = await dbStudents
-    .prepare(
-      `SELECT student_id, class_id, roll_number
-       FROM enrollments
-       WHERE student_id IN (${placeholders})
-         AND enrollment_status = 'ACTIVE'`
-    )
-    .bind(...students.map((s) => s.id))
-    .all();
+  const results = [];
+  const studentIds = students.map((s) => s.id);
+  for (let i = 0; i < studentIds.length; i += 90) {
+    const chunk = studentIds.slice(i, i + 90);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const chunkRes = await dbStudents
+      .prepare(
+        `SELECT student_id, class_id, roll_number
+         FROM enrollments
+         WHERE student_id IN (${placeholders})
+           AND enrollment_status = 'ACTIVE'`
+      )
+      .bind(...chunk)
+      .all();
+    if (Array.isArray(chunkRes?.results)) {
+      results.push(...chunkRes.results);
+    }
+  }
 
   const byStudent = new Map();
   for (const row of results || []) {

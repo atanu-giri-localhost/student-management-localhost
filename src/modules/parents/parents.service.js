@@ -9,6 +9,7 @@ import {
   listVerifiedChildrenForParent,
   unlinkParentStudentBatch,
   updateParentBatch,
+  updateParentStudentLinkBatch,
 } from '@/modules/parents/parents.repository';
 
 export class ParentsServiceError extends Error {
@@ -273,4 +274,61 @@ export async function unlinkParentStudentService(dbStudents, actorSession, paren
     parentProfileId: parentId,
     studentId,
   };
+}
+
+export async function updateParentStudentLinkService(
+  dbStudents,
+  actorSession,
+  parentId,
+  studentId,
+  input,
+  meta
+) {
+  const existingLink = await dbStudents
+    .prepare(
+      'SELECT id, is_primary, verification_status FROM parent_students WHERE parent_profile_id = ? AND student_id = ? LIMIT 1'
+    )
+    .bind(parentId, studentId)
+    .first();
+
+  if (!existingLink) {
+    throw new ParentsServiceError('NOT_FOUND', 'Parent-student relationship not found.', 404);
+  }
+
+  const nextIsPrimary =
+    input.isPrimary !== undefined ? Boolean(input.isPrimary) : existingLink.is_primary === 1;
+  const nextVerificationStatus = input.verificationStatus ?? existingLink.verification_status;
+  const timestamp = nowIso();
+
+  const auditStatement = createAuditOutboxStatement(dbStudents, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'PARENT_STUDENT',
+    entityId: existingLink.id,
+    oldValues: {
+      parentProfileId: parentId,
+      studentId,
+      isPrimary: existingLink.is_primary === 1,
+      verificationStatus: existingLink.verification_status,
+    },
+    newValues: {
+      parentProfileId: parentId,
+      studentId,
+      isPrimary: nextIsPrimary,
+      verificationStatus: nextVerificationStatus,
+    },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: timestamp,
+  });
+
+  await updateParentStudentLinkBatch(dbStudents, {
+    parentProfileId: parentId,
+    studentId,
+    isPrimaryInt: nextIsPrimary ? 1 : 0,
+    verificationStatus: nextVerificationStatus,
+    auditStatement,
+  });
+
+  return await findParentById(dbStudents, parentId);
 }

@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
@@ -14,14 +13,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
-
-const TEACHER_QUICK_LINKS = [
-  { label: 'My Classes', href: '/teacher/my-classes' },
-  { label: 'Attendance', href: '/teacher/attendance' },
-  { label: 'Performance', href: '/teacher/performance' },
-  { label: 'Examinations', href: '/teacher/examinations' },
-  { label: 'Timetable', href: '/teacher/timetable' },
-];
 
 export default function TeacherDashboardPage() {
   const {
@@ -196,23 +187,6 @@ export default function TeacherDashboardPage() {
                 ))}
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        <Card className="lg:hidden">
-          <CardHeader>
-            <CardTitle>Quick Links</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-2">
-            {TEACHER_QUICK_LINKS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                {item.label}
-              </Link>
-            ))}
           </CardContent>
         </Card>
       </div>

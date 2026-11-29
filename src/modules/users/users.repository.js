@@ -218,3 +218,16 @@ export async function deactivateUserBatch(db, { userId, nowIso, auditStatement }
     auditStatement,
   ]);
 }
+
+/**
+ * Reactivate a previously deactivated user and persist the `audit_outbox` event atomically.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {{ userId: string, nowIso: string, auditStatement: import('@cloudflare/workers-types').D1PreparedStatement }} params
+ */
+export async function reactivateUserBatch(db, { userId, nowIso, auditStatement }) {
+  return await db.batch([
+    db.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').bind(nowIso, userId),
+    auditStatement,
+  ]);
+}

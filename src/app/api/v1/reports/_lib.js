@@ -18,7 +18,15 @@ export const CSV_EXPORT_LIMIT = 5000;
  * @param {string} params.requestId
  * @returns {Promise<Response>}
  */
-export async function runReport({ request, schema, service, workerEnv, filename, requestId }) {
+export async function runReport({
+  request,
+  schema,
+  service,
+  workerEnv,
+  filename,
+  requestId,
+  columns,
+}) {
   const url = new URL(request.url);
   const raw = Object.fromEntries(url.searchParams.entries());
   const parsed = schema.safeParse(raw);
@@ -31,11 +39,12 @@ export async function runReport({ request, schema, service, workerEnv, filename,
   }
 
   const { format, page, pageSize, ...filters } = parsed.data;
+  const targetPage = format === 'csv' ? 1 : page;
   const limit = format === 'csv' ? CSV_EXPORT_LIMIT : pageSize;
 
   let result;
   try {
-    result = await service(workerEnv, { ...filters, limit });
+    result = await service(workerEnv, { ...filters, page: targetPage, limit });
   } catch (error) {
     console.error('Report generation failed', {
       requestId,
@@ -49,7 +58,36 @@ export async function runReport({ request, schema, service, workerEnv, filename,
   }
 
   if (format === 'csv') {
-    return csvResponse(filename, toCsv(result.rows), requestId);
+    const resolvedColumns =
+      Array.isArray(columns) && columns.length > 0 ? columns : result.columns;
+    const response = csvResponse(filename, toCsv(result.rows, resolvedColumns), requestId);
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  }
+
+  if (result.summary && typeof result.summary === 'object') {
+    const total = Number.isInteger(result.total) && result.total >= 0 ? result.total : 0;
+    const totalPages = Math.ceil(total / pageSize);
+    return Response.json(
+      {
+        data: result.rows,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages,
+        },
+        summary: result.summary,
+        meta: {
+          requestId,
+          ...result.summary,
+        },
+      },
+      {
+        status: 200,
+        headers: { 'X-Request-Id': requestId },
+      }
+    );
   }
 
   return jsonPaginated(result.rows, { page, pageSize, total: result.total }, { requestId });
