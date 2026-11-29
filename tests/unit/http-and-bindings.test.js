@@ -84,7 +84,9 @@ describe('request-scoped Cloudflare bindings', () => {
 
   it('falls back gracefully outside Workers when cloudflare:workers is absent', async () => {
     const resolved = await resolveWorkerEnv();
-    expect(resolved).toEqual({});
+    // Outside the Workers runtime it falls back to process.env (an object), never throwing.
+    expect(resolved).toBeTypeOf('object');
+    expect(resolved).not.toBeNull();
     const explicit = { DB: { ok: true } };
     expect(await resolveWorkerEnv(explicit)).toBe(explicit);
   });

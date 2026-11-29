@@ -160,7 +160,7 @@ export default function StudentProfilePage() {
             <Card>
               <CardHeader>
                 <CardTitle>Academic & Personal Details</CardTitle>
-                <CardDescription>Loaded from GET /api/v1/students/{studentId}</CardDescription>
+                <CardDescription>Your enrolled academic and personal details.</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-3 sm:grid-cols-2 text-sm">
                 <div>

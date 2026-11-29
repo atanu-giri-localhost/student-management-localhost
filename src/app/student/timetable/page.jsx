@@ -137,7 +137,7 @@ export default function StudentTimetablePage() {
       <div className="space-y-6">
         <SectionHeader
           title="Timetable"
-          description="Weekly class timetable loaded from DB_TIMETABLE."
+          description="Your weekly class timetable."
         />
 
         {dataError ? <ErrorBanner title="Timetable unavailable" message={dataError} /> : null}
@@ -151,7 +151,7 @@ export default function StudentTimetablePage() {
           <Card>
             <CardHeader>
               <CardTitle>Weekly Schedule</CardTitle>
-              <CardDescription>Loaded from GET /api/v1/timetable/student/{studentId}</CardDescription>
+              <CardDescription>Your weekly class schedule.</CardDescription>
             </CardHeader>
             <CardContent>
               {dataLoading ? (

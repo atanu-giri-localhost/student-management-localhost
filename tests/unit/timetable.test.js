@@ -643,31 +643,32 @@ describe('Timetable Conflict Logic & TimetableServiceError', () => {
       details: { conflictingSlotIds: [SLOT_UUID] },
     });
 
-    // Room conflict
-    await expect(
-      createTimetableSlotService(
-        makeConflictDb({
-          id: SLOT_UUID,
-          academic_session_id: SESSION_UUID,
-          class_id: OTHER_CLASS_UUID,
-          subject_id: SUBJECT_UUID,
-          teacher_profile_id: OTHER_TEACHER_UUID,
-          room_id: ROOM_UUID,
-          room_name: 'Room 101',
-          day_of_week: 1,
-          period_number: 1,
-          start_time: '09:00',
-          end_time: '09:50',
-          created_at: '2026-04-01T08:00:00.000Z',
-        }),
-        workerEnv,
-        { userId: 'admin-1' },
-        baseInput
-      )
-    ).rejects.toMatchObject({
-      code: 'CONFLICT',
-      status: 409,
-      details: { conflictingSlotIds: [SLOT_UUID] },
+    // Room conflict is non-blocking (SUB-TT-01): resolves with a warning
+    const roomResult = await createTimetableSlotService(
+      makeConflictDb({
+        id: SLOT_UUID,
+        academic_session_id: SESSION_UUID,
+        class_id: OTHER_CLASS_UUID,
+        subject_id: SUBJECT_UUID,
+        teacher_profile_id: OTHER_TEACHER_UUID,
+        room_id: ROOM_UUID,
+        room_name: 'Room 101',
+        day_of_week: 1,
+        period_number: 1,
+        start_time: '09:00',
+        end_time: '09:50',
+        created_at: '2026-04-01T08:00:00.000Z',
+      }),
+      workerEnv,
+      { userId: 'admin-1' },
+      baseInput
+    );
+
+    expect(roomResult.warnings).toHaveLength(1);
+    expect(roomResult.warnings[0]).toMatchObject({
+      code: 'ROOM_OVERLAP',
+      conflictingSlotId: SLOT_UUID,
+      conflictingClassId: OTHER_CLASS_UUID,
     });
   });
 

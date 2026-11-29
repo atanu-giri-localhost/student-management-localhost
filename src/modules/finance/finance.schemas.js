@@ -82,10 +82,17 @@ export const updateStudentFeeAssignmentSchema = z
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'At least one field must be provided.' });
 
+const optionalBooleanQuerySchema = z
+  .union([z.boolean(), z.enum(['1', 'true', '0', 'false'])])
+  .transform((val) => val === true || val === '1' || val === 'true')
+  .optional();
+
 // Invoices
 export const listInvoicesQuerySchema = paginationSchema.extend({
   studentId: uuidSchema.optional(),
   enrollmentId: uuidSchema.optional(),
+  classId: uuidSchema.optional(),
+  overdue: optionalBooleanQuerySchema,
   status: z.enum(INVOICE_STATUSES).optional(),
   billingYear: z.coerce.number().int().min(2000).max(2100).optional(),
   billingMonth: z.coerce.number().int().min(1).max(12).optional(),
@@ -115,11 +122,31 @@ export const generateInvoiceSchema = z
   })
   .strict();
 
+export const generateBulkInvoicesSchema = z
+  .object({
+    academicSessionId: uuidSchema,
+    classId: uuidSchema,
+    billingMonth: z.coerce.number().int().min(1).max(12),
+    billingYear: z.coerce.number().int().min(2000).max(2100),
+    invoiceType: z.enum(INVOICE_TYPES).default('COMBINED'),
+    dueDate: isoDateSchema,
+    studentIds: z.array(uuidSchema).min(1).max(500).optional(),
+  })
+  .strict();
+
 // Payments & Allocations
-export const listPaymentsQuerySchema = paginationSchema.extend({
-  studentId: uuidSchema.optional(),
-  status: z.enum(['POSTED', 'REVERSED']).optional(),
-});
+export const listPaymentsQuerySchema = paginationSchema
+  .extend({
+    studentId: uuidSchema.optional(),
+    status: z.enum(['POSTED', 'REVERSED']).optional(),
+    paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+    fromDate: isoDateSchema.optional(),
+    toDate: isoDateSchema.optional(),
+  })
+  .refine((val) => !val.fromDate || !val.toDate || val.toDate >= val.fromDate, {
+    message: 'toDate must be on or after fromDate.',
+    path: ['toDate'],
+  });
 
 export const allocationItemSchema = z
   .object({

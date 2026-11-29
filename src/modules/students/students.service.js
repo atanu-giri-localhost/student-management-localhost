@@ -432,7 +432,7 @@ export async function promoteEnrollmentService(dbStudents, workerEnv, actorSessi
         academicSessionId: input.academicSessionId,
         classId: input.classId,
         rollNumber: input.rollNumber ?? existing.rollNumber,
-        enrollmentStatus: input.newStatus ?? 'PROMOTED',
+        enrollmentStatus: 'ACTIVE',
         startDate: input.startDate,
         endDate: null,
         createdAt: timestamp,

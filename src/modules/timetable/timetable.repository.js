@@ -419,6 +419,111 @@ export async function findConflictingTimetableSlots(dbTimetable, candidate) {
 }
 
 /**
+ * Find hard-blocking class or teacher overlaps on the same session and day
+ * (`period_number` match OR overlapping `[start_time, end_time)`).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
+ * @param {{
+ *   academicSessionId: string,
+ *   dayOfWeek: number,
+ *   periodNumber: number,
+ *   startTime: string,
+ *   endTime: string,
+ *   classId: string,
+ *   teacherProfileId: string,
+ *   excludeSlotId?: string | null,
+ * }} candidate
+ */
+export async function findBlockingTimetableSlotConflicts(dbTimetable, candidate) {
+  const where = [
+    'academic_session_id = ?',
+    'day_of_week = ?',
+    '(period_number = ? OR (start_time < ? AND end_time > ?))',
+    '(class_id = ? OR teacher_profile_id = ?)',
+  ];
+  const params = [
+    candidate.academicSessionId,
+    candidate.dayOfWeek,
+    candidate.periodNumber,
+    candidate.endTime,
+    candidate.startTime,
+    candidate.classId,
+    candidate.teacherProfileId,
+  ];
+
+  if (candidate.excludeSlotId) {
+    where.push('id != ?');
+    params.push(candidate.excludeSlotId);
+  }
+
+  const res = await dbTimetable
+    .prepare(
+      `SELECT id, academic_session_id, class_id, subject_id, teacher_profile_id,
+              room_id, room_name, day_of_week, period_number, start_time, end_time, created_at
+       FROM timetable_slots
+       WHERE ${where.join(' AND ')}
+       LIMIT 20`
+    )
+    .bind(...params)
+    .all();
+
+  return (res.results || []).map(mapTimetableSlotRow);
+}
+
+/**
+ * Find non-blocking room overlaps on the same session, day, and period/time range (`SUB-TT-01`).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
+ * @param {{
+ *   academicSessionId: string,
+ *   dayOfWeek: number,
+ *   periodNumber: number,
+ *   startTime: string,
+ *   endTime: string,
+ *   roomId?: string | null,
+ *   excludeSlotId?: string | null,
+ * }} candidate
+ */
+export async function findRoomOverlappingTimetableSlots(dbTimetable, candidate) {
+  if (!candidate.roomId) {
+    return [];
+  }
+
+  const where = [
+    'academic_session_id = ?',
+    'day_of_week = ?',
+    '(period_number = ? OR (start_time < ? AND end_time > ?))',
+    '(room_id = ?)',
+  ];
+  const params = [
+    candidate.academicSessionId,
+    candidate.dayOfWeek,
+    candidate.periodNumber,
+    candidate.endTime,
+    candidate.startTime,
+    candidate.roomId,
+  ];
+
+  if (candidate.excludeSlotId) {
+    where.push('id != ?');
+    params.push(candidate.excludeSlotId);
+  }
+
+  const res = await dbTimetable
+    .prepare(
+      `SELECT id, academic_session_id, class_id, subject_id, teacher_profile_id,
+              room_id, room_name, day_of_week, period_number, start_time, end_time, created_at
+       FROM timetable_slots
+       WHERE ${where.join(' AND ')}
+       LIMIT 20`
+    )
+    .bind(...params)
+    .all();
+
+  return (res.results || []).map(mapTimetableSlotRow);
+}
+
+/**
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
  * @param {{
  *   id: string,

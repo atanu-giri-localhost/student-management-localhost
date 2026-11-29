@@ -40,3 +40,13 @@ export const linkParentStudentSchema = z
     verificationStatus: z.enum(VERIFICATION_STATUSES).default('VERIFIED'),
   })
   .strict();
+
+export const updateParentStudentLinkSchema = z
+  .object({
+    isPrimary: z.boolean().optional(),
+    verificationStatus: z.enum(VERIFICATION_STATUSES).optional(),
+  })
+  .strict()
+  .refine((val) => val.isPrimary !== undefined || val.verificationStatus !== undefined, {
+    message: 'At least one field (isPrimary or verificationStatus) must be provided.',
+  });

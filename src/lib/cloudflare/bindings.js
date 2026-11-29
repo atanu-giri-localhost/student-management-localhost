@@ -4,6 +4,19 @@
  */
 
 /**
+ * Error thrown when a required Cloudflare binding is missing or invalid.
+ */
+export class WorkerBindingError extends Error {
+  /**
+   * @param {string} message
+   */
+  constructor(message) {
+    super(message);
+    this.name = 'WorkerBindingError';
+  }
+}
+
+/**
  * Resolve the request-scoped Cloudflare Worker `env` object.
  *
  * In the Cloudflare Workers runtime (including vinext dev via
@@ -63,10 +76,10 @@ const VALID_D1_BINDING_NAMES = new Set(Object.values(D1_BINDINGS));
  */
 export function getDomainDb(env, bindingName) {
   if (typeof bindingName !== 'string' || !VALID_D1_BINDING_NAMES.has(bindingName)) {
-    throw new Error(`Unsupported Cloudflare D1 binding name "${String(bindingName)}".`);
+    throw new WorkerBindingError(`Unsupported Cloudflare D1 binding name "${String(bindingName)}".`);
   }
   if (!env || typeof env !== 'object' || !env[bindingName]) {
-    throw new Error(
+    throw new WorkerBindingError(
       `Cloudflare D1 binding (env.${bindingName}) is unavailable in the current request context.`
     );
   }
@@ -104,7 +117,7 @@ export function getAllDomainDbs(env) {
  */
 export function getDb(env) {
   if (!env || typeof env !== 'object' || !env.DB) {
-    throw new Error('Cloudflare D1 binding (env.DB) is unavailable in the current request context.');
+    throw new WorkerBindingError('Cloudflare D1 binding (env.DB) is unavailable in the current request context.');
   }
   return env.DB;
 }
@@ -117,7 +130,7 @@ export function getDb(env) {
  */
 export function getStorage(env) {
   if (!env || typeof env !== 'object' || !env.STORAGE) {
-    throw new Error('Cloudflare R2 binding (env.STORAGE) is unavailable in the current request context.');
+    throw new WorkerBindingError('Cloudflare R2 binding (env.STORAGE) is unavailable in the current request context.');
   }
   return env.STORAGE;
 }

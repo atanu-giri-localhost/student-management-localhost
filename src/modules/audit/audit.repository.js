@@ -168,7 +168,10 @@ export async function listAuditLogsPaginated(auditDb, filters) {
   }
   if (filters.toDate) {
     where.push('created_at <= ?');
-    params.push(filters.toDate);
+    const toDateBound = /^\d{4}-\d{2}-\d{2}$/.test(filters.toDate)
+      ? `${filters.toDate}T23:59:59.999Z`
+      : filters.toDate;
+    params.push(toDateBound);
   }
 
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
@@ -272,4 +275,31 @@ export async function recordOutboxDeliveryFailureBatch(domainDb, eventIds, error
       .bind(safeError, safeMax, id)
   );
   return await domainDb.batch(statements);
+}
+
+/**
+ * Count `audit_outbox` rows grouped by delivery status for a single domain D1 database.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} domainDb
+ * @returns {Promise<{ pending: number, failed: number, delivered: number }>}
+ */
+export async function countOutboxStatuses(domainDb) {
+  const { results } = await domainDb
+    .prepare('SELECT status, COUNT(*) AS cnt FROM audit_outbox GROUP BY status')
+    .all();
+
+  const counts = {
+    pending: 0,
+    failed: 0,
+    delivered: 0,
+  };
+
+  for (const row of results || []) {
+    const cnt = Number(row.cnt ?? 0);
+    if (row.status === 'PENDING') counts.pending = cnt;
+    else if (row.status === 'FAILED') counts.failed = cnt;
+    else if (row.status === 'DELIVERED') counts.delivered = cnt;
+  }
+
+  return counts;
 }

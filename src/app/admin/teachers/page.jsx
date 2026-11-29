@@ -2,28 +2,30 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
+import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { ListControls } from '@/components/layout/list-controls';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { useSession } from '@/lib/auth/use-session';
-import { usePaginatedList } from '@/lib/auth/use-paginated-list';
+import { ToastBanner, useToastState } from '@/components/ui/toast';
+import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
-import { ListControls } from '@/components/layout/list-controls';
+import { usePaginatedList } from '@/lib/auth/use-paginated-list';
+import { useSession } from '@/lib/auth/use-session';
 import { hasAnyRole } from '@/lib/portals';
 
 function statusVariant(status) {
-  return status === 'ACTIVE' ? 'success' : 'default';
+  return status === 'ACTIVE' ? 'success' : status === 'LEFT' ? 'danger' : 'default';
 }
 
 const EMPTY_FORM = {
@@ -178,6 +180,96 @@ function RegisterTeacherDialog({ open, onClose, onCreated, isSuperAdmin }) {
   );
 }
 
+function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAssigned }) {
+  const activeSession = sessions.find((s) => s.isActive) || sessions[0] || null;
+  const [academicSessionId, setAcademicSessionId] = useState(activeSession?.id || '');
+  const [classId, setClassId] = useState(classes[0]?.id || '');
+  const [subjectId, setSubjectId] = useState(subjects[0]?.id || '');
+  const [responsibilityCategory, setResponsibilityCategory] = useState('REGULAR_TEACHER');
+  const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!teacher?.id) return;
+    try {
+      await submit('/api/v1/teacher-assignments', {
+        teacherProfileId: teacher.id,
+        academicSessionId,
+        classId,
+        subjectId,
+        responsibilityCategory,
+      });
+      onAssigned();
+      onClose();
+    } catch {
+      /* inline error shown */
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Assign Class & Subject — ${teacher.fullName}`}
+      description="Create a session-scoped REGULAR_TEACHER or CLASS_TEACHER assignment."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="qa-session">Academic Session</Label>
+            <Select id="qa-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}{s.isActive ? ' (Active)' : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="qa-role">Responsibility</Label>
+            <Select
+              id="qa-role"
+              value={responsibilityCategory}
+              onChange={(e) => setResponsibilityCategory(e.target.value)}
+              required
+            >
+              <option value="REGULAR_TEACHER">REGULAR_TEACHER</option>
+              <option value="CLASS_TEACHER">CLASS_TEACHER</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="qa-class">Class</Label>
+            <Select id="qa-class" value={classId} onChange={(e) => setClassId(e.target.value)} required>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}{c.section ? ` - ${c.section}` : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="qa-subject">Subject</Label>
+            <Select id="qa-subject" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} required>
+              {subjects.map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {sub.code} — {sub.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={loading || !academicSessionId || !classId || !subjectId}>
+            {loading ? 'Assigning…' : 'Create Assignment'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 export default function AdminTeachersPage() {
   const {
     sessionData,
@@ -198,8 +290,17 @@ export default function AdminTeachersPage() {
     pageSize: 25,
     filters,
   });
+  const totalLookup = useApiList(isAuthorized ? '/api/v1/teachers?pageSize=1' : null);
+  const activeLookup = useApiList(isAuthorized ? '/api/v1/teachers?employmentStatus=ACTIVE&pageSize=1' : null);
+  const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null);
+  const classes = useApiList(isAuthorized ? '/api/v1/classes?pageSize=100' : null);
+  const subjects = useApiList(isAuthorized ? '/api/v1/subjects?pageSize=100' : null);
+  const assignmentsLookup = useApiList(isAuthorized ? '/api/v1/teacher-assignments?pageSize=1' : null);
+
   const teachers = list.data;
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [assignTarget, setAssignTarget] = useState(null);
+  const { toast, showToast, clearToast } = useToastState();
 
   if (sessionLoading) {
     return (
@@ -216,6 +317,10 @@ export default function AdminTeachersPage() {
       </main>
     );
   }
+
+  const totalTeachers = totalLookup.total;
+  const activeTeachers = activeLookup.total;
+  const inactiveOrLeft = Math.max(0, totalTeachers - activeTeachers);
 
   return (
     <PortalShell
@@ -234,6 +339,8 @@ export default function AdminTeachersPage() {
         <PortalRoleGuard
           sessionData={sessionData}
           allowedRoles={['SUPER_ADMIN', 'COACHING_ADMIN']}
+          targetPortalKey="admin"
+          targetPortalLabel="Admin"
           onSwitchPortal={switchPortal}
           switchingPortal={switchingPortal}
           restrictedMessage="Teacher management is restricted to institute administrators."
@@ -241,21 +348,25 @@ export default function AdminTeachersPage() {
       ) : (
         <div className="space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHeader title="Teachers" description="Manage faculty, qualifications, and employment status." />
+            <SectionHeader title="Teachers" description="Manage faculty profiles, photos, and session-scoped class/subject assignments." />
             <Button onClick={() => setDialogOpen(true)} className="shrink-0">Register Teacher</Button>
           </div>
 
+          {toast ? (
+            <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
+          ) : null}
+
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard title="Total Teachers" value={list.loading ? '—' : list.total} subtitle="In DB_ACADEMICS" />
-            <StatCard title="Loaded" value={list.loading ? '—' : teachers.length} subtitle="On this page" />
-            <StatCard title="Status" value="Live" subtitle="Connected" />
-            <StatCard title="Source" value="D1" subtitle="Request-scoped" />
+            <StatCard title="Total Teachers" value={totalLookup.loading ? '—' : totalTeachers} subtitle="Faculty profiles" />
+            <StatCard title="Active Faculty" value={activeLookup.loading ? '—' : activeTeachers} subtitle="Currently teaching" />
+            <StatCard title="Inactive / Left" value={totalLookup.loading || activeLookup.loading ? '—' : inactiveOrLeft} subtitle="Non-active status" />
+            <StatCard title="Assignments" value={assignmentsLookup.loading ? '—' : assignmentsLookup.total} subtitle="Across sessions" />
           </div>
 
           <Card>
             <CardHeader>
               <CardTitle>Faculty Directory</CardTitle>
-              <CardDescription>Teachers and their current employment details.</CardDescription>
+              <CardDescription>Click a teacher name to edit profile, upload R2 photo, or manage class/subject assignments.</CardDescription>
             </CardHeader>
             <ListControls
               filters={
@@ -301,6 +412,7 @@ export default function AdminTeachersPage() {
                         <th className="px-4 py-3">Specialization</th>
                         <th className="px-4 py-3">Joining Date</th>
                         <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
@@ -316,6 +428,24 @@ export default function AdminTeachersPage() {
                           <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{t.specialization || '—'}</td>
                           <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{t.joiningDate || '—'}</td>
                           <td className="px-4 py-3"><Badge variant={statusVariant(t.employmentStatus)}>{t.employmentStatus}</Badge></td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={sessions.data.length === 0 || classes.data.length === 0 || subjects.data.length === 0}
+                                onClick={() => setAssignTarget(t)}
+                              >
+                                Assign
+                              </Button>
+                              <Link
+                                href={`/admin/teachers/${t.id}`}
+                                className="inline-flex h-8 items-center rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:text-slate-200"
+                              >
+                                Manage
+                              </Link>
+                            </div>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -332,8 +462,35 @@ export default function AdminTeachersPage() {
           key={isSuperAdmin ? 'sa' : 'ca'}
           open
           onClose={() => setDialogOpen(false)}
-          onCreated={list.reload}
+          onCreated={() => {
+            list.reload();
+            totalLookup.reload();
+            activeLookup.reload();
+            showToast({
+              variant: 'success',
+              title: 'Teacher registered',
+              message: 'Open Manage on the teacher row to upload photo and assign classes.',
+            });
+          }}
           isSuperAdmin={isSuperAdmin}
+        />
+      ) : null}
+
+      {assignTarget ? (
+        <QuickAssignDialog
+          teacher={assignTarget}
+          sessions={sessions.data}
+          classes={classes.data}
+          subjects={subjects.data}
+          onClose={() => setAssignTarget(null)}
+          onAssigned={() => {
+            assignmentsLookup.reload();
+            showToast({
+              variant: 'success',
+              title: 'Assignment created',
+              message: `Updated teaching assignments for ${assignTarget.fullName}.`,
+            });
+          }}
         />
       ) : null}
     </PortalShell>

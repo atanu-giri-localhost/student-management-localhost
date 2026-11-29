@@ -1,8 +1,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getNavItemsForRole } from '@/components/layout/nav-config';
+import {
+  getBottomNavItemsForRole,
+  getMobileDrawerItemsForRole,
+  getNavItemsForRole,
+} from '@/components/layout/nav-config';
+import { BottomNav } from '@/components/layout/bottom-nav';
+import { PortalShell } from '@/components/layout/portal-shell';
+import { Sidebar } from '@/components/layout/sidebar';
 import { requireRole } from '@/lib/auth/session';
+
+vi.mock('next/link', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    default: ({ href, children, ...props }) => h('a', { href, ...props }, children),
+  };
+});
 import { ApiClientError, apiFetch } from '@/lib/http/api-client';
 import {
   CANONICAL_ROLE_ORDER,
@@ -245,5 +261,256 @@ describe('Phase B10 Portal & Navigation Stabilization', () => {
       message: 'Denied',
     });
     expect(new ApiClientError('x', { status: 401 })).toBeInstanceOf(Error);
+  });
+});
+
+const APPROVED_TOP5_BOTTOM_HREFS = {
+  SUPER_ADMIN: [
+    '/admin/dashboard',
+    '/admin/students',
+    '/admin/attendance',
+    '/admin/finance',
+    '/admin/users',
+  ],
+  COACHING_ADMIN: [
+    '/admin/dashboard',
+    '/admin/students',
+    '/admin/attendance',
+    '/admin/finance',
+    '/admin/timetable',
+  ],
+  TEACHER: [
+    '/teacher/dashboard',
+    '/teacher/my-classes',
+    '/teacher/attendance',
+    '/teacher/examinations',
+    '/teacher/timetable',
+  ],
+  STUDENT: [
+    '/student/dashboard',
+    '/student/attendance',
+    '/student/timetable',
+    '/student/results',
+    '/student/performance',
+  ],
+  PARENT: [
+    '/parent/dashboard',
+    '/parent/attendance',
+    '/parent/exam-results',
+    '/parent/timetable',
+    '/parent/fees',
+  ],
+};
+
+describe('Mobile Navigation & Shell Stabilization', () => {
+  it('partitions each role into strictly 5 approved bottom nav items and disjoint mobile drawer items equal to full nav', () => {
+    for (const [role, expectedTop5] of Object.entries(APPROVED_TOP5_BOTTOM_HREFS)) {
+      const fullNavItems = getNavItemsForRole(role);
+      const bottomItems = getBottomNavItemsForRole(role);
+      const drawerItems = getMobileDrawerItemsForRole(role);
+
+      expect(bottomItems).toHaveLength(5);
+      expect(bottomItems.map((item) => item.href)).toEqual(expectedTop5);
+      for (const item of bottomItems) {
+        expect(typeof item.label).toBe('string');
+        expect(item.label.length).toBeGreaterThan(0);
+        expect(typeof item.mobileLabel).toBe('string');
+        expect(item.mobileLabel.length).toBeGreaterThan(0);
+      }
+
+      const bottomHrefs = bottomItems.map((item) => item.href);
+      const drawerHrefs = drawerItems.map((item) => item.href);
+      const fullHrefs = fullNavItems.map((item) => item.href);
+
+      expect(new Set(bottomHrefs).size).toBe(bottomHrefs.length);
+      expect(new Set(drawerHrefs).size).toBe(drawerHrefs.length);
+
+      const drawerHrefSet = new Set(drawerHrefs);
+      const overlappingHrefs = bottomHrefs.filter((href) => drawerHrefSet.has(href));
+      expect(overlappingHrefs).toEqual([]);
+
+      const combinedHrefs = [...bottomHrefs, ...drawerHrefs];
+      expect(combinedHrefs).toHaveLength(fullHrefs.length);
+      expect(new Set(combinedHrefs)).toEqual(new Set(fullHrefs));
+    }
+  });
+
+  it('excludes fee, finance, invoice, and payment links from TEACHER and STUDENT bottom bar and mobile drawer', () => {
+    const forbiddenPattern = /fee|finance|invoice|payment/i;
+
+    for (const role of ['TEACHER', 'STUDENT']) {
+      const mobileItems = [
+        ...getBottomNavItemsForRole(role),
+        ...getMobileDrawerItemsForRole(role),
+      ];
+      expect(mobileItems.length).toBeGreaterThan(0);
+
+      for (const item of mobileItems) {
+        expect(forbiddenPattern.test(item.href)).toBe(false);
+        expect(forbiddenPattern.test(item.label)).toBe(false);
+        if (item.mobileLabel) {
+          expect(forbiddenPattern.test(item.mobileLabel)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('returns empty arrays for unknown, empty, null, undefined, or prototype-key roles', () => {
+    for (const invalidRole of ['UNKNOWN', 'GUEST', '', '   ', null, undefined, 'toString']) {
+      expect(getBottomNavItemsForRole(invalidRole)).toEqual([]);
+      expect(getMobileDrawerItemsForRole(invalidRole)).toEqual([]);
+    }
+  });
+
+  it('renders BottomNav with 5 direct tabs and no More overflow button', () => {
+    const bottomNavPath = path.resolve(process.cwd(), 'src/components/layout/bottom-nav.jsx');
+    const bottomNavSource = fs.readFileSync(bottomNavPath, 'utf8');
+
+    expect(bottomNavSource).toContain('items.slice(0, 5)');
+    expect(bottomNavSource).not.toContain('onOpenMore');
+    expect(bottomNavSource).not.toMatch(/['"]More['"]/);
+
+    for (const [role, expectedTop5] of Object.entries(APPROVED_TOP5_BOTTOM_HREFS)) {
+      const bottomItems = getBottomNavItemsForRole(role);
+      const html = renderToStaticMarkup(
+        createElement(BottomNav, {
+          items: bottomItems,
+          activePath: expectedTop5[0],
+        })
+      );
+
+      const renderedHrefs = [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+      expect(renderedHrefs).toEqual(expectedTop5);
+      for (const item of bottomItems) {
+        expect(html).toContain(item.mobileLabel || item.label);
+      }
+      expect(html).not.toContain('<button');
+      expect(html).not.toMatch(/>\s*More\s*</i);
+    }
+
+    expect(renderToStaticMarkup(createElement(BottomNav, { items: [], activePath: '/' }))).toBe('');
+
+    // Even if more than 5 items are passed defensively, BottomNav caps at 5 direct tabs.
+    const fullAdminHtml = renderToStaticMarkup(
+      createElement(BottomNav, {
+        items: getNavItemsForRole('SUPER_ADMIN'),
+        activePath: '/admin/dashboard',
+      })
+    );
+    const cappedHrefs = [...fullAdminHtml.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+    expect(cappedHrefs).toHaveLength(5);
+    expect(fullAdminHtml).not.toContain('<button');
+  });
+
+  it('wires PortalShell with separate mobileItems and bottomNavItems and keeps Sidebar mobile drawer disjoint from BottomNav', () => {
+    const portalShellPath = path.resolve(process.cwd(), 'src/components/layout/portal-shell.jsx');
+    const portalShellSource = fs.readFileSync(portalShellPath, 'utf8');
+
+    expect(portalShellSource).toContain('getBottomNavItemsForRole');
+    expect(portalShellSource).toContain('getMobileDrawerItemsForRole');
+    expect(portalShellSource).toContain('mobileItems={mobileDrawerItems}');
+    expect(portalShellSource).toContain('items={bottomNavItems}');
+    expect(portalShellSource).not.toContain('onOpenMore');
+
+    for (const role of Object.keys(APPROVED_TOP5_BOTTOM_HREFS)) {
+      const fullItems = getNavItemsForRole(role);
+      const bottomItems = getBottomNavItemsForRole(role);
+      const drawerItems = getMobileDrawerItemsForRole(role);
+
+      const shellHtml = renderToStaticMarkup(
+        createElement(
+          PortalShell,
+          {
+            roleName: role,
+            roleLabel: role,
+            pageTitle: `${role} Dashboard`,
+            activePath: bottomItems[0].href,
+            userLabel: '+919876543210',
+          },
+          createElement('div', null, 'Child content')
+        )
+      );
+
+      const asideMatch = shellHtml.match(/<aside[\s\S]*?<\/aside>/);
+      const bottomNavMatch = shellHtml.match(
+        /<nav[^>]*aria-label="Mobile bottom navigation"[\s\S]*?<\/nav>/
+      );
+      expect(asideMatch).not.toBeNull();
+      expect(bottomNavMatch).not.toBeNull();
+
+      const asideHrefs = [...asideMatch[0].matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+      const bottomNavHrefs = [...bottomNavMatch[0].matchAll(/href="([^"]+)"/g)].map(
+        (match) => match[1]
+      );
+
+      expect(asideHrefs).toEqual(fullItems.map((item) => item.href));
+      expect(bottomNavHrefs).toEqual(bottomItems.map((item) => item.href));
+      expect(shellHtml).toContain('aria-label="Open navigation menu"');
+      expect(bottomNavMatch[0]).not.toContain('<button');
+      expect(bottomNavMatch[0]).not.toMatch(/>\s*More\s*</i);
+
+      const sidebarDrawerHtml = renderToStaticMarkup(
+        createElement(Sidebar, {
+          items: fullItems,
+          mobileItems: drawerItems,
+          activePath: bottomItems[0].href,
+          roleLabel: role,
+          openMobile: true,
+          onCloseMobile: () => {},
+        })
+      );
+
+      const desktopNavMatch = sidebarDrawerHtml.match(/<aside[\s\S]*?<\/aside>/);
+      const mobileDialogMatch = sidebarDrawerHtml.match(/role="dialog"[\s\S]*$/);
+      expect(desktopNavMatch).not.toBeNull();
+      expect(mobileDialogMatch).not.toBeNull();
+
+      const desktopHrefs = [...desktopNavMatch[0].matchAll(/href="([^"]+)"/g)].map(
+        (match) => match[1]
+      );
+      const mobileDialogHrefs = [...mobileDialogMatch[0].matchAll(/href="([^"]+)"/g)].map(
+        (match) => match[1]
+      );
+
+      expect(desktopHrefs).toEqual(fullItems.map((item) => item.href));
+      expect(mobileDialogHrefs).toEqual(drawerItems.map((item) => item.href));
+
+      const bottomHrefSet = new Set(bottomItems.map((item) => item.href));
+      expect(mobileDialogHrefs.some((href) => bottomHrefSet.has(href))).toBe(false);
+    }
+
+    const emptyShellHtml = renderToStaticMarkup(
+      createElement(
+        PortalShell,
+        {
+          roleName: '',
+          pageTitle: 'Portal Selector',
+          activePath: '/dashboard',
+        },
+        createElement('div', null, 'Select portal')
+      )
+    );
+    expect(emptyShellHtml).not.toContain('aria-label="Open navigation menu"');
+    expect(emptyShellHtml).not.toContain('aria-label="Mobile bottom navigation"');
+  });
+
+  it('confirms teacher and parent dashboards contain no QUICK_LINKS duplicate navigation cards', () => {
+    const teacherDashboardPath = path.resolve(
+      process.cwd(),
+      'src/app/teacher/dashboard/page.jsx'
+    );
+    const parentDashboardPath = path.resolve(
+      process.cwd(),
+      'src/app/parent/dashboard/page.jsx'
+    );
+
+    const teacherSource = fs.readFileSync(teacherDashboardPath, 'utf8');
+    const parentSource = fs.readFileSync(parentDashboardPath, 'utf8');
+
+    for (const source of [teacherSource, parentSource]) {
+      expect(source).not.toMatch(/QUICK_LINKS/);
+      expect(source).not.toMatch(/Quick Links/);
+      expect(source).not.toContain('lg:hidden');
+    }
   });
 });

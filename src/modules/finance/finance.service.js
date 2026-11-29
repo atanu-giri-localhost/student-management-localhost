@@ -1,8 +1,9 @@
-import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
-import { nowIso } from '@/lib/dates/format';
+import { D1_BINDINGS, getDomainDb, resolveWorkerEnv } from '@/lib/cloudflare/bindings';
+import { nowIso, todayIsoDate } from '@/lib/dates/format';
 import { assertIntegerPaise, deriveInvoiceStatus, sumPaise } from '@/lib/money/format';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
+  buildCreateInvoiceStatements,
   createAdjustmentBatch,
   createAllocationBatch,
   createFeeComponentBatch,
@@ -11,6 +12,8 @@ import {
   createPaymentBatch,
   createStudentFeeAssignmentBatch,
   findAdjustmentById,
+  findClassFeeStructuresForBilling,
+  findExistingBilledStudentIds,
   findFeeComponentById,
   findFeeStructureById,
   findInvoiceById,
@@ -20,6 +23,7 @@ import {
   findResolvedFeeItemsForEnrollment,
   findReversalById,
   findStudentFeeAssignmentById,
+  findStudentFeeAssignmentsByEnrollmentIds,
   getInvoiceLedgerTotals,
   getStudentBalanceAggregate,
   listAdjustmentsPaginated,
@@ -37,6 +41,34 @@ import {
   updateStudentFeeAssignmentBatch,
   voidAdjustmentBatch,
 } from '@/modules/finance/finance.repository';
+
+const MAX_IN_BIND_PARAMS = 85;
+const MAX_FINANCE_BATCH_STATEMENTS = 250;
+
+function extractAuditIp(meta) {
+  return meta?.ipAddress ?? meta?.clientIp ?? null;
+}
+
+function buildPlaceholders(count) {
+  return Array.from({ length: count }, () => '?').join(', ');
+}
+
+function chunkArray(items, size) {
+  const chunks = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+async function resolveOptionalStudentsDb(workerEnv) {
+  try {
+    const resolvedEnv = workerEnv ?? (await resolveWorkerEnv());
+    return getDomainDb(resolvedEnv, D1_BINDINGS.STUDENTS);
+  } catch {
+    return null;
+  }
+}
 
 export class FinanceServiceError extends Error {
   constructor(code, message, status) {
@@ -135,7 +167,7 @@ export async function getFeeComponentByIdService(dbFinance, id) {
   return item;
 }
 
-export async function createFeeComponentService(dbFinance, actorSession, input, meta) {
+export async function createFeeComponentService(dbFinance, actorSession, input, meta = {}) {
   const id = crypto.randomUUID();
   const auditStatement = createAuditOutboxStatement(dbFinance, {
     actorUserId: actorSession.userId,
@@ -143,8 +175,8 @@ export async function createFeeComponentService(dbFinance, actorSession, input, 
     entityType: 'FEE_COMPONENT',
     entityId: id,
     newValues: input,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: nowIso(),
   });
   try {
@@ -158,7 +190,7 @@ export async function createFeeComponentService(dbFinance, actorSession, input, 
   return await findFeeComponentById(dbFinance, id);
 }
 
-export async function updateFeeComponentService(dbFinance, actorSession, id, input, meta) {
+export async function updateFeeComponentService(dbFinance, actorSession, id, input, meta = {}) {
   const existing = await getFeeComponentByIdService(dbFinance, id);
   const auditStatement = createAuditOutboxStatement(dbFinance, {
     actorUserId: actorSession.userId,
@@ -167,8 +199,8 @@ export async function updateFeeComponentService(dbFinance, actorSession, id, inp
     entityId: id,
     oldValues: existing,
     newValues: input,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: nowIso(),
   });
   await updateFeeComponentBatch(dbFinance, { id, fields: input, auditStatement });
@@ -191,7 +223,7 @@ export async function getFeeStructureByIdService(dbFinance, id) {
   return item;
 }
 
-export async function createFeeStructureService(dbFinance, workerEnv, actorSession, input, meta) {
+export async function createFeeStructureService(dbFinance, workerEnv, actorSession, input, meta = {}) {
   await validateAcademicSessionAndClass(workerEnv, input.academicSessionId, input.classId);
   await getFeeComponentByIdService(dbFinance, input.feeComponentId);
   assertIntegerPaise(input.defaultAmountPaise, { allowNegative: false, allowZero: true, label: 'defaultAmountPaise' });
@@ -205,8 +237,8 @@ export async function createFeeStructureService(dbFinance, workerEnv, actorSessi
     entityType: 'FEE_STRUCTURE',
     entityId: id,
     newValues: { ...input, effectiveFrom },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: timestamp,
   });
 
@@ -224,7 +256,7 @@ export async function createFeeStructureService(dbFinance, workerEnv, actorSessi
   return await findFeeStructureById(dbFinance, id);
 }
 
-export async function updateFeeStructureService(dbFinance, actorSession, id, input, meta) {
+export async function updateFeeStructureService(dbFinance, actorSession, id, input, meta = {}) {
   const existing = await getFeeStructureByIdService(dbFinance, id);
   const auditStatement = createAuditOutboxStatement(dbFinance, {
     actorUserId: actorSession.userId,
@@ -233,8 +265,8 @@ export async function updateFeeStructureService(dbFinance, actorSession, id, inp
     entityId: id,
     oldValues: { defaultAmountPaise: existing.defaultAmountPaise, effectiveFrom: existing.effectiveFrom },
     newValues: input,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: nowIso(),
   });
   await updateFeeStructureBatch(dbFinance, { id, fields: input, auditStatement });
@@ -250,13 +282,14 @@ export async function listStudentFeeAssignmentsService(dbFinance, query) {
   });
 }
 
-export async function getStudentFeeAssignmentByIdService(dbFinance, id) {
-  const item = await findStudentFeeAssignmentById(dbFinance, id);
+export async function getStudentFeeAssignmentByIdService(dbFinance, id, workerEnv) {
+  const dbStudents = await resolveOptionalStudentsDb(workerEnv);
+  const item = await findStudentFeeAssignmentById(dbFinance, id, dbStudents);
   if (!item) throw new FinanceServiceError('NOT_FOUND', 'Student fee assignment not found.', 404);
   return item;
 }
 
-export async function createStudentFeeAssignmentService(dbFinance, workerEnv, actorSession, input, meta) {
+export async function createStudentFeeAssignmentService(dbFinance, workerEnv, actorSession, input, meta = {}) {
   await validateStudentAndEnrollment(workerEnv, null, input.enrollmentId);
   await getFeeComponentByIdService(dbFinance, input.feeComponentId);
   assertIntegerPaise(input.customAmountPaise, { allowNegative: false, allowZero: true, label: 'customAmountPaise' });
@@ -268,8 +301,8 @@ export async function createStudentFeeAssignmentService(dbFinance, workerEnv, ac
     entityType: 'STUDENT_FEE_ASSIGNMENT',
     entityId: id,
     newValues: input,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: nowIso(),
   });
 
@@ -284,11 +317,12 @@ export async function createStudentFeeAssignmentService(dbFinance, workerEnv, ac
     }
     throw err;
   }
-  return await findStudentFeeAssignmentById(dbFinance, id);
+  const dbStudents = await resolveOptionalStudentsDb(workerEnv);
+  return await findStudentFeeAssignmentById(dbFinance, id, dbStudents);
 }
 
-export async function updateStudentFeeAssignmentService(dbFinance, actorSession, id, input, meta) {
-  const existing = await getStudentFeeAssignmentByIdService(dbFinance, id);
+export async function updateStudentFeeAssignmentService(dbFinance, actorSession, id, input, meta = {}) {
+  const existing = await getStudentFeeAssignmentByIdService(dbFinance, id, meta?.workerEnv);
   const auditStatement = createAuditOutboxStatement(dbFinance, {
     actorUserId: actorSession.userId,
     action: 'UPDATE',
@@ -296,19 +330,52 @@ export async function updateStudentFeeAssignmentService(dbFinance, actorSession,
     entityId: id,
     oldValues: { customAmountPaise: existing.customAmountPaise, reason: existing.reason },
     newValues: input,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: nowIso(),
   });
   await updateStudentFeeAssignmentBatch(dbFinance, { id, fields: input, auditStatement });
-  return await findStudentFeeAssignmentById(dbFinance, id);
+  const dbStudents = await resolveOptionalStudentsDb(meta?.workerEnv);
+  return await findStudentFeeAssignmentById(dbFinance, id, dbStudents);
 }
 
 // Invoices
-export async function listInvoicesService(dbFinance, query) {
+export async function listInvoicesService(dbFinance, query, workerEnv) {
+  let enrollmentIds;
+  if (query.classId) {
+    const resolvedEnv = workerEnv ?? (await resolveWorkerEnv());
+    let dbStudents;
+    try {
+      dbStudents = getDomainDb(resolvedEnv, D1_BINDINGS.STUDENTS);
+    } catch {
+      throw new FinanceServiceError('DB_UNAVAILABLE', 'Students validation database is unavailable.', 503);
+    }
+    const whereEnr = ['class_id = ?'];
+    const enrParams = [query.classId];
+    if (query.studentId) {
+      whereEnr.push('student_id = ?');
+      enrParams.push(query.studentId);
+    }
+    const enrRes = await dbStudents
+      .prepare(`SELECT id FROM enrollments WHERE ${whereEnr.join(' AND ')}`)
+      .bind(...enrParams)
+      .all();
+    enrollmentIds = (enrRes.results || []).map((r) => r.id);
+    if (query.enrollmentId) {
+      enrollmentIds = enrollmentIds.includes(query.enrollmentId) ? [query.enrollmentId] : [];
+    }
+    if (enrollmentIds.length === 0) {
+      return { total: 0, totalOutstandingPaise: 0, invoices: [] };
+    }
+  }
+
   return await listInvoicesPaginated(dbFinance, {
     studentId: query.studentId,
     enrollmentId: query.enrollmentId,
+    enrollmentIds,
+    overdue: query.overdue,
+    onlyOutstanding: query.onlyOutstanding,
+    today: query.today,
     status: query.status,
     billingYear: query.billingYear,
     billingMonth: query.billingMonth,
@@ -323,7 +390,7 @@ export async function getInvoiceByIdService(dbFinance, id) {
   return inv;
 }
 
-export async function generateInvoiceService(dbFinance, workerEnv, actorSession, input, meta) {
+export async function generateInvoiceService(dbFinance, workerEnv, actorSession, input, meta = {}) {
   const enrollment = await validateStudentAndEnrollment(workerEnv, input.studentId, input.enrollmentId);
   if (enrollment.enrollmentStatus !== 'ACTIVE') {
     throw new FinanceServiceError('VALIDATION_ERROR', 'Invoices can only be generated for ACTIVE enrollments.', 400);
@@ -383,8 +450,8 @@ export async function generateInvoiceService(dbFinance, workerEnv, actorSession,
       billingYear: input.billingYear,
       totalAmountPaise,
     },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: timestamp,
   });
 
@@ -420,11 +487,239 @@ export async function generateInvoiceService(dbFinance, workerEnv, actorSession,
   return await findInvoiceById(dbFinance, invoiceId);
 }
 
+export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSession, input, meta = {}) {
+  await validateAcademicSessionAndClass(workerEnv, input.academicSessionId, input.classId);
+
+  let dbStudents;
+  try {
+    dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
+  } catch {
+    throw new FinanceServiceError('DB_UNAVAILABLE', 'Students validation database is unavailable.', 503);
+  }
+
+  const rawEnrollments = [];
+  if (Array.isArray(input.studentIds) && input.studentIds.length > 0) {
+    const requestedStudentIds = [...new Set(input.studentIds)];
+    for (const chunk of chunkArray(requestedStudentIds, MAX_IN_BIND_PARAMS)) {
+      const placeholders = buildPlaceholders(chunk.length);
+      const res = await dbStudents
+        .prepare(
+          `SELECT id, student_id
+           FROM enrollments
+           WHERE academic_session_id = ?
+             AND class_id = ?
+             AND enrollment_status = 'ACTIVE'
+             AND student_id IN (${placeholders})
+           ORDER BY created_at ASC`
+        )
+        .bind(input.academicSessionId, input.classId, ...chunk)
+        .all();
+      for (const row of res.results || []) {
+        rawEnrollments.push(row);
+      }
+    }
+  } else {
+    const res = await dbStudents
+      .prepare(
+        `SELECT id, student_id
+         FROM enrollments
+         WHERE academic_session_id = ?
+           AND class_id = ?
+           AND enrollment_status = 'ACTIVE'
+         ORDER BY created_at ASC`
+      )
+      .bind(input.academicSessionId, input.classId)
+      .all();
+    for (const row of res.results || []) {
+      rawEnrollments.push(row);
+    }
+  }
+
+  const enrollments = [];
+  const seenEnrollmentStudents = new Set();
+  for (const row of rawEnrollments) {
+    if (seenEnrollmentStudents.has(row.student_id)) continue;
+    seenEnrollmentStudents.add(row.student_id);
+    enrollments.push({ id: row.id, studentId: row.student_id });
+  }
+
+  if (enrollments.length === 0) {
+    return { generatedCount: 0, skippedCount: 0, invoices: [] };
+  }
+
+  const feeStructures = await findClassFeeStructuresForBilling(dbFinance, {
+    academicSessionId: input.academicSessionId,
+    classId: input.classId,
+    invoiceType: input.invoiceType,
+  });
+  if (feeStructures.length === 0) {
+    throw new FinanceServiceError(
+      'VALIDATION_ERROR',
+      'No fee structures configured for this class, session, and invoice type.',
+      400
+    );
+  }
+
+  const existingBilledStudents = await findExistingBilledStudentIds(dbFinance, {
+    studentIds: enrollments.map((e) => e.studentId),
+    billingMonth: input.billingMonth,
+    billingYear: input.billingYear,
+    invoiceType: input.invoiceType,
+  });
+
+  const toGenerate = [];
+  let skippedCount = 0;
+  for (const enr of enrollments) {
+    if (existingBilledStudents.has(enr.studentId)) {
+      skippedCount += 1;
+    } else {
+      toGenerate.push(enr);
+    }
+  }
+
+  if (toGenerate.length === 0) {
+    return { generatedCount: 0, skippedCount, invoices: [] };
+  }
+
+  const overrides = await findStudentFeeAssignmentsByEnrollmentIds(
+    dbFinance,
+    toGenerate.map((e) => e.id)
+  );
+
+  const timestamp = nowIso();
+  const today = todayIsoDate();
+  const monthStr = `${input.billingYear}-${String(input.billingMonth).padStart(2, '0')}`;
+  const billingDatePrefix = `${monthStr}-01`;
+  const usedNumbers = new Set();
+  const auditIp = extractAuditIp(meta);
+  const requestId = meta?.requestId ?? null;
+
+  const generatedInvoices = [];
+  let currentBatch = [];
+
+  const flushBatch = async () => {
+    if (currentBatch.length === 0) return;
+    await dbFinance.batch(currentBatch);
+    currentBatch = [];
+  };
+
+  try {
+    for (const enr of toGenerate) {
+      const items = feeStructures.map((fs) => {
+        const overrideKey = `${enr.id}:${fs.feeComponentId}`;
+        const amountPaise = overrides.has(overrideKey)
+          ? overrides.get(overrideKey)
+          : fs.defaultAmountPaise;
+        assertIntegerPaise(amountPaise, { allowNegative: false, allowZero: true, label: 'amountPaise' });
+        return {
+          id: crypto.randomUUID(),
+          feeComponentId: fs.feeComponentId,
+          componentCode: fs.componentCode,
+          componentName: fs.componentName,
+          description: `${fs.componentName} - ${monthStr}`,
+          amountPaise,
+        };
+      });
+
+      const totalAmountPaise = sumPaise(items.map((i) => i.amountPaise));
+      const status = totalAmountPaise === 0 ? 'PAID' : 'UNPAID';
+      const invoiceId = crypto.randomUUID();
+      let invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
+      while (usedNumbers.has(invoiceNumber)) {
+        invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
+      }
+      usedNumbers.add(invoiceNumber);
+
+      const invoiceRecord = {
+        id: invoiceId,
+        invoiceNumber,
+        studentId: enr.studentId,
+        enrollmentId: enr.id,
+        billingMonth: input.billingMonth,
+        billingYear: input.billingYear,
+        invoiceType: input.invoiceType,
+        totalAmountPaise,
+        dueDate: input.dueDate,
+        status,
+        createdAt: timestamp,
+      };
+
+      const auditStatement = createAuditOutboxStatement(dbFinance, {
+        actorUserId: actorSession.userId,
+        action: 'CREATE',
+        entityType: 'INVOICE',
+        entityId: invoiceId,
+        newValues: {
+          invoiceNumber,
+          studentId: enr.studentId,
+          enrollmentId: enr.id,
+          billingMonth: input.billingMonth,
+          billingYear: input.billingYear,
+          invoiceType: input.invoiceType,
+          totalAmountPaise,
+          bulk: true,
+        },
+        ipAddress: auditIp,
+        requestId,
+        createdAt: timestamp,
+      });
+
+      const stmts = buildCreateInvoiceStatements(dbFinance, {
+        invoice: invoiceRecord,
+        items,
+        auditStatement,
+      });
+
+      if (currentBatch.length > 0 && currentBatch.length + stmts.length > MAX_FINANCE_BATCH_STATEMENTS) {
+        await flushBatch();
+      }
+      currentBatch.push(...stmts);
+
+      generatedInvoices.push({
+        ...invoiceRecord,
+        paidPaise: 0,
+        adjustmentsPaise: 0,
+        netPayablePaise: totalAmountPaise,
+        outstandingPaise: totalAmountPaise,
+        isOverdue: totalAmountPaise > 0 && input.dueDate < today,
+        items: items.map((it) => ({
+          id: it.id,
+          feeComponentId: it.feeComponentId,
+          componentCode: it.componentCode,
+          componentName: it.componentName,
+          description: it.description,
+          amountPaise: it.amountPaise,
+        })),
+      });
+    }
+
+    await flushBatch();
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+      throw new FinanceServiceError(
+        'CONFLICT',
+        'One or more invoices already exist for this billing period and invoice type.',
+        409
+      );
+    }
+    throw err;
+  }
+
+  return {
+    generatedCount: generatedInvoices.length,
+    skippedCount,
+    invoices: generatedInvoices,
+  };
+}
+
 // Payments & Allocations
 export async function listPaymentsService(dbFinance, query) {
   return await listPaymentsPaginated(dbFinance, {
     studentId: query.studentId,
     status: query.status,
+    paymentMethod: query.paymentMethod,
+    fromDate: query.fromDate,
+    toDate: query.toDate,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
@@ -436,7 +731,7 @@ export async function getPaymentByIdService(dbFinance, id) {
   return payment;
 }
 
-export async function createPaymentService(dbFinance, workerEnv, actorSession, input, meta) {
+export async function createPaymentService(dbFinance, workerEnv, actorSession, input, meta = {}) {
   await validateStudentExists(workerEnv, input.studentId);
   assertIntegerPaise(input.amountPaidPaise, { allowNegative: false, allowZero: false, label: 'amountPaidPaise' });
 
@@ -510,8 +805,8 @@ export async function createPaymentService(dbFinance, workerEnv, actorSession, i
       receiptNumber: receipt?.receiptNumber ?? null,
       allocatedInvoiceIds: allocations.map((a) => a.invoiceId),
     },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: timestamp,
   });
 
@@ -554,7 +849,7 @@ export async function listAllocationsService(dbFinance, query) {
   });
 }
 
-export async function createAllocationService(dbFinance, actorSession, input, meta) {
+export async function createAllocationService(dbFinance, actorSession, input, meta = {}) {
   assertIntegerPaise(input.allocatedAmountPaise, { allowNegative: false, allowZero: false, label: 'allocatedAmountPaise' });
   const payment = await getPaymentByIdService(dbFinance, input.paymentId);
   if (payment.status !== 'POSTED') {
@@ -594,8 +889,8 @@ export async function createAllocationService(dbFinance, actorSession, input, me
     entityType: 'PAYMENT_ALLOCATION',
     entityId: allocationId,
     newValues: input,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: timestamp,
   });
 
@@ -638,7 +933,7 @@ export async function getAdjustmentByIdService(dbFinance, id) {
   return item;
 }
 
-export async function createAdjustmentService(dbFinance, workerEnv, actorSession, input, meta) {
+export async function createAdjustmentService(dbFinance, workerEnv, actorSession, input, meta = {}) {
   await validateStudentAndEnrollment(workerEnv, input.studentId, input.enrollmentId);
   assertIntegerPaise(input.amountPaise, { allowNegative: true, allowZero: false, label: 'amountPaise' });
   const invoice = await getInvoiceByIdService(dbFinance, input.invoiceId);
@@ -663,8 +958,8 @@ export async function createAdjustmentService(dbFinance, workerEnv, actorSession
     entityType: 'FEE_ADJUSTMENT',
     entityId: adjustmentId,
     newValues: input,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: timestamp,
   });
 
@@ -674,7 +969,7 @@ export async function createAdjustmentService(dbFinance, workerEnv, actorSession
         id: adjustmentId,
         ...input,
         approvedByUserId: actorSession.userId,
-        requestId: meta.requestId,
+        requestId: meta?.requestId ?? null,
         createdAt: timestamp,
       },
       invoiceStatusUpdate: { invoiceId: invoice.id, status: nextStatus },
@@ -690,7 +985,7 @@ export async function createAdjustmentService(dbFinance, workerEnv, actorSession
   return await findAdjustmentById(dbFinance, adjustmentId);
 }
 
-export async function voidAdjustmentService(dbFinance, actorSession, id, voidReason, meta) {
+export async function voidAdjustmentService(dbFinance, actorSession, id, voidReason, meta = {}) {
   const existing = await getAdjustmentByIdService(dbFinance, id);
   if (existing.status === 'VOIDED') {
     throw new FinanceServiceError('CONFLICT', 'Fee adjustment is already voided.', 409);
@@ -710,8 +1005,8 @@ export async function voidAdjustmentService(dbFinance, actorSession, id, voidRea
     entityId: id,
     oldValues: { status: 'POSTED' },
     newValues: { status: 'VOIDED', voidReason },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: timestamp,
   });
 
@@ -742,7 +1037,7 @@ export async function getReversalByIdService(dbFinance, id) {
   return item;
 }
 
-export async function reversePaymentService(dbFinance, actorSession, input, meta) {
+export async function reversePaymentService(dbFinance, actorSession, input, meta = {}) {
   const payment = await getPaymentByIdService(dbFinance, input.paymentId);
   if (payment.status === 'REVERSED' || payment.reversal) {
     throw new FinanceServiceError('CONFLICT', 'Payment has already been reversed.', 409);
@@ -783,8 +1078,8 @@ export async function reversePaymentService(dbFinance, actorSession, input, meta
       reversedAmountPaise: payment.amountPaidPaise,
       reason: input.reason,
     },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    ipAddress: extractAuditIp(meta),
+    requestId: meta?.requestId ?? null,
     createdAt: timestamp,
   });
 
@@ -797,7 +1092,7 @@ export async function reversePaymentService(dbFinance, actorSession, input, meta
         reason: input.reason,
         idempotencyKey: input.idempotencyKey ?? null,
         reversedByUserId: actorSession.userId,
-        requestId: meta.requestId,
+        requestId: meta?.requestId ?? null,
         createdAt: timestamp,
       },
       invoiceStatusUpdates,

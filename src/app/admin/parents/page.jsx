@@ -1,24 +1,26 @@
 'use client';
 
-import { useState } from 'react';
-import { ErrorBanner } from '@/components/data-display/error-banner';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
+import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { ListControls } from '@/components/layout/list-controls';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { SectionHeader } from '@/components/layout/SectionHeader';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { useSession } from '@/lib/auth/use-session';
-import { useApiList } from '@/lib/auth/use-api-list';
-import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
-import { ListControls } from '@/components/layout/list-controls';
+import { usePaginatedList } from '@/lib/auth/use-paginated-list';
+import { useSession } from '@/lib/auth/use-session';
+import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
 const EMPTY_FORM = {
@@ -203,7 +205,7 @@ function EditParentDialog({ parent, open, onClose, onSaved }) {
             <Input id="ep-name" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} required />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="ep-phone">Phone</Label>
+            <Label htmlFor="ep-phone">Contact Phone</Label>
             <Input id="ep-phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} required placeholder="+91…" />
           </div>
           <div className="space-y-1.5">
@@ -219,6 +221,9 @@ function EditParentDialog({ parent, open, onClose, onSaved }) {
             </Select>
           </div>
         </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Updates guardian contact info in DB_STUDENTS. To change WhatsApp OTP login phone, edit the linked account in Users &amp; Admins.
+        </p>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : 'Save Changes'}</Button>
@@ -229,11 +234,43 @@ function EditParentDialog({ parent, open, onClose, onSaved }) {
 }
 
 function LinkStudentDialog({ parent, open, onClose, onLinked }) {
-  const students = useApiList(open ? '/api/v1/students?pageSize=100' : null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [studentResults, setStudentResults] = useState([]);
+  const [searching, setSearching] = useState(false);
   const [studentId, setStudentId] = useState('');
   const [isPrimary, setIsPrimary] = useState(true);
   const [verificationStatus, setVerificationStatus] = useState('VERIFIED');
   const { submit, loading, errorMsg } = useApiSubmit('POST');
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
+    return () => clearTimeout(id);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    let cancelled = false;
+    async function run() {
+      setSearching(true);
+      try {
+        const qs = new URLSearchParams({ page: '1', pageSize: '25' });
+        if (debouncedSearch) qs.set('search', debouncedSearch);
+        const res = await apiFetch(`/api/v1/students?${qs.toString()}`);
+        if (!cancelled) {
+          setStudentResults(Array.isArray(res?.data) ? res.data : []);
+        }
+      } catch {
+        if (!cancelled) setStudentResults([]);
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, debouncedSearch]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -245,6 +282,7 @@ function LinkStudentDialog({ parent, open, onClose, onLinked }) {
         verificationStatus,
       });
       setStudentId('');
+      setSearchTerm('');
       onLinked?.();
       onClose();
     } catch {
@@ -257,21 +295,31 @@ function LinkStudentDialog({ parent, open, onClose, onLinked }) {
       <form onSubmit={handleSubmit} className="space-y-4">
         {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
         <div className="space-y-1.5">
+          <Label htmlFor="lsearch">Search Students (name or admission number)</Label>
+          <Input
+            id="lsearch"
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search across all students…"
+          />
+        </div>
+        <div className="space-y-1.5">
           <Label htmlFor="lstudent">Student</Label>
           <Select id="lstudent" value={studentId} onChange={(e) => setStudentId(e.target.value)} required>
             <option value="">Select a student…</option>
-            {students.data.map((s) => (
+            {studentResults.map((s) => (
               <option key={s.id} value={s.id}>{s.fullName} ({s.admissionNumber})</option>
             ))}
           </Select>
-          {students.loading ? <p className="text-xs text-slate-500">Loading students…</p> : null}
+          {searching ? <p className="text-xs text-slate-500">Searching students…</p> : null}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="lstatus">Verification</Label>
             <Select id="lstatus" value={verificationStatus} onChange={(e) => setVerificationStatus(e.target.value)}>
-              <option>VERIFIED</option>
-              <option>PENDING</option>
+              <option value="VERIFIED">VERIFIED</option>
+              <option value="PENDING">PENDING</option>
             </Select>
           </div>
           <div className="space-y-1.5">
@@ -291,18 +339,212 @@ function LinkStudentDialog({ parent, open, onClose, onLinked }) {
   );
 }
 
+function LinkedChildrenDialog({ parent, open, onClose, onChanged, onOpenLink }) {
+  const parentId = parent?.id || '';
+  const [detail, setDetail] = useState(null);
+  const [loading, setLoading] = useState(Boolean(open && parentId));
+  const [errorMsg, setErrorMsg] = useState('');
+  const [busyStudentId, setBusyStudentId] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
+
+  function loadDetail() {
+    if (!open || !parentId) return;
+    setLoading(true);
+    setErrorMsg('');
+    setReloadTick((t) => t + 1);
+  }
+
+  useEffect(() => {
+    if (!open || !parentId) return undefined;
+    let cancelled = false;
+    apiFetch(`/api/v1/parents/${parentId}`)
+      .then((res) => {
+        if (cancelled) return;
+        setDetail(res?.data ?? null);
+        setErrorMsg('');
+      })
+      .catch((err) => {
+        if (!cancelled) setErrorMsg(err?.message || 'Unable to load linked children.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, parentId, reloadTick]);
+
+  async function handlePatchLink(child, patch) {
+    if (!parentId || !child?.studentId) return;
+    setBusyStudentId(child.studentId);
+    setErrorMsg('');
+    try {
+      await apiFetch(`/api/v1/parents/${parentId}/students/${child.studentId}`, {
+        method: 'PATCH',
+        body: patch,
+      });
+      loadDetail();
+      onChanged?.();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to update child link.');
+    } finally {
+      setBusyStudentId('');
+    }
+  }
+
+  async function handleUnlink(child) {
+    if (!parentId || !child?.studentId) return;
+    setBusyStudentId(child.studentId);
+    setErrorMsg('');
+    try {
+      await apiFetch(`/api/v1/parents/${parentId}/students/${child.studentId}`, {
+        method: 'DELETE',
+      });
+      loadDetail();
+      onChanged?.();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to unlink student.');
+    } finally {
+      setBusyStudentId('');
+    }
+  }
+
+  const children = Array.isArray(detail?.children) ? detail.children : [];
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Linked Children"
+      description={parent ? `Manage student links and verification status for ${parent.fullName}.` : ''}
+      className="max-w-2xl"
+    >
+      <div className="space-y-4">
+        {errorMsg ? <ErrorBanner title="Action failed" message={errorMsg} onRetry={loadDetail} /> : null}
+        {loading ? (
+          <LoadingSkeleton rows={3} />
+        ) : children.length === 0 ? (
+          <EmptyState
+            title="No students linked"
+            description="Link a student to grant this guardian Parent Portal access."
+            action={
+              onOpenLink ? (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    onClose();
+                    onOpenLink(parent);
+                  }}
+                >
+                  Link Student
+                </Button>
+              ) : null
+            }
+          />
+        ) : (
+          <div className="space-y-2.5">
+            {children.map((child) => {
+              const busy = busyStudentId === child.studentId;
+              const isVerified = child.verificationStatus === 'VERIFIED';
+              return (
+                <div
+                  key={child.linkId || child.studentId}
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center dark:border-slate-700"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/admin/students/${child.studentId}`}
+                        className="text-sm font-semibold text-slate-900 hover:text-blue-600 hover:underline dark:text-slate-100 dark:hover:text-blue-400"
+                      >
+                        {child.fullName}
+                      </Link>
+                      <Badge variant={isVerified ? 'success' : 'warning'}>
+                        {child.verificationStatus}
+                      </Badge>
+                      <Badge variant={child.isPrimary ? 'info' : 'default'}>
+                        {child.isPrimary ? 'Primary' : 'Secondary'}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                      {child.admissionNumber} · {child.lifecycleStatus}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        handlePatchLink(child, {
+                          verificationStatus: isVerified ? 'PENDING' : 'VERIFIED',
+                        })
+                      }
+                    >
+                      {isVerified ? 'Set Pending' : 'Verify'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => handlePatchLink(child, { isPrimary: !child.isPrimary })}
+                    >
+                      {child.isPrimary ? 'Unset Primary' : 'Make Primary'}
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => handleUnlink(child)}
+                    >
+                      Unlink
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex justify-between gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              onClose();
+              onOpenLink?.(parent);
+            }}
+          >
+            Link Another Student
+          </Button>
+          <Button type="button" variant="outline" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 export default function AdminParentsPage() {
-  const { sessionData, loading: sessionLoading, errorMsg: sessionError, switchingPortal, handleRetry, handleLogout, switchPortal } = useSession({ portalKey: 'admin' });
+  const {
+    sessionData,
+    loading: sessionLoading,
+    errorMsg: sessionError,
+    switchingPortal,
+    handleRetry,
+    handleLogout,
+    switchPortal,
+  } = useSession({ portalKey: 'admin' });
   const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
   const list = usePaginatedList(isAuthorized ? '/api/v1/parents' : null, { search: true, pageSize: 25 });
   const parents = list.data;
   const [registerOpen, setRegisterOpen] = useState(false);
   const [linkTarget, setLinkTarget] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
+  const [childrenTarget, setChildrenTarget] = useState(null);
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
         <LoadingSkeleton rows={4} />
       </main>
     );
@@ -310,8 +552,12 @@ export default function AdminParentsPage() {
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
-        <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+        <ErrorBanner
+          title="Session check failed"
+          message={sessionError || 'Please sign in again.'}
+          onRetry={handleRetry}
+        />
       </main>
     );
   }
@@ -319,6 +565,7 @@ export default function AdminParentsPage() {
   const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
   const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
   const canManage = isAuthorized;
+  const linkedOnPage = parents.filter((p) => Number(p.linkedChildrenCount ?? 0) > 0).length;
 
   return (
     <PortalShell
@@ -341,98 +588,137 @@ export default function AdminParentsPage() {
       >
         <div className="space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHeader title="Parents" description="Manage guardian profiles and link them to students." />
+            <SectionHeader
+              title="Parents"
+              description="Manage guardian profiles, linked children, and verification status."
+              className="mb-0 flex-1 border-b-0 pb-0"
+            />
             {canManage ? (
               <Button onClick={() => setRegisterOpen(true)} className="shrink-0">Register Parent</Button>
             ) : null}
           </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard title="Total Parents" value={list.loading ? '—' : list.total} subtitle="Guardian profiles" />
-          <StatCard title="Loaded" value={list.loading ? '—' : parents.length} subtitle="On this page" />
-          <StatCard title="Source" value="D1" subtitle="DB_STUDENTS" />
-          <StatCard title="Linkage" value="Verified" subtitle="parent_students" />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <StatCard title="Total Parents" value={list.loading ? '—' : list.total} subtitle="Guardian profiles" />
+            <StatCard title="With Children" value={list.loading ? '—' : linkedOnPage} subtitle="On current page" />
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Parent Directory</CardTitle>
+              <CardDescription>Guardian accounts. Inspect or manage linked students and verification status.</CardDescription>
+            </CardHeader>
+            <ListControls
+              searchInput={list.searchInput}
+              onSearchChange={list.setSearchInput}
+              searchPlaceholder="Search by name or phone…"
+              page={list.page}
+              totalPages={list.totalPages}
+              total={list.total}
+              pageSize={list.pageSize}
+              onPageChange={list.setPage}
+              loading={list.loading}
+            />
+            <CardContent className="p-0">
+              {list.loading ? (
+                <div className="p-4"><LoadingSkeleton rows={4} /></div>
+              ) : list.errorMsg ? (
+                <div className="p-4">
+                  <ErrorBanner title="Could not load parents" message={list.errorMsg} onRetry={list.reload} />
+                </div>
+              ) : parents.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState title="No parents" description="Register a parent to create a guardian account." />
+                </div>
+              ) : (
+                <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-full border-collapse text-left text-sm">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                      <tr>
+                        <th className="px-4 py-3">Name</th>
+                        <th className="px-4 py-3">Phone</th>
+                        <th className="px-4 py-3">Email</th>
+                        <th className="px-4 py-3">Relationship</th>
+                        <th className="px-4 py-3">Linked Children</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                      {parents.map((p) => {
+                        const childCount = p.linkedChildrenCount;
+                        return (
+                          <tr key={p.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
+                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{p.fullName}</td>
+                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{p.phoneNormalized}</td>
+                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{p.email || '—'}</td>
+                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{p.relationshipType}</td>
+                            <td className="px-4 py-3">
+                              <Badge variant={Number(childCount) > 0 ? 'info' : 'default'}>
+                                {typeof childCount === 'number' ? `${childCount} linked` : 'View'}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="flex flex-wrap justify-end gap-1.5">
+                                {canManage ? (
+                                  <Button variant="outline" size="sm" onClick={() => setChildrenTarget(p)}>
+                                    Children
+                                  </Button>
+                                ) : null}
+                                {canManage ? (
+                                  <Button variant="outline" size="sm" onClick={() => setEditTarget(p)}>
+                                    Edit
+                                  </Button>
+                                ) : null}
+                                {canManage ? (
+                                  <Button variant="outline" size="sm" onClick={() => setLinkTarget(p)}>
+                                    Link Student
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Parent Directory</CardTitle>
-            <CardDescription>Guardian accounts. Use “Link Student” to connect a child.</CardDescription>
-          </CardHeader>
-          <ListControls
-            searchInput={list.searchInput}
-            onSearchChange={list.setSearchInput}
-            searchPlaceholder="Search by name or phone…"
-            page={list.page}
-            totalPages={list.totalPages}
-            total={list.total}
-            pageSize={list.pageSize}
-            onPageChange={list.setPage}
-            loading={list.loading}
-          />
-          <CardContent className="p-0">
-            {list.loading ? (
-              <div className="p-4"><LoadingSkeleton rows={4} /></div>
-            ) : list.errorMsg ? (
-              <div className="p-4"><ErrorBanner title="Could not load parents" message={list.errorMsg} onRetry={list.reload} /></div>
-            ) : parents.length === 0 ? (
-              <div className="p-4"><EmptyState title="No parents" description="Register a parent to create a guardian account." /></div>
-            ) : (
-              <div className="w-full overflow-x-auto">
-                <table className="w-full min-w-full border-collapse text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                    <tr>
-                      <th className="px-4 py-3">Name</th>
-                      <th className="px-4 py-3">Phone</th>
-                      <th className="px-4 py-3">Email</th>
-                      <th className="px-4 py-3">Relationship</th>
-                      <th className="px-4 py-3 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                    {parents.map((p) => (
-                      <tr key={p.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                        <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{p.fullName}</td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{p.phoneNormalized}</td>
-                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{p.email || '—'}</td>
-                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{p.relationshipType}</td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex justify-end gap-2">
-                            {canManage ? (
-                              <Button variant="outline" size="sm" onClick={() => setEditTarget(p)}>Edit</Button>
-                            ) : null}
-                            {canManage ? (
-                              <Button variant="outline" size="sm" onClick={() => setLinkTarget(p)}>Link Student</Button>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <RegisterParentDialog
-        key={isSuperAdmin ? 'sa' : 'ca'}
-        open={registerOpen}
-        onClose={() => setRegisterOpen(false)}
-        onCreated={list.reload}
-        isSuperAdmin={isSuperAdmin}
-      />
-      {editTarget ? (
-        <EditParentDialog
-          key={editTarget.id}
-          parent={editTarget}
-          open
-          onClose={() => setEditTarget(null)}
-          onSaved={list.reload}
+        <RegisterParentDialog
+          key={isSuperAdmin ? 'sa' : 'ca'}
+          open={registerOpen}
+          onClose={() => setRegisterOpen(false)}
+          onCreated={list.reload}
+          isSuperAdmin={isSuperAdmin}
         />
-      ) : null}
-      <LinkStudentDialog parent={linkTarget} open={Boolean(linkTarget)} onClose={() => setLinkTarget(null)} onLinked={list.reload} />
+        {editTarget ? (
+          <EditParentDialog
+            key={editTarget.id}
+            parent={editTarget}
+            open
+            onClose={() => setEditTarget(null)}
+            onSaved={list.reload}
+          />
+        ) : null}
+        <LinkStudentDialog
+          parent={linkTarget}
+          open={Boolean(linkTarget)}
+          onClose={() => setLinkTarget(null)}
+          onLinked={list.reload}
+        />
+        {childrenTarget ? (
+          <LinkedChildrenDialog
+            key={childrenTarget.id}
+            parent={childrenTarget}
+            open
+            onClose={() => setChildrenTarget(null)}
+            onChanged={list.reload}
+            onOpenLink={(p) => setLinkTarget(p)}
+          />
+        ) : null}
       </PortalRoleGuard>
     </PortalShell>
   );

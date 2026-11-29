@@ -136,7 +136,7 @@ export default function StudentPerformancePage() {
           <Card>
             <CardHeader>
               <CardTitle>Performance Evaluations</CardTitle>
-              <CardDescription>Loaded from GET /api/v1/performance/records</CardDescription>
+              <CardDescription>Test scores and remarks from your teachers.</CardDescription>
             </CardHeader>
             <CardContent>
               {dataLoading ? (

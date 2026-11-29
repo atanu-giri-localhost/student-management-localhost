@@ -28,6 +28,10 @@ function mapTeacherAssignmentRow(row) {
     classId: row.class_id,
     subjectId: row.subject_id,
     responsibilityCategory: row.responsibility_category,
+    className: row.class_name ?? null,
+    classSection: row.class_section ?? null,
+    subjectName: row.subject_name ?? null,
+    subjectCode: row.subject_code ?? null,
     createdAt: row.created_at,
   };
 }
@@ -378,9 +382,13 @@ export async function findActiveTeacherAssignmentsForSession(
     .prepare(
       `SELECT
          ta.id, ta.teacher_profile_id, ta.academic_session_id, ta.class_id,
-         ta.subject_id, ta.responsibility_category, ta.created_at
+         ta.subject_id, ta.responsibility_category, ta.created_at,
+         c.name AS class_name, c.section AS class_section,
+         s.name AS subject_name, s.code AS subject_code
        FROM teacher_assignments ta
        INNER JOIN teacher_profiles tp ON tp.id = ta.teacher_profile_id
+       LEFT JOIN classes c ON c.id = ta.class_id
+       LEFT JOIN subjects s ON s.id = ta.subject_id
        WHERE ta.teacher_profile_id = ?
          AND ta.academic_session_id = ?
          AND tp.employment_status = 'ACTIVE'
@@ -402,6 +410,40 @@ export async function findActiveTeacherAssignmentsForSession(
  * @returns {Promise<boolean>}
  */
 export async function hasActiveTeacherClassAssignment(
+  dbAcademics,
+  teacherProfileId,
+  academicSessionId,
+  classId
+) {
+  const row = await dbAcademics
+    .prepare(
+      `SELECT 1 AS ok
+       FROM teacher_assignments ta
+       INNER JOIN teacher_profiles tp ON tp.id = ta.teacher_profile_id
+       WHERE ta.teacher_profile_id = ?
+         AND ta.academic_session_id = ?
+         AND ta.class_id = ?
+         AND ta.responsibility_category = 'CLASS_TEACHER'
+         AND tp.employment_status = 'ACTIVE'
+       LIMIT 1`
+    )
+    .bind(teacherProfileId, academicSessionId, classId)
+    .first();
+
+  return row?.ok === 1;
+}
+
+/**
+ * Check if an `ACTIVE` teacher has ANY assignment (`CLASS_TEACHER` or `REGULAR_TEACHER`)
+ * for `(academicSessionId, classId)`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
+ * @param {string} teacherProfileId
+ * @param {string} academicSessionId
+ * @param {string} classId
+ * @returns {Promise<boolean>}
+ */
+export async function hasAnyActiveTeacherClassAssignment(
   dbAcademics,
   teacherProfileId,
   academicSessionId,

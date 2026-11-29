@@ -1,7 +1,10 @@
 import { requireAuth } from '@/lib/auth/session';
 import { assertCanViewReports } from '@/modules/reports/reports.permissions';
 import { reportFeesOutstandingQuerySchema } from '@/modules/reports/reports.schemas';
-import { outstandingFeesReportService } from '@/modules/reports/reports.service';
+import {
+  OUTSTANDING_FEES_REPORT_COLUMNS,
+  outstandingFeesReportService,
+} from '@/modules/reports/reports.service';
 import { createRequestId, runReport } from '../../_lib';
 
 export async function GET(request) {
@@ -19,5 +22,6 @@ export async function GET(request) {
     workerEnv: auth.workerEnv,
     filename: 'fees-outstanding',
     requestId,
+    columns: OUTSTANDING_FEES_REPORT_COLUMNS,
   });
 }

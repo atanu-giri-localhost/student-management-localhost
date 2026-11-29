@@ -3,7 +3,7 @@ import { D1_BINDINGS, getDomainDb, getStorage } from '@/lib/cloudflare/bindings'
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { assertCanDeleteFile, assertCanReadFile } from '@/modules/files/files.permissions';
-import { fileIdSchema } from '@/modules/files/files.schemas';
+import { fileIdSchema, MIME_TO_EXT } from '@/modules/files/files.schemas';
 import {
   deleteFileService,
   downloadFileFromStorage,
@@ -31,7 +31,8 @@ export async function GET(request, context) {
       auth.session,
       fileRecord,
       dbStudents,
-      requestId
+      requestId,
+      auth.workerEnv
     );
     if (permissionError) return permissionError;
 
@@ -41,16 +42,23 @@ export async function GET(request, context) {
     }
 
     const storage = getStorage(auth.workerEnv);
-    const { bytes, mimeType } = await downloadFileFromStorage(storage, fileRecord);
+    const { bytes, mimeType, httpEtag } = await downloadFileFromStorage(storage, fileRecord);
+    const ext = MIME_TO_EXT[mimeType] || 'bin';
+    const disposition = mimeType === 'application/pdf' ? 'attachment' : 'inline';
+    const headers = {
+      'Content-Type': mimeType,
+      'Content-Disposition': `${disposition}; filename="${fileRecord.id}.${ext}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Request-Id': requestId,
+    };
+    if (httpEtag) {
+      headers.ETag = httpEtag;
+    }
 
     return new Response(bytes, {
       status: 200,
-      headers: {
-        'Content-Type': mimeType,
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-        'X-Request-Id': requestId,
-      },
+      headers,
     });
   } catch (error) {
     if (error instanceof FilesServiceError) {
