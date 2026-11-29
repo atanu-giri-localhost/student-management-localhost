@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -13,7 +14,7 @@ const WRANGLER_BIN = path.resolve(
 );
 
 export const DOMAIN_D1_SPECS = Object.freeze([
-  { key: 'IDENTITY', binding: D1_BINDINGS.IDENTITY, dbName: 'sms-d1-identity', seedFile: './seeds/01_identity.sql', tables: 6 },
+  { key: 'IDENTITY', binding: D1_BINDINGS.IDENTITY, dbName: 'sms-d1-identity', seedFile: './seeds/01_identity.sql', tables: 7 },
   { key: 'STUDENTS', binding: D1_BINDINGS.STUDENTS, dbName: 'sms-d1-students', seedFile: './seeds/02_students.sql', tables: 6 },
   { key: 'ACADEMICS', binding: D1_BINDINGS.ACADEMICS, dbName: 'sms-d1-academics', seedFile: './seeds/03_academics.sql', tables: 6 },
   { key: 'ATTENDANCE', binding: D1_BINDINGS.ATTENDANCE, dbName: 'sms-d1-attendance', seedFile: './seeds/04_attendance.sql', tables: 6 },
@@ -36,6 +37,114 @@ function runLocalWrangler(args) {
   });
 }
 
+function collectSqlFiles(dirPath) {
+  if (!fs.existsSync(dirPath)) return [];
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  const files = [];
+  for (const entry of entries) {
+    const fullPath = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectSqlFiles(fullPath));
+    } else if (entry.isFile() && entry.name.endsWith('.sql')) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
+function computeTemplateKey({ applyMigrations, applySeeds }) {
+  const hash = crypto.createHash('sha256');
+  hash.update(`mig=${applyMigrations ? 1 : 0};seed=${applySeeds ? 1 : 0};`);
+  for (const dir of [path.resolve(process.cwd(), 'migrations'), path.resolve(process.cwd(), 'seeds')]) {
+    for (const filePath of collectSqlFiles(dir)) {
+      hash.update(path.relative(process.cwd(), filePath).replace(/\\/g, '/'));
+      hash.update(fs.readFileSync(filePath));
+    }
+  }
+  return hash.digest('hex').slice(0, 16);
+}
+
+function populatePersistDirFromWrangler(targetPersistDir, { applyMigrations, applySeeds }) {
+  if (!applyMigrations) return;
+  for (const spec of DOMAIN_D1_SPECS) {
+    runLocalWrangler([
+      'd1',
+      'migrations',
+      'apply',
+      spec.dbName,
+      '--local',
+      '--force',
+      '--persist-to',
+      targetPersistDir,
+    ]);
+    if (applySeeds) {
+      runLocalWrangler([
+        'd1',
+        'execute',
+        spec.dbName,
+        '--local',
+        '--persist-to',
+        targetPersistDir,
+        '--file',
+        spec.seedFile,
+      ]);
+    }
+  }
+}
+
+async function prepareCachedTemplatePersistDir({ applyMigrations, applySeeds }) {
+  const templateKey = computeTemplateKey({ applyMigrations, applySeeds });
+  const cacheDir = path.join(os.tmpdir(), `sms-8d1-template-${templateKey}`);
+  const readyMarker = path.join(cacheDir, '.ready');
+  const lockDir = path.join(os.tmpdir(), `sms-8d1-lock-${templateKey}`);
+
+  if (fs.existsSync(readyMarker)) {
+    return cacheDir;
+  }
+
+  const deadline = Date.now() + 90_000;
+  let acquired = false;
+  while (Date.now() < deadline) {
+    if (fs.existsSync(readyMarker)) {
+      return cacheDir;
+    }
+    try {
+      fs.mkdirSync(lockDir);
+      acquired = true;
+      break;
+    } catch (err) {
+      if (err?.code !== 'EEXIST') throw err;
+      try {
+        const lockStat = fs.statSync(lockDir);
+        if (Date.now() - lockStat.mtimeMs > 120_000) {
+          fs.rmSync(lockDir, { recursive: true, force: true });
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+  }
+
+  if (!acquired) {
+    if (fs.existsSync(readyMarker)) return cacheDir;
+    throw new Error('Timed out waiting for cached 8-D1 test template initialization.');
+  }
+
+  try {
+    if (!fs.existsSync(readyMarker)) {
+      fs.rmSync(cacheDir, { recursive: true, force: true });
+      fs.mkdirSync(cacheDir, { recursive: true });
+      populatePersistDirFromWrangler(cacheDir, { applyMigrations, applySeeds });
+      fs.writeFileSync(readyMarker, new Date().toISOString());
+    }
+    return cacheDir;
+  } finally {
+    fs.rmSync(lockDir, { recursive: true, force: true });
+  }
+}
+
 /**
  * Create an isolated local Wrangler `getPlatformProxy` instance exposing all 8 D1 bindings.
  * Uses a temporary persistence directory by default and never touches remote resources.
@@ -43,38 +152,22 @@ function runLocalWrangler(args) {
  * @param {{
  *   applyMigrations?: boolean,
  *   applySeeds?: boolean,
+ *   fresh?: boolean,
  *   persistDir?: string,
  * }} [options]
  */
 export async function createMultiD1Proxy(options = {}) {
-  const { applyMigrations = false, applySeeds = false, persistDir } = options;
+  const { applyMigrations = false, applySeeds = false, fresh = false, persistDir } = options;
   const ownsPersistDir = !persistDir;
   const resolvedPersistDir = persistDir || fs.mkdtempSync(path.join(os.tmpdir(), 'sms-8d1-test-'));
 
   if (applyMigrations) {
-    for (const spec of DOMAIN_D1_SPECS) {
-      runLocalWrangler([
-        'd1',
-        'migrations',
-        'apply',
-        spec.dbName,
-        '--local',
-        '--force',
-        '--persist-to',
-        resolvedPersistDir,
-      ]);
-      if (applySeeds) {
-        runLocalWrangler([
-          'd1',
-          'execute',
-          spec.dbName,
-          '--local',
-          '--persist-to',
-          resolvedPersistDir,
-          '--file',
-          spec.seedFile,
-        ]);
-      }
+    if (fresh) {
+      populatePersistDirFromWrangler(resolvedPersistDir, { applyMigrations, applySeeds });
+    } else {
+      const templateDir = await prepareCachedTemplatePersistDir({ applyMigrations, applySeeds });
+      fs.cpSync(templateDir, resolvedPersistDir, { recursive: true });
+      fs.rmSync(path.join(resolvedPersistDir, '.ready'), { force: true });
     }
   }
 

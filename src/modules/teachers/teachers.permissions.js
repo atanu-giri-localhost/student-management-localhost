@@ -4,6 +4,7 @@ import {
   findActiveTeacherAssignmentsForSession,
   hasActiveTeacherClassAssignment,
   hasActiveTeacherClassSubjectAssignment,
+  hasAnyActiveTeacherClassAssignment,
 } from '@/modules/teachers/teachers.repository';
 
 /**
@@ -90,7 +91,7 @@ export async function assertTeacherAssignedToClass(
   }
 
   if (roles.includes('TEACHER') && session?.profiles?.teacherProfileId && academicSessionId && classId) {
-    const assigned = await hasActiveTeacherClassAssignment(
+    const assigned = await hasAnyActiveTeacherClassAssignment(
       dbAcademics,
       session.profiles.teacherProfileId,
       academicSessionId,
@@ -102,6 +103,46 @@ export async function assertTeacherAssignedToClass(
   }
 
   return jsonError('FORBIDDEN', 'You do not have an active assignment for this class.', {
+    status: 403,
+    requestId,
+  });
+}
+
+/**
+ * Verify that an admin or an `ACTIVE` `CLASS_TEACHER` is assigned to `(academicSessionId, classId)`.
+ * Used exclusively by Daily Attendance writes. Returns `null` when authorized or `403 FORBIDDEN`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
+ * @param {{ roles: string[], profiles?: { teacherProfileId?: string | null } }} session
+ * @param {{ academicSessionId: string, classId: string }} scope
+ * @param {string} [requestId]
+ * @returns {Promise<Response | null>}
+ */
+export async function assertClassTeacherAssignedToClass(
+  dbAcademics,
+  session,
+  { academicSessionId, classId },
+  requestId
+) {
+  const roles = Array.isArray(session?.roles) ? session.roles : [];
+
+  if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
+    return null;
+  }
+
+  if (roles.includes('TEACHER') && session?.profiles?.teacherProfileId && academicSessionId && classId) {
+    const assigned = await hasActiveTeacherClassAssignment(
+      dbAcademics,
+      session.profiles.teacherProfileId,
+      academicSessionId,
+      classId
+    );
+    if (assigned) {
+      return null;
+    }
+  }
+
+  return jsonError('FORBIDDEN', 'You do not have an active class-teacher assignment for this class.', {
     status: 403,
     requestId,
   });
