@@ -100,3 +100,28 @@ export const promoteEnrollmentSchema = z
     newStatus: z.enum(['PROMOTED', 'REPEATED', 'ACTIVE']).default('PROMOTED'),
   })
   .strict();
+
+export const bulkPromoteEnrollmentsSchema = z
+  .object({
+    sourceSessionId: uuidSchema,
+    targetSessionId: uuidSchema,
+    startDate: isoDateSchema,
+    items: z
+      .array(
+        z
+          .object({
+            enrollmentId: uuidSchema,
+            targetClassId: uuidSchema,
+            rollNumber: z.string().trim().min(1).max(20),
+            outcome: z.enum(['PROMOTED', 'REPEATED']),
+          })
+          .strict()
+      )
+      .min(1)
+      .max(200),
+  })
+  .strict()
+  .refine((data) => data.sourceSessionId !== data.targetSessionId, {
+    message: 'Target academic session must be different from source academic session.',
+    path: ['targetSessionId'],
+  });

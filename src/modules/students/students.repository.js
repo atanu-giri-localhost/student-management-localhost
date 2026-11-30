@@ -479,3 +479,48 @@ export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeSt
       ),
   ]);
 }
+
+/**
+ * Atomically close multiple source enrollments and create new ACTIVE target-session
+ * enrollments with updated class/roll numbers, chunked within D1 batch limits.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbStudents
+ * @param {Array<{ enrollmentId: string, closeStatus: string, newEnrollment: object, auditStatement: object }>} operations
+ */
+export async function bulkPromoteEnrollmentsBatch(dbStudents, operations) {
+  const CHUNK_ITEMS = 100; // 100 * 2 = 200 statements per D1 batch (<= 250)
+  for (let i = 0; i < operations.length; i += CHUNK_ITEMS) {
+    const chunk = operations.slice(i, i + CHUNK_ITEMS);
+    const statements = [];
+    for (const op of chunk) {
+      statements.push(
+        dbStudents
+          .prepare(
+            `UPDATE enrollments
+             SET enrollment_status = ?, end_date = ?
+             WHERE id = ? AND enrollment_status = 'ACTIVE'`
+          )
+          .bind(op.closeStatus, op.newEnrollment.startDate, op.enrollmentId),
+        dbStudents
+          .prepare(
+            `INSERT INTO enrollments (
+               id, student_id, academic_session_id, class_id, roll_number,
+               enrollment_status, start_date, end_date, created_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            op.newEnrollment.id,
+            op.newEnrollment.studentId,
+            op.newEnrollment.academicSessionId,
+            op.newEnrollment.classId,
+            op.newEnrollment.rollNumber,
+            op.newEnrollment.enrollmentStatus,
+            op.newEnrollment.startDate,
+            op.newEnrollment.endDate ?? null,
+            op.newEnrollment.createdAt
+          )
+      );
+    }
+    await dbStudents.batch(statements);
+  }
+}

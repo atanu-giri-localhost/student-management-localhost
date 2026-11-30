@@ -9,6 +9,10 @@ import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { ReportCardView } from '@/components/performance/report-card-view';
+import {
+  StudentSessionSelector,
+  useStudentSessions,
+} from '@/components/student/student-session-selector';
 import { Badge } from '@/components/ui/badge';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
@@ -127,6 +131,12 @@ export default function StudentResultsPage() {
 
   const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
   const studentId = sessionData?.profiles?.studentId || null;
+  const {
+    enrollments,
+    selectedSessionId,
+    setSelectedSessionId,
+    selectedEnrollment,
+  } = useStudentSessions(studentId, Boolean(sessionData && isAuthorized));
 
   useEffect(() => {
     if (!sessionData || !isAuthorized || !studentId) return;
@@ -136,7 +146,10 @@ export default function StudentResultsPage() {
       setDataLoading(true);
       setDataError('');
       try {
-        const res = await apiFetch(`/api/v1/performance/students/${studentId}/results`);
+        const sessionParam = selectedSessionId
+          ? `?academicSessionId=${encodeURIComponent(selectedSessionId)}`
+          : '';
+        const res = await apiFetch(`/api/v1/performance/students/${studentId}/results${sessionParam}`);
         if (!cancelled) {
           const rawResults = res?.data?.results ?? res?.data;
           setResults(Array.isArray(rawResults) ? rawResults : []);
@@ -154,7 +167,7 @@ export default function StudentResultsPage() {
     return () => {
       cancelled = true;
     };
-  }, [sessionData, isAuthorized, studentId]);
+  }, [sessionData, isAuthorized, studentId, selectedSessionId]);
 
   if (loading) {
     return (
@@ -221,6 +234,13 @@ export default function StudentResultsPage() {
           title="Exam Results"
           description="Published examination results."
           className="hidden sm:flex"
+        />
+
+        <StudentSessionSelector
+          enrollments={enrollments}
+          selectedSessionId={selectedSessionId}
+          onChange={setSelectedSessionId}
+          selectedEnrollment={selectedEnrollment}
         />
 
         {dataError ? <ErrorBanner title="Results unavailable" message={dataError} /> : null}

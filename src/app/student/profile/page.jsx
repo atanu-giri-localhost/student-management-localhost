@@ -8,6 +8,7 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
+import { useStudentSessions } from '@/components/student/student-session-selector';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
@@ -30,6 +31,7 @@ export default function StudentProfilePage() {
 
   const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
   const studentId = sessionData?.profiles?.studentId || null;
+  const { enrollments } = useStudentSessions(studentId, Boolean(sessionData && isAuthorized));
 
   useEffect(() => {
     if (!sessionData || !isAuthorized || !studentId) return;
@@ -208,6 +210,58 @@ export default function StudentProfilePage() {
                     </dd>
                   </div>
                 </dl>
+              </CardContent>
+            </Card>
+            <Card className="lg:col-span-2">
+              <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+                <CardTitle>Academic &amp; Enrollment History</CardTitle>
+                <CardDescription className="hidden sm:block">
+                  Your current and previous academic session enrollments, classes, and roll numbers.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {enrollments.length === 0 ? (
+                  <div className="px-3.5 py-4 text-xs text-fk-muted">
+                    No enrollment history found.
+                  </div>
+                ) : (
+                  <div className="w-full overflow-x-auto">
+                    <table className="w-full min-w-full border-collapse text-left text-sm">
+                      <thead className="border-b border-fk-border bg-fk-surface text-xs font-semibold text-fk-muted">
+                        <tr>
+                          <th className="px-4 py-2.5">Academic Session</th>
+                          <th className="px-4 py-2.5">Class</th>
+                          <th className="px-4 py-2.5">Roll Number</th>
+                          <th className="px-4 py-2.5">Status</th>
+                          <th className="px-4 py-2.5">Dates</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-fk-border">
+                        {enrollments.map((e) => (
+                          <tr key={e.id}>
+                            <td className="px-4 py-2.5 font-medium text-fk-ink">
+                              {e.sessionName}
+                            </td>
+                            <td className="px-4 py-2.5 text-fk-ink">
+                              {e.classLabel}
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-xs text-fk-ink">
+                              {e.rollNumber || '—'}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <Badge variant={e.enrollmentStatus === 'ACTIVE' ? 'success' : 'default'}>
+                                {e.enrollmentStatus}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-xs text-fk-muted">
+                              {e.startDate || '—'} → {e.endDate || 'Present'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>

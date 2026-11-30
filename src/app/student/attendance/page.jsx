@@ -8,6 +8,10 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
+import {
+  StudentSessionSelector,
+  useStudentSessions,
+} from '@/components/student/student-session-selector';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
@@ -119,6 +123,12 @@ export default function StudentAttendancePage() {
 
   const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
   const studentId = sessionData?.profiles?.studentId || null;
+  const {
+    enrollments,
+    selectedSessionId,
+    setSelectedSessionId,
+    selectedEnrollment,
+  } = useStudentSessions(studentId, Boolean(sessionData && isAuthorized));
 
   useEffect(() => {
     if (!sessionData || !isAuthorized || !studentId) return;
@@ -128,7 +138,12 @@ export default function StudentAttendancePage() {
       setDataLoading(true);
       setDataError('');
       try {
-        const res = await apiFetch(`/api/v1/attendance/students/${studentId}?page=1&pageSize=25`);
+        const sessionParam = selectedSessionId
+          ? `&academicSessionId=${encodeURIComponent(selectedSessionId)}`
+          : '';
+        const res = await apiFetch(
+          `/api/v1/attendance/students/${studentId}?page=1&pageSize=25${sessionParam}`
+        );
         if (!cancelled) {
           setRecords(Array.isArray(res?.data) ? res.data : []);
         }
@@ -145,7 +160,7 @@ export default function StudentAttendancePage() {
     return () => {
       cancelled = true;
     };
-  }, [sessionData, isAuthorized, studentId]);
+  }, [sessionData, isAuthorized, studentId, selectedSessionId]);
 
   if (loading) {
     return (
@@ -215,6 +230,13 @@ export default function StudentAttendancePage() {
           title="Attendance"
           description="Daily and period attendance records."
           className="hidden sm:flex"
+        />
+
+        <StudentSessionSelector
+          enrollments={enrollments}
+          selectedSessionId={selectedSessionId}
+          onChange={setSelectedSessionId}
+          selectedEnrollment={selectedEnrollment}
         />
 
         {dataError ? <ErrorBanner title="Attendance unavailable" message={dataError} /> : null}

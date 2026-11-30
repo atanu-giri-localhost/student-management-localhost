@@ -191,6 +191,7 @@ export const listPerformanceRecordsQuerySchema = paginationSchema
   .extend({
     enrollmentId: uuidSchema.optional(),
     studentId: uuidSchema.optional(),
+    academicSessionId: uuidSchema.optional(),
     teacherProfileId: uuidSchema.optional(),
     subjectId: uuidSchema.optional(),
     category: z.enum(PERFORMANCE_CATEGORIES).optional(),

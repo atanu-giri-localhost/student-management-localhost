@@ -2,6 +2,7 @@ import { formatDobPassword, hashPassword } from '@/lib/auth/crypto';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
 import {
+  bulkPromoteEnrollmentsBatch,
   createEnrollmentBatch,
   createStudentBatch,
   findEnrollmentById,
@@ -427,4 +428,198 @@ export async function promoteEnrollmentService(dbStudents, workerEnv, _actorSess
   }
 
   return await findEnrollmentById(dbStudents, newEnrollmentId);
+}
+
+/**
+ * Bulk-upgrade (promote or repeat) a batch of active enrollments from a source
+ * academic session into a target academic session with updated roll numbers.
+ * Preserves all historical session data and leaves student login passwords untouched.
+ */
+export async function bulkPromoteEnrollmentsService(dbStudents, workerEnv, _actorSession, input, _meta) {
+  const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
+
+  const [sourceSession, targetSession] = await Promise.all([
+    dbAcademics.prepare('SELECT id, name FROM academic_sessions WHERE id = ? LIMIT 1').bind(input.sourceSessionId).first(),
+    dbAcademics.prepare('SELECT id, name FROM academic_sessions WHERE id = ? LIMIT 1').bind(input.targetSessionId).first(),
+  ]);
+
+  if (!sourceSession) {
+    throw new StudentsServiceError('NOT_FOUND', 'Source academic session not found.', 404);
+  }
+  if (!targetSession) {
+    throw new StudentsServiceError('NOT_FOUND', 'Target academic session not found.', 404);
+  }
+
+  const uniqueClassIds = [...new Set(input.items.map((item) => item.targetClassId))];
+  for (let i = 0; i < uniqueClassIds.length; i += 100) {
+    const chunk = uniqueClassIds.slice(i, i + 100);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const { results: foundClasses } = await dbAcademics
+      .prepare(`SELECT id FROM classes WHERE id IN (${placeholders})`)
+      .bind(...chunk)
+      .all();
+    if ((foundClasses || []).length !== chunk.length) {
+      throw new StudentsServiceError('NOT_FOUND', 'One or more target classes were not found.', 404);
+    }
+  }
+
+  const enrollmentIds = input.items.map((item) => item.enrollmentId);
+  if (new Set(enrollmentIds).size !== enrollmentIds.length) {
+    throw new StudentsServiceError('CONFLICT', 'Duplicate enrollment IDs found in upgrade request.', 409);
+  }
+
+  const sourceEnrollmentMap = new Map();
+  for (let i = 0; i < enrollmentIds.length; i += 100) {
+    const chunk = enrollmentIds.slice(i, i + 100);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const { results } = await dbStudents
+      .prepare(
+        `SELECT id, student_id, academic_session_id, class_id, roll_number, enrollment_status
+         FROM enrollments
+         WHERE id IN (${placeholders})`
+      )
+      .bind(...chunk)
+      .all();
+    for (const row of results || []) {
+      sourceEnrollmentMap.set(row.id, row);
+    }
+  }
+
+  const seenStudentIds = new Set();
+  const seenTargetRolls = new Set();
+  const targetClassIds = new Set();
+
+  for (const item of input.items) {
+    const src = sourceEnrollmentMap.get(item.enrollmentId);
+    if (!src) {
+      throw new StudentsServiceError('NOT_FOUND', `Source enrollment ${item.enrollmentId} not found.`, 404);
+    }
+    if (src.academic_session_id !== input.sourceSessionId) {
+      throw new StudentsServiceError(
+        'VALIDATION_ERROR',
+        'Every selected enrollment must belong to the source academic session.',
+        400
+      );
+    }
+    if (src.enrollment_status !== 'ACTIVE') {
+      throw new StudentsServiceError(
+        'CONFLICT',
+        'Only ACTIVE enrollments can be upgraded.',
+        409
+      );
+    }
+    if (seenStudentIds.has(src.student_id)) {
+      throw new StudentsServiceError('CONFLICT', 'Duplicate student found in upgrade request.', 409);
+    }
+    seenStudentIds.add(src.student_id);
+
+    const rollKey = `${item.targetClassId}::${item.rollNumber.trim().toLowerCase()}`;
+    if (seenTargetRolls.has(rollKey)) {
+      throw new StudentsServiceError(
+        'CONFLICT',
+        `Duplicate roll number "${item.rollNumber.trim()}" assigned within the same target class.`,
+        409
+      );
+    }
+    seenTargetRolls.add(rollKey);
+    targetClassIds.add(item.targetClassId);
+  }
+
+  // Check existing enrollments in targetSessionId for student conflicts or roll number conflicts
+  const existingTargetRes = await dbStudents
+    .prepare(
+      `SELECT student_id, class_id, roll_number
+       FROM enrollments
+       WHERE academic_session_id = ?`
+    )
+    .bind(input.targetSessionId)
+    .all();
+
+  const existingTargetStudentIds = new Set();
+  const existingTargetRolls = new Set();
+  for (const row of existingTargetRes.results || []) {
+    existingTargetStudentIds.add(row.student_id);
+    if (row.roll_number && targetClassIds.has(row.class_id)) {
+      existingTargetRolls.add(`${row.class_id}::${String(row.roll_number).trim().toLowerCase()}`);
+    }
+  }
+
+  for (const item of input.items) {
+    const src = sourceEnrollmentMap.get(item.enrollmentId);
+    if (existingTargetStudentIds.has(src.student_id)) {
+      throw new StudentsServiceError(
+        'CONFLICT',
+        'One or more selected students are already enrolled in the target academic session.',
+        409
+      );
+    }
+    const rollKey = `${item.targetClassId}::${item.rollNumber.trim().toLowerCase()}`;
+    if (existingTargetRolls.has(rollKey)) {
+      throw new StudentsServiceError(
+        'CONFLICT',
+        `Roll number "${item.rollNumber.trim()}" is already taken in the target class and session.`,
+        409
+      );
+    }
+  }
+
+  const timestamp = nowIso();
+  let promotedCount = 0;
+  let repeatedCount = 0;
+  const createdEnrollments = [];
+
+  const operations = input.items.map((item) => {
+    const src = sourceEnrollmentMap.get(item.enrollmentId);
+    const newEnrollmentId = crypto.randomUUID();
+    const closeStatus = item.outcome === 'REPEATED' ? 'REPEATED' : 'PROMOTED';
+    if (closeStatus === 'REPEATED') repeatedCount += 1;
+    else promotedCount += 1;
+
+    createdEnrollments.push({
+      id: newEnrollmentId,
+      studentId: src.student_id,
+      academicSessionId: input.targetSessionId,
+      classId: item.targetClassId,
+      rollNumber: item.rollNumber.trim(),
+      outcome: closeStatus,
+    });
+
+    return {
+      enrollmentId: item.enrollmentId,
+      closeStatus,
+      newEnrollment: {
+        id: newEnrollmentId,
+        studentId: src.student_id,
+        academicSessionId: input.targetSessionId,
+        classId: item.targetClassId,
+        rollNumber: item.rollNumber.trim(),
+        enrollmentStatus: 'ACTIVE',
+        startDate: input.startDate,
+        endDate: null,
+        createdAt: timestamp,
+      },
+    };
+  });
+
+  try {
+    await bulkPromoteEnrollmentsBatch(dbStudents, operations);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
+      throw new StudentsServiceError(
+        'CONFLICT',
+        'One or more students are already enrolled in the target academic session.',
+        409
+      );
+    }
+    throw error;
+  }
+
+  return {
+    sourceSessionId: input.sourceSessionId,
+    targetSessionId: input.targetSessionId,
+    totalUpgraded: operations.length,
+    promotedCount,
+    repeatedCount,
+    enrollments: createdEnrollments,
+  };
 }

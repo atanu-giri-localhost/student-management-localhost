@@ -29,6 +29,7 @@ export async function GET(request) {
     pageSize: sp.get('pageSize') ?? undefined,
     enrollmentId: sp.get('enrollmentId') ?? undefined,
     studentId: sp.get('studentId') ?? undefined,
+    academicSessionId: sp.get('academicSessionId') ?? undefined,
     teacherProfileId: sp.get('teacherProfileId') ?? undefined,
     subjectId: sp.get('subjectId') ?? undefined,
     category: sp.get('category') ?? undefined,

@@ -124,16 +124,19 @@ export default function AdminStudentsPage() {
               description="Manage student records, admissions, R2 documents, and session enrollments."
               className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
             />
-            <div className="flex shrink-0 gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               {activeFilterCount > 0 ? (
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="text-sm font-medium text-fk-muted hover:text-fk-ink hover:underline  "
+                  className="text-sm font-medium text-fk-muted hover:text-fk-ink hover:underline"
                 >
                   Clear filters ({activeFilterCount})
                 </button>
               ) : null}
+              <Link href="/admin/students/upgrade" className={buttonVariants({ variant: 'outline' })}>
+                Session Upgrade
+              </Link>
               <Link href="/admin/students/new" className={buttonVariants({ variant: 'default' })}>
                 New Student
               </Link>

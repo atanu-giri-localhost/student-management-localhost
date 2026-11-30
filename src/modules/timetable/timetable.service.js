@@ -867,7 +867,7 @@ export async function getStudentTimetableService(dbTimetable, workerEnv, student
        FROM enrollments
        WHERE student_id = ?
          AND academic_session_id = ?
-         AND enrollment_status = 'ACTIVE'
+         AND enrollment_status IN ('ACTIVE', 'PROMOTED', 'REPEATED')
        LIMIT 1`
     )
     .bind(studentId, academicSessionId)
@@ -876,7 +876,7 @@ export async function getStudentTimetableService(dbTimetable, workerEnv, student
   if (!enrollment) {
     throw new TimetableServiceError(
       'NOT_FOUND',
-      'No active enrollment found for this student in the selected academic session.',
+      'No enrollment found for this student in the selected academic session.',
       404
     );
   }

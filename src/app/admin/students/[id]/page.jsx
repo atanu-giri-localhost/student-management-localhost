@@ -560,6 +560,13 @@ export default function AdminStudentDetailPage() {
                 </CardContent>
               </Card>
 
+              <StudentSessionHistoryCard
+                studentId={student.id}
+                enrollments={student.enrollments || []}
+                sessionLabel={sessionLabel}
+                classLabel={classLabel}
+              />
+
               {editOpen ? (
                 <EditStudentDialog
                   student={student}
@@ -1032,5 +1039,156 @@ function LinkGuardianDialog({ studentId, open, onClose, onLinked }) {
         </div>
       </form>
     </Dialog>
+  );
+}
+
+function StudentSessionHistoryCard({ studentId, enrollments, sessionLabel, classLabel }) {
+  const [selectedSessionId, setSelectedSessionId] = useState('');
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [attendance, setAttendance] = useState([]);
+  const [examResults, setExamResults] = useState([]);
+  const [performance, setPerformance] = useState([]);
+
+  const effectiveSessionId =
+    selectedSessionId ||
+    enrollments.find((e) => e.enrollmentStatus === 'ACTIVE')?.academicSessionId ||
+    enrollments[0]?.academicSessionId ||
+    '';
+
+  useEffect(() => {
+    if (!studentId || !effectiveSessionId) return;
+    let cancelled = false;
+    async function loadSessionHistory() {
+      setLoadingHistory(true);
+      setHistoryError('');
+      try {
+        const qs = `academicSessionId=${encodeURIComponent(effectiveSessionId)}`;
+        const [attRes, resRes, perfRes] = await Promise.all([
+          apiFetch(`/api/v1/attendance/students/${studentId}?${qs}&page=1&pageSize=100`),
+          apiFetch(`/api/v1/performance/students/${studentId}/results?${qs}`),
+          apiFetch(`/api/v1/performance/records?studentId=${encodeURIComponent(studentId)}&${qs}&page=1&pageSize=50`),
+        ]);
+        if (cancelled) return;
+        setAttendance(Array.isArray(attRes?.data) ? attRes.data : []);
+        const rawResults = resRes?.data?.results ?? resRes?.data;
+        setExamResults(Array.isArray(rawResults) ? rawResults : []);
+        setPerformance(Array.isArray(perfRes?.data) ? perfRes.data : []);
+      } catch (err) {
+        if (!cancelled) setHistoryError(err?.message || 'Unable to load session history.');
+      } finally {
+        if (!cancelled) setLoadingHistory(false);
+      }
+    }
+    loadSessionHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId, effectiveSessionId]);
+
+  if (!enrollments || enrollments.length === 0) return null;
+
+  const selectedEnrollment = enrollments.find((e) => e.academicSessionId === effectiveSessionId);
+  const dailyAtt = attendance.filter((r) => r.registerType === 'DAILY' || !r.registerType);
+  const presentCount = dailyAtt.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
+  const attPct = dailyAtt.length > 0 ? `${Math.round((presentCount / dailyAtt.length) * 100)}%` : '—';
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <CardTitle>Academic Session Records</CardTitle>
+          <CardDescription>
+            View stored attendance, exam results, and daily performance across current and previous academic sessions.
+          </CardDescription>
+        </div>
+        <Select
+          aria-label="Filter academic session records"
+          value={effectiveSessionId}
+          onChange={(e) => setSelectedSessionId(e.target.value)}
+          className="h-9 w-full sm:w-64"
+        >
+          {enrollments.map((e) => (
+            <option key={e.id} value={e.academicSessionId}>
+              {sessionLabel(e.academicSessionId)} — {classLabel(e.classId)} ({e.enrollmentStatus})
+            </option>
+          ))}
+        </Select>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {historyError ? <ErrorBanner title="Session records error" message={historyError} /> : null}
+        {loadingHistory ? (
+          <LoadingSkeleton rows={3} />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <StatCard
+                title="Class & Roll"
+                value={selectedEnrollment ? `${classLabel(selectedEnrollment.classId)} (${selectedEnrollment.rollNumber || '—'})` : '—'}
+                subtitle={selectedEnrollment?.enrollmentStatus || '—'}
+              />
+              <StatCard
+                title="Daily Attendance"
+                value={attPct}
+                subtitle={`${presentCount} / ${dailyAtt.length} attended`}
+              />
+              <StatCard
+                title="Examinations"
+                value={examResults.length}
+                subtitle="Recorded in session"
+              />
+              <StatCard
+                title="Daily Evaluations"
+                value={performance.length}
+                subtitle="Performance notes"
+              />
+            </div>
+
+            {examResults.length > 0 ? (
+              <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <table className="w-full min-w-full border-collapse text-left text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                    <tr>
+                      <th className="px-3 py-2.5">Examination</th>
+                      <th className="px-3 py-2.5">Marks</th>
+                      <th className="px-3 py-2.5">Percentage</th>
+                      <th className="px-3 py-2.5">Grade</th>
+                      <th className="px-3 py-2.5">Outcome</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    {examResults.map((res, idx) => (
+                      <tr key={res.examination?.id || idx}>
+                        <td className="px-3 py-2.5 font-medium text-slate-900 dark:text-slate-100">
+                          {res.examination?.name || 'Examination'}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-xs text-slate-700 dark:text-slate-300">
+                          {res.totalMarksObtained ?? 0} / {res.gradedMaxMarks ?? 0}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-xs text-slate-700 dark:text-slate-300">
+                          {res.percentage !== null && res.percentage !== undefined ? `${res.percentage}%` : '—'}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">
+                          {res.grade?.gradeLabel || res.grade?.label || '—'}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Badge variant={res.overallPassed ? 'success' : res.incomplete ? 'warning' : 'danger'}>
+                            {res.overallPassed ? 'PASS' : res.incomplete ? 'INCOMPLETE' : 'FAIL'}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                No examination results recorded for this academic session.
+              </p>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

@@ -8,6 +8,10 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
+import {
+  StudentSessionSelector,
+  useStudentSessions,
+} from '@/components/student/student-session-selector';
 import { WeeklyMatrix } from '@/components/timetable/weekly-matrix';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
@@ -38,6 +42,12 @@ export default function StudentTimetablePage() {
 
   const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
   const studentId = sessionData?.profiles?.studentId || null;
+  const {
+    enrollments,
+    selectedSessionId,
+    setSelectedSessionId,
+    selectedEnrollment,
+  } = useStudentSessions(studentId, Boolean(sessionData && isAuthorized));
 
   useEffect(() => {
     if (!sessionData || !isAuthorized || !studentId) return;
@@ -47,7 +57,10 @@ export default function StudentTimetablePage() {
       setDataLoading(true);
       setDataError('');
       try {
-        const res = await apiFetch(`/api/v1/timetable/student/${studentId}`);
+        const sessionParam = selectedSessionId
+          ? `?academicSessionId=${encodeURIComponent(selectedSessionId)}`
+          : '';
+        const res = await apiFetch(`/api/v1/timetable/student/${studentId}${sessionParam}`);
         if (!cancelled) {
           const rawSlots = res?.data?.slots ?? res?.data;
           setSlots(Array.isArray(rawSlots) ? rawSlots : []);
@@ -65,7 +78,7 @@ export default function StudentTimetablePage() {
     return () => {
       cancelled = true;
     };
-  }, [sessionData, isAuthorized, studentId]);
+  }, [sessionData, isAuthorized, studentId, selectedSessionId]);
 
   const scheduleMap = useMemo(() => {
     const map = {};
@@ -166,6 +179,13 @@ export default function StudentTimetablePage() {
           title="Timetable"
           description="Your weekly class timetable."
           className="hidden sm:flex"
+        />
+
+        <StudentSessionSelector
+          enrollments={enrollments}
+          selectedSessionId={selectedSessionId}
+          onChange={setSelectedSessionId}
+          selectedEnrollment={selectedEnrollment}
         />
 
         {dataError ? <ErrorBanner title="Timetable unavailable" message={dataError} /> : null}

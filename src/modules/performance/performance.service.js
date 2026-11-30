@@ -821,17 +821,31 @@ export async function listPerformanceRecordsService(dbPerformance, workerEnv, qu
   let enrollmentIds;
   if (!query.enrollmentId && query.studentId) {
     const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
-    const res = await dbStudents
-      .prepare(
-        `SELECT id
-         FROM enrollments
-         WHERE student_id = ?
-         ORDER BY start_date DESC
-         LIMIT 90`
-      )
-      .bind(query.studentId)
-      .all();
+    const res = query.academicSessionId
+      ? await dbStudents
+          .prepare(
+            `SELECT id
+             FROM enrollments
+             WHERE student_id = ? AND academic_session_id = ?
+             ORDER BY start_date DESC
+             LIMIT 90`
+          )
+          .bind(query.studentId, query.academicSessionId)
+          .all()
+      : await dbStudents
+          .prepare(
+            `SELECT id
+             FROM enrollments
+             WHERE student_id = ?
+             ORDER BY start_date DESC
+             LIMIT 90`
+          )
+          .bind(query.studentId)
+          .all();
     enrollmentIds = (res.results || []).map((r) => r.id);
+    if (enrollmentIds.length === 0) {
+      return { total: 0, records: [] };
+    }
   }
 
   return await listPerformanceRecordsPaginated(dbPerformance, {
