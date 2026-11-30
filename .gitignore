@@ -52,6 +52,8 @@ next-env.d.ts
 # --- Local Uploads, Backups & Real Student Data (NEVER commit PII) ---
 uploads/
 backups/
+seeds/
+docs/archive/single-d1/seed.sql
 *.dump
 *backup*.sql
 *prod*.sql
