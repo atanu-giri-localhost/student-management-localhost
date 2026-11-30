@@ -23,14 +23,14 @@ import { cn } from '@/lib/utils';
 function FeeBar({ label, valuePaise, maxPaise, tone }) {
   const pct = maxPaise > 0 ? Math.max(2, Math.round((valuePaise / maxPaise) * 100)) : 0;
   const toneClass =
-    tone === 'emerald' ? 'bg-emerald-500' : tone === 'rose' ? 'bg-rose-500' : 'bg-slate-400 dark:bg-slate-500';
+    tone === 'emerald' ? 'bg-fk-green/100' : tone === 'rose' ? 'bg-fk-danger/100' : 'bg-fk-muted ';
   return (
     <div>
-      <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+      <div className="flex items-center justify-between text-xs text-fk-muted ">
         <span>{label}</span>
-        <span className="font-semibold text-slate-900 dark:text-slate-100">{formatINR(valuePaise)}</span>
+        <span className="font-semibold text-fk-ink ">{formatINR(valuePaise)}</span>
       </div>
-      <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+      <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-fk-canvas ">
         <div className={cn('h-full rounded-full', toneClass)} style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -207,7 +207,7 @@ export default function AdminDashboardPage() {
       datasets: [
         {
           data: [feeSummary.collectedPaise, feeSummary.outstandingPaise],
-          backgroundColor: ['#10b981', '#f43f5e'],
+          backgroundColor: ['#388E3C', '#FF6161'],
           borderWidth: 0,
         },
       ],
@@ -232,7 +232,7 @@ export default function AdminDashboardPage() {
       datasets: [
         {
           data: [totals.present, totals.absent, totals.late, totals.leave],
-          backgroundColor: ['#10b981', '#f43f5e', '#f59e0b', '#8b5cf6'],
+          backgroundColor: ['#388E3C', '#FF6161', '#FFC200', '#2874F0'],
           borderWidth: 0,
         },
       ],
@@ -255,7 +255,7 @@ export default function AdminDashboardPage() {
         {
           label: 'Collected',
           data: labels.map((m) => buckets.get(m)),
-          backgroundColor: '#3b82f6',
+          backgroundColor: '#2874F0',
           borderRadius: 6,
           maxBarThickness: 28,
         },
@@ -398,7 +398,7 @@ export default function AdminDashboardPage() {
               </div>
               <Link
                 href="/admin/finance"
-                className="hidden text-xs font-medium text-blue-600 hover:underline lg:inline-flex dark:text-blue-400"
+                className="hidden text-xs font-medium text-fk-blue hover:underline lg:inline-flex "
               >
                 Open Finance Ledger
               </Link>
@@ -412,28 +412,28 @@ export default function AdminDashboardPage() {
                 />
               ) : (
                 <div className="space-y-3 lg:grid lg:grid-cols-12 lg:items-center lg:gap-8 lg:space-y-0">
-                  <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-100 bg-slate-50/70 p-2.5 sm:gap-4 sm:p-3 lg:col-span-5 lg:grid-cols-1 lg:gap-3 lg:p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                  <div className="grid grid-cols-3 gap-2 rounded-lg border border-fk-border bg-fk-canvas/70 p-2.5 sm:gap-4 sm:p-3 lg:col-span-5 lg:grid-cols-1 lg:gap-3 lg:p-4  ">
                     <div>
-                      <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-fk-muted ">
                         Total Collected
                       </p>
-                      <p className="mt-0.5 text-sm font-bold text-emerald-700 sm:text-base lg:text-xl dark:text-emerald-400">
+                      <p className="mt-0.5 text-sm font-bold text-fk-green sm:text-base lg:text-xl ">
                         {feeSummary.loading ? '—' : formatINR(feeSummary.collectedPaise)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-fk-muted ">
                         Posted Payments
                       </p>
-                      <p className="mt-0.5 text-sm font-bold text-slate-900 sm:text-base lg:text-xl dark:text-slate-100">
+                      <p className="mt-0.5 text-sm font-bold text-fk-ink sm:text-base lg:text-xl ">
                         {listLoading ? '—' : payments.total}
                       </p>
                     </div>
                     <div>
-                      <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-fk-muted ">
                         Overdue Invoices
                       </p>
-                      <p className="mt-0.5 text-sm font-bold text-rose-700 sm:text-base lg:text-xl dark:text-rose-400">
+                      <p className="mt-0.5 text-sm font-bold text-fk-danger sm:text-base lg:text-xl ">
                         {feeSummary.loading ? '—' : feeSummary.overdueCount}
                       </p>
                     </div>
@@ -541,12 +541,12 @@ export default function AdminDashboardPage() {
             </CardHeader>
             <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
               {classMatrix.length === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400">No class data available.</p>
+                <p className="text-sm text-fk-muted ">No class data available.</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[520px] border-collapse text-sm">
                     <thead>
-                      <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                      <tr className="border-b border-fk-border text-left text-xs uppercase tracking-wide text-fk-muted  ">
                         <th className="px-2 py-2">Class</th>
                         <th className="px-2 py-2 text-center">Active</th>
                         <th className="px-2 py-2 text-center">Inactive</th>
@@ -559,20 +559,20 @@ export default function AdminDashboardPage() {
                       {classMatrix.map((row) => {
                         const total = row.ACTIVE + row.INACTIVE + row.ALUMNI + row.LEFT;
                         return (
-                          <tr key={row.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
-                            <td className="px-2 py-2 font-medium text-slate-800 dark:text-slate-200">
+                          <tr key={row.id} className="border-b border-fk-border last:border-0 ">
+                            <td className="px-2 py-2 font-medium text-fk-ink ">
                               {row.name}
                               {row.section ? ` - ${row.section}` : ''}
                             </td>
                             <td className="px-2 py-2 text-center">
-                              <span className="inline-flex min-w-8 justify-center rounded-md bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                              <span className="inline-flex min-w-8 justify-center rounded-md bg-fk-green/10 px-1.5 py-0.5 font-semibold text-fk-green  ">
                                 {row.ACTIVE}
                               </span>
                             </td>
-                            <td className="px-2 py-2 text-center text-slate-600 dark:text-slate-300">{row.INACTIVE}</td>
-                            <td className="px-2 py-2 text-center text-slate-600 dark:text-slate-300">{row.ALUMNI}</td>
-                            <td className="px-2 py-2 text-center text-slate-600 dark:text-slate-300">{row.LEFT}</td>
-                            <td className="px-2 py-2 text-center font-semibold text-slate-900 dark:text-slate-100">{total}</td>
+                            <td className="px-2 py-2 text-center text-fk-muted ">{row.INACTIVE}</td>
+                            <td className="px-2 py-2 text-center text-fk-muted ">{row.ALUMNI}</td>
+                            <td className="px-2 py-2 text-center text-fk-muted ">{row.LEFT}</td>
+                            <td className="px-2 py-2 text-center font-semibold text-fk-ink ">{total}</td>
                           </tr>
                         );
                       })}
@@ -590,23 +590,23 @@ export default function AdminDashboardPage() {
             </CardHeader>
             <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
               {recentPaymentRows.length === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400">No posted payments yet.</p>
+                <p className="text-sm text-fk-muted ">No posted payments yet.</p>
               ) : (
                 <div className="space-y-2">
                   {recentPaymentRows.map((p) => (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-fk-border px-3 py-2 text-sm "
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-medium text-slate-800 dark:text-slate-200">
+                        <p className="truncate font-medium text-fk-ink ">
                           {p.studentName || p.studentId || 'Student'}
                         </p>
-                        <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="font-mono text-[11px] text-fk-muted ">
                           {p.paymentDate || p.createdAt || '—'} · {p.paymentMethod || '—'}
                         </p>
                       </div>
-                      <span className="shrink-0 font-semibold text-emerald-600 dark:text-emerald-400">
+                      <span className="shrink-0 font-semibold text-fk-green ">
                         {formatINR(p.amountPaidPaise)}
                       </span>
                     </div>
@@ -616,8 +616,8 @@ export default function AdminDashboardPage() {
             </CardContent>
           </Card>
 
-          <div className="hidden lg:flex lg:flex-wrap lg:items-center lg:gap-2 lg:border-t lg:border-slate-200 lg:pt-4 dark:lg:border-slate-800">
-            <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="hidden lg:flex lg:flex-wrap lg:items-center lg:gap-2 lg:border-t lg:border-fk-border lg:pt-4 ">
+            <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-fk-muted ">
               Quick Links
             </span>
             {[
@@ -637,7 +637,7 @@ export default function AdminDashboardPage() {
               <Link
                 key={item.href}
                 href={item.href}
-                className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50/60 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-700 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
+                className="inline-flex h-8 items-center rounded-lg border border-fk-border bg-fk-surface px-3 text-xs font-medium text-fk-ink transition-colors hover:border-fk-blue hover:bg-fk-blue/10 hover:text-fk-blue-hover      "
               >
                 {item.label}
               </Link>

@@ -498,7 +498,7 @@ export default function AdminAttendancePage() {
             <StatCard title="Audit Corrections" value={corrections.loading ? '—' : corrections.total} subtitle="Logged overrides" />
           </div>
 
-          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2 dark:border-slate-800" role="tablist" aria-label="Attendance workspace tabs">
+          <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 " role="tablist" aria-label="Attendance workspace tabs">
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -510,8 +510,8 @@ export default function AdminAttendancePage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={
                     active
-                      ? 'rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white'
-                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white'
+                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas  '
                   }
                 >
                   {tab.label}
@@ -606,7 +606,7 @@ export default function AdminAttendancePage() {
                 ) : (
                   <Table variant="plain">
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                      <TableRow className="hover:bg-transparent ">
                         <TableHead>Date</TableHead>
                         <TableHead>Class</TableHead>
                         <TableHead>Status</TableHead>
@@ -617,7 +617,7 @@ export default function AdminAttendancePage() {
                       {dailyRegisters.data.map((r) => (
                         <TableRow key={r.id}>
                           <TableCell className="font-mono text-xs">{r.attendanceDate}</TableCell>
-                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{classLabel(r.classId)}</TableCell>
+                          <TableCell className="font-medium text-fk-ink ">{classLabel(r.classId)}</TableCell>
                           <TableCell>
                             <Badge variant={r.isLocked ? 'warning' : 'success'}>{r.isLocked ? 'LOCKED' : 'OPEN'}</Badge>
                           </TableCell>
@@ -646,7 +646,7 @@ export default function AdminAttendancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={dailyRegisters.page}
                   totalPages={dailyRegisters.totalPages}
@@ -662,7 +662,7 @@ export default function AdminAttendancePage() {
                 <LoadingSkeleton rows={5} />
               ) : activeDailyRegister ? (
                 <Card>
-                  <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:items-start lg:border-b lg:border-slate-100 lg:pb-4 lg:dark:border-slate-800">
+                  <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:items-start lg:border-b lg:border-fk-border lg:pb-4 lg:">
                     <div>
                       <CardTitle className="flex flex-wrap items-center gap-2 lg:text-lg">
                         Roll Call — {classLabel(activeDailyRegister.classId)} ({activeDailyRegister.attendanceDate})
@@ -690,7 +690,7 @@ export default function AdminAttendancePage() {
                   </CardHeader>
                   <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4 lg:space-y-6">
                     {activeDailyRegister.isLocked ? (
-                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 lg:px-4 lg:py-3 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                      <div className="rounded-lg border border-fk-gold bg-fk-gold/10 px-3 py-2 text-xs text-fk-gold lg:px-4 lg:py-3   ">
                         Register is locked. Direct roll call edits are disabled — use <strong>Audit Corrections</strong> or click <strong>Unlock Register</strong>.
                       </div>
                     ) : null}
@@ -709,8 +709,8 @@ export default function AdminAttendancePage() {
                     )}
 
                     {activeDailyRegister.isLocked && (activeDailyRegister.records || []).length > 0 ? (
-                      <div className="space-y-2 pt-2 lg:space-y-3 lg:border-t lg:border-slate-100 lg:pt-5 lg:dark:border-slate-800">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <div className="space-y-2 pt-2 lg:space-y-3 lg:border-t lg:border-fk-border lg:pt-5 lg:">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
                           Post-Lock Audit Corrections
                         </p>
                         <div className="flex flex-wrap gap-2">
@@ -845,7 +845,7 @@ export default function AdminAttendancePage() {
                   ) : (
                     <Table variant="plain">
                       <TableHeader>
-                        <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                        <TableRow className="hover:bg-transparent ">
                           <TableHead>Date</TableHead>
                           <TableHead>Period</TableHead>
                           <TableHead>Class</TableHead>
@@ -859,7 +859,7 @@ export default function AdminAttendancePage() {
                           <TableRow key={r.id}>
                             <TableCell className="font-mono text-xs">{r.attendanceDate}</TableCell>
                             <TableCell className="font-mono text-xs tabular-nums">P{r.periodNumber}</TableCell>
-                            <TableCell className="font-medium text-slate-900 dark:text-slate-100">{classLabel(r.classId)}</TableCell>
+                            <TableCell className="font-medium text-fk-ink ">{classLabel(r.classId)}</TableCell>
                             <TableCell>{subjectLabel(r.subjectId)}</TableCell>
                             <TableCell>
                               <Badge variant={r.isLocked ? 'warning' : 'success'}>{r.isLocked ? 'LOCKED' : 'OPEN'}</Badge>
@@ -889,7 +889,7 @@ export default function AdminAttendancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                   <ListPagination
                     page={periodRegisters.page}
                     totalPages={periodRegisters.totalPages}
@@ -905,7 +905,7 @@ export default function AdminAttendancePage() {
                 <LoadingSkeleton rows={5} />
               ) : activePeriodRegister ? (
                 <Card>
-                  <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:items-start lg:border-b lg:border-slate-100 lg:pb-4 lg:dark:border-slate-800">
+                  <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:items-start lg:border-b lg:border-fk-border lg:pb-4 lg:">
                     <div>
                       <CardTitle className="flex flex-wrap items-center gap-2 lg:text-lg">
                         Roll Call — {classLabel(activePeriodRegister.classId)} · Period {activePeriodRegister.periodNumber}
@@ -933,7 +933,7 @@ export default function AdminAttendancePage() {
                   </CardHeader>
                   <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4 lg:space-y-6">
                     {activePeriodRegister.isLocked ? (
-                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 lg:px-4 lg:py-3 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                      <div className="rounded-lg border border-fk-gold bg-fk-gold/10 px-3 py-2 text-xs text-fk-gold lg:px-4 lg:py-3   ">
                         Period register is locked. Use Audit Corrections or Unlock Register to modify marks.
                       </div>
                     ) : null}
@@ -1052,7 +1052,7 @@ export default function AdminAttendancePage() {
                 ) : (
                   <Table variant="plain">
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                      <TableRow className="hover:bg-transparent ">
                         <TableHead>Student</TableHead>
                         <TableHead>Present</TableHead>
                         <TableHead>Absent</TableHead>
@@ -1065,13 +1065,13 @@ export default function AdminAttendancePage() {
                     <TableBody>
                       {summary.data.map((r) => (
                         <TableRow key={r.enrollmentId}>
-                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">
+                          <TableCell className="font-medium text-fk-ink ">
                             {r.studentName || enrollmentLabelMap.get(r.enrollmentId) || `${r.enrollmentId.slice(0, 8)}…`}
                           </TableCell>
-                          <TableCell className="tabular-nums text-emerald-600 dark:text-emerald-400">{r.presentCount}</TableCell>
-                          <TableCell className="tabular-nums text-rose-600 dark:text-rose-400">{r.absentCount}</TableCell>
-                          <TableCell className="tabular-nums text-amber-600 dark:text-amber-400">{r.lateCount}</TableCell>
-                          <TableCell className="tabular-nums text-purple-600 dark:text-purple-400">{r.leaveCount ?? 0}</TableCell>
+                          <TableCell className="tabular-nums text-fk-green ">{r.presentCount}</TableCell>
+                          <TableCell className="tabular-nums text-fk-danger ">{r.absentCount}</TableCell>
+                          <TableCell className="tabular-nums text-fk-gold ">{r.lateCount}</TableCell>
+                          <TableCell className="tabular-nums text-fk-blue ">{r.leaveCount ?? 0}</TableCell>
                           <TableCell className="tabular-nums">{r.totalRecords ?? 0}</TableCell>
                           <TableCell>
                             <Badge variant={r.attendancePercentage >= 75 ? 'success' : r.attendancePercentage >= 50 ? 'warning' : 'danger'}>
@@ -1084,7 +1084,7 @@ export default function AdminAttendancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={summary.page}
                   totalPages={summary.totalPages}
@@ -1140,7 +1140,7 @@ export default function AdminAttendancePage() {
                 ) : (
                   <Table variant="plain">
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                      <TableRow className="hover:bg-transparent ">
                         <TableHead>Timestamp</TableHead>
                         <TableHead>Type</TableHead>
                         <TableHead>Student / Enrollment</TableHead>
@@ -1151,19 +1151,19 @@ export default function AdminAttendancePage() {
                     <TableBody>
                       {corrections.data.map((c) => (
                         <TableRow key={c.id}>
-                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                          <TableCell className="font-mono text-xs text-fk-muted ">
                             {c.createdAt?.slice(0, 19).replace('T', ' ')}
                           </TableCell>
-                          <TableCell className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                          <TableCell className="text-xs font-medium text-fk-muted ">
                             {c.registerType}
                           </TableCell>
-                          <TableCell className="text-slate-800 dark:text-slate-200">
+                          <TableCell className="text-fk-ink ">
                             {enrollmentLabelMap.get(c.enrollmentId) || `${c.enrollmentId.slice(0, 8)}…`}
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1.5">
                               <Badge variant={STATUS_BADGE_VARIANT[c.previousStatus] || 'default'}>{c.previousStatus}</Badge>
-                              <span className="text-xs text-slate-400">→</span>
+                              <span className="text-xs text-fk-muted">→</span>
                               <Badge variant={STATUS_BADGE_VARIANT[c.newStatus] || 'default'}>{c.newStatus}</Badge>
                             </div>
                           </TableCell>
@@ -1174,7 +1174,7 @@ export default function AdminAttendancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={corrections.page}
                   totalPages={corrections.totalPages}
@@ -1281,7 +1281,7 @@ function CreateDailyRegisterDialog({ sessions, classes, defaultSessionId, onClos
   return (
     <Dialog open onClose={onClose} title="Create Daily Register" description="Initialize a daily roll-call register for a class and date.">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="space-y-1.5">
           <Label htmlFor="cdr-session">Academic Session</Label>
           <Select id="cdr-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
@@ -1356,7 +1356,7 @@ function CreatePeriodRegisterDialog({ sessions, classes, subjects, defaultSessio
   return (
     <Dialog open onClose={onClose} title="Create Period Register" description="Subject must be mapped in Class Curriculum for the selected session.">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="cpr-session">Academic Session</Label>
@@ -1496,11 +1496,11 @@ function AttendanceCorrectionDialog({
           description="Atomically update an existing attendance record and log a permanent correction."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
 
         {preset?.recordId ? (
-          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800">
-            <p className="font-medium text-slate-900 dark:text-slate-100">
+          <div className="rounded-lg border border-fk-border bg-fk-canvas px-3 py-2 text-xs  ">
+            <p className="font-medium text-fk-ink ">
               {preset.studentName} · Current status: <strong>{preset.currentStatus}</strong>
             </p>
           </div>

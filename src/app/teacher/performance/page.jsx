@@ -129,9 +129,9 @@ export default function TeacherPerformancePage() {
                 <TableBody>
                   {records.map((rec) => (
                     <TableRow key={rec.id}>
-                      <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{rec.evaluationDate || '—'}</TableCell>
+                      <TableCell className="font-mono text-xs text-fk-muted ">{rec.evaluationDate || '—'}</TableCell>
                       <TableCell>{rec.category}</TableCell>
-                      <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{rec.subjectId || '—'}</TableCell>
+                      <TableCell className="font-mono text-xs text-fk-muted ">{rec.subjectId || '—'}</TableCell>
                       <TableCell className="text-right tabular-nums">
                         {rec.marksObtained === null || rec.marksObtained === undefined ? '—' : `${rec.marksObtained} / ${rec.maxMarks ?? '—'}`}
                       </TableCell>
@@ -142,7 +142,7 @@ export default function TeacherPerformancePage() {
               </Table>
             )}
           </CardContent>
-          <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+          <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
             <ListPagination
               page={list.page}
               totalPages={list.totalPages}

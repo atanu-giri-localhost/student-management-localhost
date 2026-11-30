@@ -188,7 +188,7 @@ export default function StudentTimetablePage() {
               <div
                 role="tablist"
                 aria-label="Select day of week"
-                className={`grid gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-900 ${
+                className={`grid gap-1 rounded-xl border border-fk-border bg-fk-canvas p-1   ${
                   hasSunday ? 'grid-cols-7' : 'grid-cols-6'
                 }`}
               >
@@ -203,8 +203,8 @@ export default function StudentTimetablePage() {
                       onClick={() => setSelectedDay(dayNum)}
                       className={`rounded-lg py-1.5 text-center text-xs font-medium transition-colors ${
                         isActive
-                          ? 'bg-blue-600 text-white shadow-sm dark:bg-blue-500'
-                          : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                          ? 'bg-fk-blue text-white shadow-sm '
+                          : 'text-fk-muted hover:bg-fk-surface hover:text-fk-ink   '
                       }`}
                     >
                       {DAY_NAMES[dayNum]}
@@ -214,7 +214,7 @@ export default function StudentTimetablePage() {
               </div>
 
               {daySlots.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                <div className="rounded-xl border border-dashed border-fk-border bg-fk-surface px-4 py-6 text-center text-xs text-fk-muted   ">
                   No classes scheduled for {DAY_NAMES[resolvedSelectedDay]}.
                 </div>
               ) : (
@@ -231,25 +231,25 @@ export default function StudentTimetablePage() {
                     return (
                       <div
                         key={slot.id || `${slot.dayOfWeek}-${slot.periodNumber}-${idx}`}
-                        className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                        className="rounded-xl border border-fk-border bg-fk-surface p-3 shadow-sm  "
                       >
                         <div className="flex items-start justify-between gap-2.5">
                           <div className="flex min-w-0 items-center gap-2">
-                            <span className="inline-flex shrink-0 items-center rounded-md bg-blue-50 px-2 py-0.5 font-mono text-xs font-semibold text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
+                            <span className="inline-flex shrink-0 items-center rounded-md bg-fk-blue/10 px-2 py-0.5 font-mono text-xs font-semibold text-fk-blue-hover  ">
                               P{slot.periodNumber}
                             </span>
-                            <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            <span className="truncate text-sm font-semibold text-fk-ink ">
                               {subjectLabel}
                             </span>
                           </div>
                           {timeRange ? (
-                            <span className="shrink-0 font-mono text-xs text-slate-500 dark:text-slate-400">
+                            <span className="shrink-0 font-mono text-xs text-fk-muted ">
                               {timeRange}
                             </span>
                           ) : null}
                         </div>
                         {roomLabel || teacherLabel ? (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-fk-muted ">
                             {teacherLabel ? <span>{teacherLabel}</span> : null}
                             {roomLabel ? <span>Room: {roomLabel}</span> : null}
                           </div>

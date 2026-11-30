@@ -23,10 +23,10 @@ function statusBadgeVariant(status) {
 }
 
 const CALENDAR_STATUS_STYLES = {
-  PRESENT: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-  ABSENT: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
-  LEAVE: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-  LATE: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300',
+  PRESENT: 'bg-fk-green/10 text-fk-green  ',
+  ABSENT: 'bg-fk-danger/10 text-fk-danger  ',
+  LEAVE: 'bg-fk-gold/10 text-fk-gold  ',
+  LATE: 'bg-fk-blue/10 text-fk-blue  ',
 };
 
 function buildAttendanceMonth(records) {
@@ -73,7 +73,7 @@ function AttendanceCalendar({ records }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
-        <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+        <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold uppercase text-fk-muted ">
           {weekdays.map((d, i) => (
             <div key={`${d}-${i}`} className="py-1">{d}</div>
           ))}
@@ -87,8 +87,8 @@ function AttendanceCalendar({ records }) {
                 className={cn(
                   'flex h-8 sm:h-9 lg:h-10 items-center justify-center rounded-md text-xs font-medium',
                   cell.status
-                    ? CALENDAR_STATUS_STYLES[cell.status] || 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                    : 'text-slate-400 dark:text-slate-600'
+                    ? CALENDAR_STATUS_STYLES[cell.status] || 'bg-fk-canvas text-fk-muted  '
+                    : 'text-fk-muted '
                 )}
               >
                 {cell.day}
@@ -227,27 +227,27 @@ export default function StudentAttendancePage() {
         ) : (
           <>
             <div className="grid grid-cols-3 gap-2 sm:gap-4">
-              <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 sm:text-xs dark:text-slate-400">
+              <div className="rounded-xl border border-fk-border bg-fk-surface p-2.5 sm:p-4  ">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-fk-muted sm:text-xs ">
                   Total
                 </p>
-                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 sm:mt-2 sm:text-3xl dark:text-slate-100">
+                <p className="mt-1 text-lg font-bold tracking-tight text-fk-ink sm:mt-2 sm:text-3xl ">
                   {dataLoading ? '...' : String(records.length)}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 sm:text-xs dark:text-slate-400">
+              <div className="rounded-xl border border-fk-border bg-fk-surface p-2.5 sm:p-4  ">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-fk-muted sm:text-xs ">
                   Present
                 </p>
-                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 sm:mt-2 sm:text-3xl dark:text-slate-100">
+                <p className="mt-1 text-lg font-bold tracking-tight text-fk-ink sm:mt-2 sm:text-3xl ">
                   {dataLoading ? '...' : String(presentCount)}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 sm:text-xs dark:text-slate-400">
+              <div className="rounded-xl border border-fk-border bg-fk-surface p-2.5 sm:p-4  ">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-fk-muted sm:text-xs ">
                   Absent
                 </p>
-                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 sm:mt-2 sm:text-3xl dark:text-slate-100">
+                <p className="mt-1 text-lg font-bold tracking-tight text-fk-ink sm:mt-2 sm:text-3xl ">
                   {dataLoading ? '...' : String(absentCount)}
                 </p>
               </div>
@@ -275,13 +275,13 @@ export default function StudentAttendancePage() {
                       {records.map((rec) => (
                         <div
                           key={rec.id || `${rec.attendanceDate}-${rec.registerType}`}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+                          className="flex items-center justify-between gap-2 rounded-lg border border-fk-border px-3 py-2 text-sm "
                         >
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-slate-900 dark:text-slate-100">
+                            <p className="truncate font-medium text-fk-ink ">
                               {rec.attendanceDate || rec.date || 'Date'}
                             </p>
-                            <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                            <p className="truncate text-xs text-fk-muted ">
                               {rec.registerType || 'DAILY'}
                               {rec.periodNumber ? ` • Period ${rec.periodNumber}` : ''}
                               {rec.remarks ? ` • ${rec.remarks}` : ''}

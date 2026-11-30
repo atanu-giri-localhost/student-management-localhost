@@ -14,20 +14,20 @@ const STATUS_OPTIONS = [
 
 const BUTTON_VARIANTS = {
   success: {
-    active: 'border-emerald-600 bg-emerald-600 text-white shadow-xs',
-    idle: 'border-slate-200 text-slate-600 hover:border-emerald-400 hover:bg-emerald-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-emerald-950/60',
+    active: 'border-fk-green bg-fk-green text-white shadow-xs',
+    idle: 'border-fk-border text-fk-muted hover:border-fk-green hover:bg-fk-green/10   ',
   },
   danger: {
-    active: 'border-rose-600 bg-rose-600 text-white shadow-xs',
-    idle: 'border-slate-200 text-slate-600 hover:border-rose-400 hover:bg-rose-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-rose-950/60',
+    active: 'border-fk-danger bg-fk-danger text-white shadow-xs',
+    idle: 'border-fk-border text-fk-muted hover:border-fk-danger hover:bg-fk-danger/10   ',
   },
   warning: {
-    active: 'border-amber-500 bg-amber-500 text-white shadow-xs',
-    idle: 'border-slate-200 text-slate-600 hover:border-amber-400 hover:bg-amber-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-amber-950/60',
+    active: 'border-fk-gold bg-fk-gold/100 text-white shadow-xs',
+    idle: 'border-fk-border text-fk-muted hover:border-fk-gold hover:bg-fk-gold/10   ',
   },
   purple: {
-    active: 'border-purple-600 bg-purple-600 text-white shadow-xs',
-    idle: 'border-slate-200 text-slate-600 hover:border-purple-400 hover:bg-purple-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-purple-950/60',
+    active: 'border-fk-blue bg-fk-blue text-white shadow-xs',
+    idle: 'border-fk-border text-fk-muted hover:border-fk-blue hover:bg-fk-blue/10   ',
   },
 };
 
@@ -183,7 +183,7 @@ export function PeriodRegister({
 
   if (!students.length) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+      <div className="rounded-xl border border-fk-border bg-fk-surface p-6 text-center text-sm text-fk-muted   ">
         No active students enrolled in this class for the selected session.
       </div>
     );
@@ -194,19 +194,19 @@ export function PeriodRegister({
   return (
     <div className={cn('space-y-4', className)}>
       {subjectName || periodLabel ? (
-        <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
-          <span className="font-medium text-slate-900 dark:text-slate-100">{subjectName || 'Subject'}</span>
-          {periodLabel ? <span className="ml-2 text-slate-500 dark:text-slate-400">· {periodLabel}</span> : null}
+        <div className="rounded-xl border border-fk-border bg-fk-surface px-3 py-2 text-sm  ">
+          <span className="font-medium text-fk-ink ">{subjectName || 'Subject'}</span>
+          {periodLabel ? <span className="ml-2 text-fk-muted ">· {periodLabel}</span> : null}
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-fk-border bg-fk-surface p-3  ">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={disabled || isBusy}
             onClick={() => markAll('PRESENT')}
-            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 dark:hover:bg-emerald-900"
+            className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-xs font-medium text-fk-green transition-colors hover:bg-fk-green/10 disabled:cursor-not-allowed disabled:opacity-50    "
           >
             Mark All Present
           </button>
@@ -214,7 +214,7 @@ export function PeriodRegister({
             type="button"
             disabled={disabled || isBusy}
             onClick={() => markAll('ABSENT')}
-            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900"
+            className="rounded-lg border border-fk-danger bg-fk-danger/10 px-3 py-2 text-xs font-medium text-fk-danger transition-colors hover:bg-fk-danger/10 disabled:cursor-not-allowed disabled:opacity-50    "
           >
             Mark All Absent
           </button>
@@ -222,7 +222,7 @@ export function PeriodRegister({
             <Badge variant="success">P: {counts.PRESENT}</Badge>
             <Badge variant="danger">A: {counts.ABSENT}</Badge>
             <Badge variant="warning">L: {counts.LATE}</Badge>
-            <span className="inline-flex items-center rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700 dark:border-purple-800 dark:bg-purple-950 dark:text-purple-300">
+            <span className="inline-flex items-center rounded-full border border-fk-blue bg-fk-blue/10 px-2 py-0.5 text-xs font-medium text-fk-blue   ">
               Lv: {counts.LEAVE}
             </span>
             {counts.unmarked > 0 ? <Badge variant="default">Unmarked: {counts.unmarked}</Badge> : null}
@@ -237,8 +237,8 @@ export function PeriodRegister({
             className={cn(
               'rounded-lg px-4 py-2 text-xs font-medium transition-all duration-150',
               hasChanges && !disabled && !isBusy
-                ? 'bg-blue-600 text-white hover:bg-blue-700 active:scale-[0.98]'
-                : 'cursor-not-allowed bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
+                ? 'bg-fk-blue text-white hover:bg-fk-blue-hover active:scale-[0.98]'
+                : 'cursor-not-allowed bg-fk-canvas text-fk-muted  '
             )}
           >
             {isBusy ? 'Saving…' : 'Save Changes'}
@@ -246,26 +246,26 @@ export function PeriodRegister({
         </div>
       </div>
 
-      <div className="w-full overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+      <div className="w-full overflow-x-auto rounded-lg border border-fk-border bg-fk-surface  ">
         <table className="w-full min-w-full border-collapse text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+          <thead className="border-b border-fk-border bg-fk-canvas  ">
             <tr>
-              <th className="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400">Roll</th>
-              <th className="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400">Student</th>
+              <th className="px-3 py-2 text-xs font-semibold text-fk-muted ">Roll</th>
+              <th className="px-3 py-2 text-xs font-semibold text-fk-muted ">Student</th>
               {STATUS_OPTIONS.map((opt) => (
-                <th key={opt.value} className="px-2 py-2 text-center text-xs font-semibold text-slate-600 dark:text-slate-400">
+                <th key={opt.value} className="px-2 py-2 text-center text-xs font-semibold text-fk-muted ">
                   {opt.label}
                 </th>
               ))}
-              <th className="min-w-[160px] px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400">Remarks</th>
+              <th className="min-w-[160px] px-3 py-2 text-xs font-semibold text-fk-muted ">Remarks</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+          <tbody className="divide-y divide-fk-border ">
             {students.map((student, idx) => {
               const showPhoto = Boolean(student.photoUrl) && !brokenPhotos[student.id];
               return (
-                <tr key={student.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                  <td className="px-3 py-2 font-mono text-xs text-slate-700 dark:text-slate-300">
+                <tr key={student.id} className="transition-colors hover:bg-fk-canvas/70 ">
+                  <td className="px-3 py-2 font-mono text-xs text-fk-ink ">
                     {student.roll ?? '—'}
                   </td>
                   <td className="px-3 py-2">
@@ -275,24 +275,24 @@ export function PeriodRegister({
                         rowButtonRefs.current[idx] = el;
                       }}
                       onKeyDown={(e) => handleRowKeyDown(e, idx, student.id)}
-                      className="flex w-full items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      className="flex w-full items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue"
                     >
                       {showPhoto ? (
                         <img
                           src={student.photoUrl}
                           alt={student.name}
                           onError={() => setBrokenPhotos((prev) => ({ ...prev, [student.id]: true }))}
-                          className="h-8 w-8 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
+                          className="h-8 w-8 shrink-0 rounded-lg border border-fk-border object-cover "
                         />
                       ) : (
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fk-canvas text-xs font-semibold text-fk-muted  ">
                           {student.name.charAt(0).toUpperCase()}
                         </div>
                       )}
                       <div className="min-w-0">
-                        <div className="truncate font-medium text-slate-800 dark:text-slate-200">{student.name}</div>
+                        <div className="truncate font-medium text-fk-ink ">{student.name}</div>
                         {student.admissionNumber ? (
-                          <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{student.admissionNumber}</div>
+                          <div className="font-mono text-[11px] text-fk-muted ">{student.admissionNumber}</div>
                         ) : null}
                       </div>
                     </button>

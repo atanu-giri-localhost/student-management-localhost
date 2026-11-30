@@ -129,7 +129,7 @@ export default function AdminStudentsPage() {
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="text-sm font-medium text-slate-600 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-slate-100"
+                  className="text-sm font-medium text-fk-muted hover:text-fk-ink hover:underline  "
                 >
                   Clear filters ({activeFilterCount})
                 </button>
@@ -274,13 +274,13 @@ export default function AdminStudentsPage() {
                   <TableBody>
                     {students.map((s) => (
                       <TableRow key={s.id}>
-                        <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                        <TableCell className="font-mono text-xs text-fk-muted ">
                           {s.admissionNumber}
                         </TableCell>
-                        <TableCell className="font-medium text-slate-900 dark:text-slate-100">
+                        <TableCell className="font-medium text-fk-ink ">
                           <Link
                             href={`/admin/students/${s.id}`}
-                            className="hover:text-blue-600 hover:underline dark:hover:text-blue-400"
+                            className="hover:text-fk-blue hover:underline "
                           >
                             {s.fullName}
                           </Link>
@@ -290,16 +290,16 @@ export default function AdminStudentsPage() {
                         <TableCell>{s.gender || '—'}</TableCell>
                         <TableCell>{s.dateOfBirth || '—'}</TableCell>
                         <TableCell>{s.bloodGroup || '—'}</TableCell>
-                        <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                        <TableCell className="font-mono text-xs text-fk-muted ">
                           {s.contactPhone || '—'}
                         </TableCell>
-                        <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                        <TableCell className="font-mono text-xs text-fk-muted ">
                           {s.admissionDate || '—'}
                         </TableCell>
                         <TableCell>
                           {s.emergencyContactName || '—'}
                           {s.emergencyContactPhone ? (
-                            <span className="block font-mono text-xs text-slate-500 dark:text-slate-400">
+                            <span className="block font-mono text-xs text-fk-muted ">
                               {s.emergencyContactPhone}
                             </span>
                           ) : null}
@@ -313,7 +313,7 @@ export default function AdminStudentsPage() {
                 </Table>
               )}
             </CardContent>
-            <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+            <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
               <ListPagination
                 page={list.page}
                 totalPages={list.totalPages}

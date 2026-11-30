@@ -51,7 +51,7 @@ export function PortalShell({
   }, []);
 
   return (
-    <div className="min-h-screen overflow-x-clip scroll-smooth bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-screen overflow-x-clip scroll-smooth bg-fk-canvas text-fk-ink antialiased  ">
       <Sidebar
         items={navItems}
         mobileItems={mobileDrawerItems}
@@ -63,7 +63,7 @@ export function PortalShell({
       />
 
       <div className="flex min-w-0 flex-1 flex-col lg:ml-64 lg:w-[calc(100%-256px)]">
-        <div className="sticky top-0 z-30 bg-slate-50/90 backdrop-blur-sm dark:bg-slate-900/90">
+        <div className="sticky top-0 z-30 bg-fk-canvas backdrop-blur-sm ">
           <Topbar
             title={pageTitle}
             userLabel={userLabel}

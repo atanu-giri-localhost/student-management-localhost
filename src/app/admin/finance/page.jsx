@@ -550,7 +550,7 @@ export default function AdminFinancePage() {
           <div
             role="tablist"
             aria-label="Finance management sections"
-            className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-700"
+            className="flex flex-wrap gap-2 border-b border-fk-border pb-3 "
           >
             {TABS.map((tab) => {
               const isSelected = activeTab === tab.id;
@@ -563,8 +563,8 @@ export default function AdminFinancePage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={
                     isSelected
-                      ? 'rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors'
-                      : 'rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-600 dark:hover:text-blue-300'
+                      ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white transition-colors'
+                      : 'rounded-lg border border-fk-border bg-fk-surface px-3.5 py-2 text-xs font-medium text-fk-ink transition-colors hover:border-fk-blue hover:text-fk-blue-hover     '
                   }
                 >
                   {tab.label}
@@ -720,28 +720,28 @@ export default function AdminFinancePage() {
                               <button
                                 type="button"
                                 onClick={() => setDetailInvoiceId(inv.id)}
-                                className="font-mono text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                                className="font-mono text-xs font-semibold text-fk-blue hover:underline "
                               >
                                 {inv.invoiceNumber}
                               </button>
                             </TableCell>
                             <TableCell>
-                              <span className="text-slate-900 dark:text-slate-100">{studentLabel(inv.studentId)}</span>
+                              <span className="text-fk-ink ">{studentLabel(inv.studentId)}</span>
                             </TableCell>
-                            <TableCell className="text-xs text-slate-600 dark:text-slate-400">
+                            <TableCell className="text-xs text-fk-muted ">
                               <div>{String(inv.billingMonth).padStart(2, '0')}/{inv.billingYear}</div>
                               <div className="font-mono text-[11px]">{inv.invoiceType}</div>
                             </TableCell>
                             <TableCell className="text-right font-semibold tabular-nums">
-                              <span className="text-slate-900 dark:text-slate-100">{formatINR(netPayable)}</span>
+                              <span className="text-fk-ink ">{formatINR(netPayable)}</span>
                             </TableCell>
                             <TableCell className="text-right tabular-nums">
-                              <span className="text-emerald-700 dark:text-emerald-400">{formatINR(paid)}</span>
+                              <span className="text-fk-green ">{formatINR(paid)}</span>
                             </TableCell>
                             <TableCell className="text-right font-semibold tabular-nums">
-                              <span className="text-slate-900 dark:text-slate-100">{formatINR(outstanding)}</span>
+                              <span className="text-fk-ink ">{formatINR(outstanding)}</span>
                             </TableCell>
-                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                            <TableCell className="font-mono text-xs text-fk-muted ">
                               {inv.dueDate || '—'}
                             </TableCell>
                             <TableCell>
@@ -783,7 +783,7 @@ export default function AdminFinancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={invoices.page}
                   totalPages={invoices.totalPages}
@@ -871,20 +871,20 @@ export default function AdminFinancePage() {
                         {payments.data.map((p) => (
                           <TableRow key={p.id}>
                             <TableCell>
-                              <span className="text-slate-900 dark:text-slate-100">{studentLabel(p.studentId)}</span>
+                              <span className="text-fk-ink ">{studentLabel(p.studentId)}</span>
                             </TableCell>
                             <TableCell className="text-right font-semibold tabular-nums">
-                              <span className="text-slate-900 dark:text-slate-100">{formatINR(p.amountPaidPaise)}</span>
+                              <span className="text-fk-ink ">{formatINR(p.amountPaidPaise)}</span>
                             </TableCell>
                             <TableCell>
                               <div>{p.paymentMethod}</div>
                               {p.transactionReference ? (
-                                <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                                <div className="font-mono text-xs text-fk-muted ">
                                   {p.transactionReference}
                                 </div>
                               ) : null}
                             </TableCell>
-                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                            <TableCell className="font-mono text-xs text-fk-muted ">
                               {p.paymentDate || '—'}
                             </TableCell>
                             <TableCell>
@@ -929,7 +929,7 @@ export default function AdminFinancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                   <ListPagination
                     page={payments.page}
                     totalPages={payments.totalPages}
@@ -993,14 +993,14 @@ export default function AdminFinancePage() {
                         {receipts.data.map((r) => (
                           <TableRow key={r.id}>
                             <TableCell className="font-mono text-xs font-semibold">
-                              <span className="text-slate-900 dark:text-slate-100">{r.receiptNumber}</span>
+                              <span className="text-fk-ink ">{r.receiptNumber}</span>
                             </TableCell>
                             <TableCell>{studentLabel(r.studentId)}</TableCell>
                             <TableCell className="text-right font-semibold tabular-nums">
-                              <span className="text-slate-900 dark:text-slate-100">{formatINR(r.amountPaidPaise)}</span>
+                              <span className="text-fk-ink ">{formatINR(r.amountPaidPaise)}</span>
                             </TableCell>
                             <TableCell>{r.paymentMethod}</TableCell>
-                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                            <TableCell className="font-mono text-xs text-fk-muted ">
                               {r.issuedDate || '—'}
                             </TableCell>
                             <TableCell>
@@ -1021,7 +1021,7 @@ export default function AdminFinancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                   <ListPagination
                     page={receipts.page}
                     totalPages={receipts.totalPages}
@@ -1083,42 +1083,42 @@ export default function AdminFinancePage() {
                               <TableCell>
                                 {linkedReceipt?.receiptNumber ? (
                                   <div>
-                                    <div className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                    <div className="font-mono text-xs font-semibold text-fk-ink ">
                                       {linkedReceipt.receiptNumber}
                                     </div>
                                     {linkedStudentId ? (
-                                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                                      <div className="text-xs text-fk-muted ">
                                         {studentLabel(linkedStudentId)}
                                       </div>
                                     ) : null}
                                   </div>
                                 ) : linkedPayment ? (
                                   <div>
-                                    <div className="text-slate-900 dark:text-slate-100">
+                                    <div className="text-fk-ink ">
                                       {studentLabel(linkedPayment.studentId)}
                                     </div>
-                                    <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                                    <div className="font-mono text-xs text-fk-muted ">
                                       {rev.paymentId?.slice(0, 8)}…
                                     </div>
                                   </div>
                                 ) : (
-                                  <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                  <span className="font-mono text-xs text-fk-muted ">
                                     {rev.paymentId ? `${rev.paymentId.slice(0, 8)}…` : '—'}
                                   </span>
                                 )}
                               </TableCell>
                               <TableCell className="text-right font-semibold tabular-nums">
-                                <span className="text-rose-700 dark:text-rose-400">
+                                <span className="text-fk-danger ">
                                   {formatINR(rev.reversedAmountPaise)}
                                 </span>
                               </TableCell>
                               <TableCell>{rev.reason}</TableCell>
-                              <TableCell className="text-xs text-slate-600 dark:text-slate-400">
+                              <TableCell className="text-xs text-fk-muted ">
                                 <span className={sessionData?.user?.id === rev.reversedByUserId ? '' : 'font-mono'}>
                                   {reversedByLabel}
                                 </span>
                               </TableCell>
-                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                              <TableCell className="font-mono text-xs text-fk-muted ">
                                 {rev.createdAt?.slice(0, 10) || '—'}
                               </TableCell>
                             </TableRow>
@@ -1128,7 +1128,7 @@ export default function AdminFinancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                   <ListPagination
                     page={reversals.page}
                     totalPages={reversals.totalPages}
@@ -1220,13 +1220,13 @@ export default function AdminFinancePage() {
                       {adjustments.data.map((adj) => (
                         <TableRow key={adj.id}>
                           <TableCell>
-                            <span className="text-slate-900 dark:text-slate-100">{studentLabel(adj.studentId)}</span>
+                            <span className="text-fk-ink ">{studentLabel(adj.studentId)}</span>
                           </TableCell>
                           <TableCell>
                             <button
                               type="button"
                               onClick={() => setDetailInvoiceId(adj.invoiceId)}
-                              className="font-mono text-xs text-blue-600 hover:underline dark:text-blue-400"
+                              className="font-mono text-xs text-fk-blue hover:underline "
                             >
                               {invoiceLabel(adj.invoiceId)}
                             </button>
@@ -1237,13 +1237,13 @@ export default function AdminFinancePage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right font-semibold tabular-nums">
-                            <span className="text-slate-900 dark:text-slate-100">{formatINR(adj.amountPaise)}</span>
+                            <span className="text-fk-ink ">{formatINR(adj.amountPaise)}</span>
                           </TableCell>
                           <TableCell>{adj.reason}</TableCell>
                           <TableCell>
                             <Badge variant={adj.status === 'POSTED' ? 'success' : 'default'}>{adj.status}</Badge>
                           </TableCell>
-                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                          <TableCell className="font-mono text-xs text-fk-muted ">
                             {adj.createdAt?.slice(0, 10) || '—'}
                           </TableCell>
                           <TableCell className="text-right">
@@ -1267,7 +1267,7 @@ export default function AdminFinancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={adjustments.page}
                   totalPages={adjustments.totalPages}
@@ -1384,12 +1384,12 @@ export default function AdminFinancePage() {
                         {components.data.map((c) => (
                           <TableRow key={c.id}>
                             <TableCell className="font-mono text-xs font-semibold">
-                              <span className="text-slate-900 dark:text-slate-100">{c.code}</span>
+                              <span className="text-fk-ink ">{c.code}</span>
                             </TableCell>
                             <TableCell className="font-medium">
-                              <span className="text-slate-900 dark:text-slate-100">{c.name}</span>
+                              <span className="text-fk-ink ">{c.name}</span>
                             </TableCell>
-                            <TableCell className="text-slate-600 dark:text-slate-400">{c.description || '—'}</TableCell>
+                            <TableCell className="text-fk-muted ">{c.description || '—'}</TableCell>
                             <TableCell className="text-right">
                               <Button
                                 size="sm"
@@ -1482,16 +1482,16 @@ export default function AdminFinancePage() {
                           <TableRow key={fs.id}>
                             <TableCell>{sessionLabel(fs.academicSessionId)}</TableCell>
                             <TableCell>
-                              <span className="text-slate-900 dark:text-slate-100">{classLabel(fs.classId)}</span>
+                              <span className="text-fk-ink ">{classLabel(fs.classId)}</span>
                             </TableCell>
                             <TableCell>
-                              <span className="font-medium text-slate-900 dark:text-slate-100">{fs.componentName}</span>{' '}
-                              <span className="font-mono text-xs text-slate-500">({fs.componentCode})</span>
+                              <span className="font-medium text-fk-ink ">{fs.componentName}</span>{' '}
+                              <span className="font-mono text-xs text-fk-muted">({fs.componentCode})</span>
                             </TableCell>
                             <TableCell className="text-right font-semibold tabular-nums">
-                              <span className="text-slate-900 dark:text-slate-100">{formatINR(fs.defaultAmountPaise)}</span>
+                              <span className="text-fk-ink ">{formatINR(fs.defaultAmountPaise)}</span>
                             </TableCell>
-                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{fs.effectiveFrom}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted ">{fs.effectiveFrom}</TableCell>
                             <TableCell className="text-right">
                               <Button
                                 size="sm"
@@ -1507,7 +1507,7 @@ export default function AdminFinancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                   <ListPagination
                     page={structures.page}
                     totalPages={structures.totalPages}
@@ -1599,30 +1599,30 @@ export default function AdminFinancePage() {
                               <TableCell>
                                 {enr ? (
                                   <div>
-                                    <div className="text-slate-900 dark:text-slate-100">
+                                    <div className="text-fk-ink ">
                                       {studentLabel(enr.studentId)}
                                     </div>
                                     {enr.academicSessionId && enr.classId ? (
-                                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                                      <div className="text-xs text-fk-muted ">
                                         {sessionLabel(enr.academicSessionId)} · {classLabel(enr.classId)}
                                       </div>
                                     ) : null}
                                   </div>
                                 ) : (
-                                  <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                  <span className="font-mono text-xs text-fk-muted ">
                                     {ov.enrollmentId ? `${ov.enrollmentId.slice(0, 8)}…` : '—'}
                                   </span>
                                 )}
                               </TableCell>
                               <TableCell>
-                                <span className="font-medium text-slate-900 dark:text-slate-100">{ov.componentName}</span>{' '}
-                                <span className="font-mono text-xs text-slate-500">({ov.componentCode})</span>
+                                <span className="font-medium text-fk-ink ">{ov.componentName}</span>{' '}
+                                <span className="font-mono text-xs text-fk-muted">({ov.componentCode})</span>
                               </TableCell>
                               <TableCell className="text-right font-semibold tabular-nums">
-                                <span className="text-slate-900 dark:text-slate-100">{formatINR(ov.customAmountPaise)}</span>
+                                <span className="text-fk-ink ">{formatINR(ov.customAmountPaise)}</span>
                               </TableCell>
                               <TableCell>{ov.reason || '—'}</TableCell>
-                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{ov.effectiveFrom}</TableCell>
+                              <TableCell className="font-mono text-xs text-fk-muted ">{ov.effectiveFrom}</TableCell>
                               <TableCell className="text-right">
                                 <Button
                                   size="sm"
@@ -1639,7 +1639,7 @@ export default function AdminFinancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                   <ListPagination
                     page={overrides.page}
                     totalPages={overrides.totalPages}
@@ -1789,11 +1789,11 @@ export default function AdminFinancePage() {
           description="Full reversal voids the receipt and re-opens affected invoices."
         >
           <div className="space-y-4">
-            {reverseError ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{reverseError}</p> : null}
+            {reverseError ? <p role="alert" className="text-sm text-fk-danger ">{reverseError}</p> : null}
             {reverseTarget ? (
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p className="text-sm text-fk-muted ">
                 Reversing payment of{' '}
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                <span className="font-semibold text-fk-ink ">
                   {formatINR(reverseTarget.amountPaidPaise)}
                 </span>{' '}
                 via {reverseTarget.paymentMethod} for {studentLabel(reverseTarget.studentId)}.
@@ -1808,7 +1808,7 @@ export default function AdminFinancePage() {
                 rows={3}
                 required
                 placeholder="Reason for reversal (required)"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                className="w-full rounded-lg border border-fk-border bg-fk-surface px-3 py-2 text-sm text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue   "
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
@@ -1852,11 +1852,11 @@ export default function AdminFinancePage() {
           description="Voiding reverses the adjustment effect on the invoice and is recorded permanently."
         >
           <div className="space-y-4">
-            {voidError ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{voidError}</p> : null}
+            {voidError ? <p role="alert" className="text-sm text-fk-danger ">{voidError}</p> : null}
             {voidTarget ? (
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p className="text-sm text-fk-muted ">
                 Voiding {voidTarget.adjustmentType} of{' '}
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                <span className="font-semibold text-fk-ink ">
                   {formatINR(voidTarget.amountPaise)}
                 </span>{' '}
                 ({voidTarget.reason}).
@@ -1871,7 +1871,7 @@ export default function AdminFinancePage() {
                 rows={3}
                 required
                 placeholder="Reason for voiding this adjustment"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                className="w-full rounded-lg border border-fk-border bg-fk-surface px-3 py-2 text-sm text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue   "
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
@@ -2140,7 +2140,7 @@ function GenerateInvoicesDialog({
         </div>
 
         {errorMsg ? (
-          <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+          <p role="alert" className="rounded-lg border border-fk-danger bg-fk-danger/10 px-3 py-2 text-sm text-fk-danger   ">
             {errorMsg}
           </p>
         ) : null}
@@ -2275,26 +2275,26 @@ function GenerateInvoicesDialog({
         </div>
 
         {mode === 'bulk' && classId ? (
-          <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+          <div className="space-y-2 rounded-lg border border-fk-border p-3 ">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
                 Target Students ({selectedStudentIds.length > 0 ? `${selectedStudentIds.length} selected` : 'All active in class'})
               </span>
-              {loadingEnrollments ? <span className="text-xs text-slate-500">Loading…</span> : null}
+              {loadingEnrollments ? <span className="text-xs text-fk-muted">Loading…</span> : null}
             </div>
             {classEnrollments.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">No active enrollments found for this class/session.</p>
+              <p className="text-xs text-fk-muted ">No active enrollments found for this class/session.</p>
             ) : (
               <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
                 {classEnrollments.map((enr) => {
                   const st = students.find((s) => s.id === enr.studentId);
                   return (
-                    <label key={enr.id} className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                    <label key={enr.id} className="flex items-center gap-2 text-xs text-fk-ink ">
                       <input
                         type="checkbox"
                         checked={selectedStudentIds.includes(enr.studentId)}
                         onChange={() => toggleBulkStudent(enr.studentId)}
-                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                        className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue"
                       />
                       <span>
                         {st ? `${st.fullName} (${st.admissionNumber})` : enr.studentId}
@@ -2309,13 +2309,13 @@ function GenerateInvoicesDialog({
         ) : null}
 
         {mode === 'single' ? (
-          <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+          <div className="space-y-3 rounded-lg border border-fk-border p-3 ">
+            <label className="flex items-center gap-2 text-sm text-fk-ink ">
               <input
                 type="checkbox"
                 checked={useCustomItems}
                 onChange={(e) => setUseCustomItems(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                className="h-4 w-4 rounded border-fk-border text-fk-blue"
               />
               Specify custom line items (instead of class structure defaults)
             </label>
@@ -2463,7 +2463,7 @@ function InvoiceDetailDialog({
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={invoiceVariant(invoice.status)}>{invoice.status}</Badge>
               {overdue ? <Badge variant="danger">OVERDUE</Badge> : null}
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-fk-muted ">
                 Due {formatDisplayDate(invoice.dueDate)}
               </span>
             </div>
@@ -2488,11 +2488,11 @@ function InvoiceDetailDialog({
           </div>
 
           <div className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
               Line Items ({invoice.items?.length || 0})
             </h4>
             {!invoice.items || invoice.items.length === 0 ? (
-              <p className="text-xs text-slate-500">No line items recorded.</p>
+              <p className="text-xs text-fk-muted">No line items recorded.</p>
             ) : (
               <Table variant="default">
                 <TableHeader>
@@ -2508,7 +2508,7 @@ function InvoiceDetailDialog({
                       <TableCell className="font-mono">{item.componentCode}</TableCell>
                       <TableCell>{item.description}</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">
-                        <span className="text-slate-900 dark:text-slate-100">{formatINR(item.amountPaise)}</span>
+                        <span className="text-fk-ink ">{formatINR(item.amountPaise)}</span>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -2518,11 +2518,11 @@ function InvoiceDetailDialog({
           </div>
 
           <div className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
               Payment Allocations ({allocations.length})
             </h4>
             {allocations.length === 0 ? (
-              <p className="text-xs text-slate-500">No payment allocations applied to this invoice yet.</p>
+              <p className="text-xs text-fk-muted">No payment allocations applied to this invoice yet.</p>
             ) : (
               <Table variant="default">
                 <TableHeader>
@@ -2545,7 +2545,7 @@ function InvoiceDetailDialog({
                             : '—'}
                       </TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">
-                        <span className="text-slate-900 dark:text-slate-100">{formatINR(a.allocatedAmountPaise)}</span>
+                        <span className="text-fk-ink ">{formatINR(a.allocatedAmountPaise)}</span>
                       </TableCell>
                       <TableCell>
                         <Badge variant={a.paymentStatus === 'POSTED' ? 'success' : 'danger'}>
@@ -2566,11 +2566,11 @@ function InvoiceDetailDialog({
           </div>
 
           <div className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
               Fee Adjustments ({adjustments.length})
             </h4>
             {adjustments.length === 0 ? (
-              <p className="text-xs text-slate-500">No fee adjustments applied to this invoice.</p>
+              <p className="text-xs text-fk-muted">No fee adjustments applied to this invoice.</p>
             ) : (
               <Table variant="default">
                 <TableHeader>
@@ -2587,7 +2587,7 @@ function InvoiceDetailDialog({
                     <TableRow key={adj.id}>
                       <TableCell>{adj.adjustmentType}</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">
-                        <span className="text-slate-900 dark:text-slate-100">{formatINR(adj.amountPaise)}</span>
+                        <span className="text-fk-ink ">{formatINR(adj.amountPaise)}</span>
                       </TableCell>
                       <TableCell>{adj.reason}</TableCell>
                       <TableCell>
@@ -2708,22 +2708,22 @@ function AllocatePaymentDialog({ payment, studentLabel, onClose, onAllocated }) 
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           {errorMsg ? (
-            <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p>
+            <p role="alert" className="text-sm text-fk-danger ">{errorMsg}</p>
           ) : null}
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800/60">
+          <div className="rounded-lg border border-fk-border bg-fk-canvas px-3 py-2 text-sm  ">
             Remaining Unallocated:{' '}
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-semibold text-fk-ink ">
               {formatINR(paymentDetail?.unallocatedPaise ?? 0)}
             </span>
           </div>
 
           {paymentDetail?.unallocatedPaise <= 0 ? (
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-fk-muted ">
               This payment is already 100% allocated to invoices.
             </p>
           ) : openInvoices.length === 0 ? (
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-fk-muted ">
               No remaining unallocated open invoices found for this student.
             </p>
           ) : (
@@ -2925,7 +2925,7 @@ function CreateAdjustmentDialog({ initialContext, students, components, onClose,
       description="Waivers/Discounts reduce invoice net payable; Late Fines increase it; Corrections accept signed amounts."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p role="alert" className="text-sm text-fk-danger ">{errorMsg}</p> : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -3004,7 +3004,7 @@ function CreateAdjustmentDialog({ initialContext, students, components, onClose,
               placeholder={adjustmentType === 'CORRECTION' ? '-250.00 or 250.00' : '500.00'}
             />
             {previewPaise !== null ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-fk-muted ">
                 Ledger delta: <span className="font-semibold">{formatINR(previewPaise)}</span>
               </p>
             ) : null}
@@ -3018,7 +3018,7 @@ function CreateAdjustmentDialog({ initialContext, students, components, onClose,
               rows={3}
               required
               placeholder="Reason for adjustment (required)"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="w-full rounded-lg border border-fk-border bg-fk-surface px-3 py-2 text-sm text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue   "
             />
           </div>
         </div>
@@ -3078,7 +3078,7 @@ function FeeComponentDialog({ dialogState, onClose, onSaved }) {
       description="Configure institute charge heads."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p role="alert" className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         {!isEdit ? (
           <div className="space-y-1.5">
             <Label htmlFor="comp-code" required>Code</Label>
@@ -3174,7 +3174,7 @@ function FeeStructureDialog({ dialogState, sessions, defaultSessionId, classes, 
       description="Default monthly component amount in INR (stored as integer paise)."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p role="alert" className="text-sm text-fk-danger ">{errorMsg}</p> : null}
 
         {!isEdit ? (
           <>
@@ -3323,7 +3323,7 @@ function StudentOverrideDialog({ dialogState, students, components, sessionLabel
       description="Override class default fee amount for a specific enrollment."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p role="alert" className="text-sm text-fk-danger ">{errorMsg}</p> : null}
 
         {!isEdit ? (
           <>

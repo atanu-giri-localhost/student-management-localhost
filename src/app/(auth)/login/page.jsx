@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { Brand } from '@/components/layout/brand';
-import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -211,13 +210,11 @@ function LoginFormContent() {
     activeSession && portal ? resolveRoleForPortal(portal.key, assignedRoles) : null;
 
   return (
-    <main className="flex min-h-screen flex-col bg-slate-50 lg:h-screen lg:overflow-hidden dark:bg-slate-950">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <main className="flex min-h-screen flex-col bg-fk-canvas lg:h-screen lg:overflow-hidden ">
+      <header className="border-b border-fk-border bg-fk-surface  ">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Brand />
-          <div className="flex items-center gap-4">
-            <ThemeToggle />
-            <Link
+          <div className="flex items-center gap-4">            <Link
               href="/"
               className={buttonVariants({ variant: 'ghost', size: 'sm' })}
             >
@@ -231,11 +228,11 @@ function LoginFormContent() {
 
       <div className="flex flex-1 items-start justify-center px-4 py-6 lg:items-center lg:overflow-y-auto">
         <div className="w-full max-w-4xl">
-          <Card className="overflow-hidden rounded-xl border-slate-200 dark:border-slate-800 dark:bg-slate-900">
+          <Card className="overflow-hidden rounded-xl border-fk-border  ">
             <div className="grid lg:grid-cols-[0.92fr_1.08fr]">
-              <aside className="hidden flex-col justify-between bg-slate-900 p-8 text-white lg:flex lg:p-8">
+              <aside className="hidden flex-col justify-between bg-fk-blue p-8 text-white lg:flex lg:p-8">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/80">
                     Shri Ramkrishna Bhaban
                   </p>
 
@@ -243,13 +240,13 @@ function LoginFormContent() {
                     <span
                       className={cn(
                         'flex h-12 w-12 shrink-0 items-center justify-center rounded-lg',
-                        portal?.accent?.darkIcon ?? 'bg-white/10 text-white'
+                        portal?.accent?.accentIcon ?? 'bg-fk-surface/10 text-white'
                       )}
                     >
                       <PortalIcon name={portal?.icon ?? 'admin'} className="h-5 w-5" />
                     </span>
                     <div className="min-h-[40px]">
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-white/80">
                         {portal ? `${portal.label} portal` : 'Secure portal access'}
                       </p>
                       <h2 className="mt-1 text-lg font-semibold">
@@ -258,13 +255,13 @@ function LoginFormContent() {
                     </div>
                   </div>
 
-                  <p className="mt-4 min-h-[48px] max-w-sm text-sm leading-6 text-slate-300 lg:min-h-[48px]">
+                  <p className="mt-4 min-h-[48px] max-w-sm text-sm leading-6 text-white/80 lg:min-h-[48px]">
                     {portal
                       ? portal.loginDescription
                       : 'Sign in once to see attendance, fees, and results. A 6-digit code is sent to your registered WhatsApp number.'}
                   </p>
 
-                  <div className="mt-8 flex items-center gap-2 border-t border-white/10 pt-4 text-xs text-slate-400">
+                  <div className="mt-8 flex items-center gap-2 border-t border-white/20 pt-4 text-xs text-white/80">
                     <LockIcon className="h-4 w-4" />
                     {isStudentPortal ? 'Roll Number & Password sign in.' : 'WhatsApp OTP. No password required.'}
                   </div>
@@ -278,8 +275,8 @@ function LoginFormContent() {
                       className={cn(
                         'rounded-xl border p-3.5 text-sm',
                         portal && !matchedPortalRole
-                          ? 'border-amber-200 bg-amber-50/70 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100'
-                          : 'border-blue-200 bg-blue-50/70 text-slate-900 dark:border-blue-800 dark:bg-blue-950/30 dark:text-slate-100'
+                          ? 'border-fk-gold bg-fk-gold/10 text-fk-gold   '
+                          : 'border-fk-blue bg-fk-blue/10 text-fk-ink   '
                       )}
                     >
                       {portal ? (
@@ -289,7 +286,7 @@ function LoginFormContent() {
                               Signed in as <span className="font-mono">{activeSession.user.phoneNormalized}</span>
                             </p>
                             {sessionActionError ? (
-                              <p className="text-xs text-rose-600 dark:text-rose-400">
+                              <p className="text-xs text-fk-danger ">
                                 {sessionActionError}
                               </p>
                             ) : null}
@@ -368,13 +365,13 @@ function LoginFormContent() {
 
                   <div>
                     <div className="min-h-[96px]">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-fk-blue ">
                         {portal ? `${portal.label} portal` : 'Portal sign in'}
                       </p>
-                      <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                      <h1 className="mt-2 text-2xl font-bold tracking-tight text-fk-ink ">
                         {portal ? `Sign in as ${portal.title}` : 'Sign in to your portal'}
                       </h1>
-                      <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
+                      <p className="mt-2 text-sm leading-6 text-fk-muted ">
                         {isStudentPortal
                           ? 'Select your class and enter your roll number and password.'
                           : portal
@@ -384,7 +381,7 @@ function LoginFormContent() {
                     </div>
 
                     {errorMsg ? (
-                      <p role="alert" className="mt-3 text-sm text-rose-600 dark:text-rose-400">
+                      <p role="alert" className="mt-3 text-sm text-fk-danger ">
                         {errorMsg}
                       </p>
                     ) : null}
@@ -445,7 +442,7 @@ function LoginFormContent() {
                               aria-describedby="student-password-help"
                               required
                             />
-                            <p id="student-password-help" className="text-xs text-slate-500 dark:text-slate-400">
+                            <p id="student-password-help" className="text-xs text-fk-muted ">
                               Initial password is your Date of Birth (DDMMYYYY).
                             </p>
                           </div>
@@ -461,7 +458,7 @@ function LoginFormContent() {
                               WhatsApp number
                             </Label>
                             <div className="flex items-center gap-2">
-                              <span className="inline-flex h-10 shrink-0 items-center rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                              <span className="inline-flex h-10 shrink-0 items-center rounded-lg border border-fk-border bg-fk-canvas px-3 text-sm font-medium text-fk-muted   ">
                                 +91
                               </span>
                               <div className="min-w-0 flex-1">
@@ -479,7 +476,7 @@ function LoginFormContent() {
                                 />
                               </div>
                             </div>
-                            <p id="phone-help" className="text-xs text-slate-500 dark:text-slate-400">
+                            <p id="phone-help" className="text-xs text-fk-muted ">
                               10-digit mobile number registered with the institute.
                             </p>
                           </div>
@@ -491,7 +488,7 @@ function LoginFormContent() {
                       )}
                     </form>
 
-                    <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                    <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-fk-muted ">
                       <LockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>New here? Contact your administrator to get an account.</span>
                     </p>
@@ -503,8 +500,8 @@ function LoginFormContent() {
         </div>
       </div>
 
-      <footer className="shrink-0 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-1 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:text-slate-400">
+      <footer className="shrink-0 border-t border-fk-border bg-fk-surface  ">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-1 px-4 py-3 text-xs text-fk-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 ">
           <p>© {currentYear} Shri Ramkrishna Bhaban</p>
           <p>Student Management System</p>
         </div>
@@ -517,8 +514,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-          <p className="text-sm text-slate-500">Loading sign-in...</p>
+        <main className="flex min-h-screen items-center justify-center bg-fk-canvas px-4">
+          <p className="text-sm text-fk-muted">Loading sign-in...</p>
         </main>
       }
     >

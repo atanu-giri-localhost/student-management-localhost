@@ -152,35 +152,35 @@ export default function StudentDashboardPage() {
           <>
             <div className="grid grid-cols-3 gap-2 sm:gap-4 lg:hidden">
               <Card className="p-2.5 sm:p-4">
-                <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:text-xs">
+                <p className="truncate text-[11px] font-medium text-fk-muted  sm:text-xs">
                   Attendance
                 </p>
-                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
+                <p className="mt-1 text-lg font-bold tracking-tight text-fk-ink  sm:text-3xl">
                   {dataLoading ? '...' : `${presentCount}/${attendanceRecords.length}`}
                 </p>
-                <p className="mt-1 hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
+                <p className="mt-1 hidden text-xs text-fk-muted  sm:block">
                   Recent present entries
                 </p>
               </Card>
               <Card className="p-2.5 sm:p-4">
-                <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:text-xs">
+                <p className="truncate text-[11px] font-medium text-fk-muted  sm:text-xs">
                   Exams
                 </p>
-                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
+                <p className="mt-1 text-lg font-bold tracking-tight text-fk-ink  sm:text-3xl">
                   {dataLoading ? '...' : String(examResults.length)}
                 </p>
-                <p className="mt-1 hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
+                <p className="mt-1 hidden text-xs text-fk-muted  sm:block">
                   Available result sheets
                 </p>
               </Card>
               <Card className="p-2.5 sm:p-4">
-                <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:text-xs">
+                <p className="truncate text-[11px] font-medium text-fk-muted  sm:text-xs">
                   Timetable
                 </p>
-                <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
+                <p className="mt-1 text-lg font-bold tracking-tight text-fk-ink  sm:text-3xl">
                   {dataLoading ? '...' : String(timetableSlots.length)}
                 </p>
-                <p className="mt-1 hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
+                <p className="mt-1 hidden text-xs text-fk-muted  sm:block">
                   Scheduled class periods
                 </p>
               </Card>
@@ -226,9 +226,9 @@ export default function StudentDashboardPage() {
                       {attendanceRecords.slice(0, 5).map((rec) => (
                         <div
                           key={rec.id || `${rec.attendanceDate}-${rec.registerType}`}
-                          className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+                          className="flex items-center justify-between rounded-lg border border-fk-border px-3 py-2 text-sm "
                         >
-                          <span className="text-slate-700 dark:text-slate-300">
+                          <span className="text-fk-ink ">
                             {rec.attendanceDate || rec.date || 'Session'}
                           </span>
                           <Badge variant={rec.status === 'PRESENT' ? 'success' : 'warning'}>
@@ -257,7 +257,7 @@ export default function StudentDashboardPage() {
                     <Link
                       key={item.href}
                       href={item.href}
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-700 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
+                      className="rounded-lg border border-fk-border bg-fk-surface px-3 py-2 text-sm font-medium text-fk-ink transition-colors hover:border-fk-blue hover:bg-fk-blue/10 hover:text-fk-blue-hover      "
                     >
                       {item.label}
                     </Link>

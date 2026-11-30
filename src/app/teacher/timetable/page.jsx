@@ -152,18 +152,18 @@ export default function TeacherTimetablePage() {
               <div className="space-y-4">
                 {days.map((day) => (
                   <div key={day} className="space-y-2">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{day}</div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-fk-muted ">{day}</div>
                     {grouped[day].map((slot) => (
-                      <div key={slot.id} className="flex flex-col gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
-                        <span className="font-medium text-slate-900 dark:text-slate-100">
+                      <div key={slot.id} className="flex flex-col gap-1 rounded-lg border border-fk-border px-3 py-2 text-sm  sm:flex-row sm:items-center sm:justify-between">
+                        <span className="font-medium text-fk-ink ">
                           {slot.classInfo?.name || slot.className || slot.classId} —{' '}
                           {slot.subject?.name || slot.subjectName || slot.subjectId}
                         </span>
-                        <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                        <div className="flex items-center gap-2 text-xs text-fk-muted ">
                           <span>{slot.startTime || slot.startTimeLabel || '—'}</span>
                           <span>→</span>
                           <span>{slot.endTime || slot.endTimeLabel || '—'}</span>
-                          {slot.roomName ? <span className="text-slate-500 dark:text-slate-400">Room: {slot.roomName}</span> : null}
+                          {slot.roomName ? <span className="text-fk-muted ">Room: {slot.roomName}</span> : null}
                         </div>
                       </div>
                     ))}

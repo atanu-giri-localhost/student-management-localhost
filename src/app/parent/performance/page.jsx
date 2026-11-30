@@ -158,7 +158,7 @@ export default function ParentPerformancePage() {
                     <TableBody>
                       {results.map((r) => (
                         <TableRow key={r.examination?.id}>
-                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">
+                          <TableCell className="font-medium text-fk-ink ">
                             {r.examination?.name || '—'}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">

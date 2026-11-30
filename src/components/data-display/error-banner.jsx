@@ -23,19 +23,19 @@ export function ErrorBanner({
     <div
       role="alert"
       className={cn(
-        'flex flex-col justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 sm:flex-row sm:items-center dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200',
+        'flex flex-col justify-between gap-3 rounded-xl border border-fk-danger bg-fk-danger/10 p-4 text-sm text-fk-danger sm:flex-row sm:items-center   ',
         className
       )}
     >
       <div>
         <p className="font-semibold">{title}</p>
-        <p className="mt-1 text-rose-800 dark:text-rose-300">{message}</p>
+        <p className="mt-1 text-fk-danger ">{message}</p>
         {requestId ? (
-          <p className="mt-1 font-mono text-xs text-rose-700 dark:text-rose-400">Reference ID: {requestId}</p>
+          <p className="mt-1 font-mono text-xs text-fk-danger ">Reference ID: {requestId}</p>
         ) : null}
       </div>
       {onRetry ? (
-        <Button variant="outline" size="sm" onClick={onRetry} className="shrink-0 bg-white dark:bg-slate-900 dark:text-slate-100 dark:border-slate-600">
+        <Button variant="outline" size="sm" onClick={onRetry} className="shrink-0 bg-fk-surface   ">
           Try again
         </Button>
       ) : null}

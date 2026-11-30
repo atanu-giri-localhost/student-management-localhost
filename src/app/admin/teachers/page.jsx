@@ -109,20 +109,20 @@ function RegisterTeacherDialog({ open, onClose, onCreated, isSuperAdmin }) {
       description="Create a teacher profile linked to a new or existing registered user phone."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
 
         {isSuperAdmin ? (
-          <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
             <input
               type="checkbox"
               checked={form.linkExisting}
               onChange={(e) => set('linkExisting', e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
             />
             Link to existing registered user (by phone)
           </label>
         ) : (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fk-muted ">
             Links to an existing login account by phone. Ask a Super Admin to create new user accounts or grant the TEACHER role first.
           </p>
         )}
@@ -169,7 +169,7 @@ function RegisterTeacherDialog({ open, onClose, onCreated, isSuperAdmin }) {
         </div>
 
         {linkingExisting ? (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fk-muted ">
             Ensure the target user holds the TEACHER role in Users &amp; Admins to access the Teacher portal.
           </p>
         ) : null}
@@ -290,7 +290,7 @@ function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAs
       description="Checkmark one or more classes and subjects to create session-scoped assignments."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -318,21 +318,21 @@ function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAs
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+          <div className="space-y-2 rounded-lg border border-fk-border p-3 ">
             <div className="flex items-center justify-between gap-2">
               <Label>Classes ({selectedClassIds.length}/{classes.length})</Label>
               <div className="flex items-center gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => selectAllFiltered(setSelectedClassIds, filteredClasses)}
-                  className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                  className="font-medium text-fk-blue hover:underline "
                 >
                   Select All
                 </button>
                 <button
                   type="button"
                   onClick={() => clearFiltered(setSelectedClassIds, filteredClasses)}
-                  className="font-medium text-slate-500 hover:underline dark:text-slate-400"
+                  className="font-medium text-fk-muted hover:underline "
                 >
                   Clear
                 </button>
@@ -346,18 +346,18 @@ function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAs
             />
             <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
               {filteredClasses.length === 0 ? (
-                <p className="py-2 text-xs text-slate-500 dark:text-slate-400">No matching classes.</p>
+                <p className="py-2 text-xs text-fk-muted ">No matching classes.</p>
               ) : (
                 filteredClasses.map((c) => (
                   <label
                     key={c.id}
-                    className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-slate-800 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800/60"
+                    className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-fk-ink hover:bg-fk-canvas  "
                   >
                     <input
                       type="checkbox"
                       checked={selectedClassIds.includes(c.id)}
                       onChange={() => toggleId(setSelectedClassIds, c.id)}
-                      className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                      className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
                     />
                     <span>{c.name}{c.section ? ` - ${c.section}` : ''}</span>
                   </label>
@@ -366,21 +366,21 @@ function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAs
             </div>
           </div>
 
-          <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+          <div className="space-y-2 rounded-lg border border-fk-border p-3 ">
             <div className="flex items-center justify-between gap-2">
               <Label>Subjects ({selectedSubjectIds.length}/{subjects.length})</Label>
               <div className="flex items-center gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => selectAllFiltered(setSelectedSubjectIds, filteredSubjects)}
-                  className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                  className="font-medium text-fk-blue hover:underline "
                 >
                   Select All
                 </button>
                 <button
                   type="button"
                   onClick={() => clearFiltered(setSelectedSubjectIds, filteredSubjects)}
-                  className="font-medium text-slate-500 hover:underline dark:text-slate-400"
+                  className="font-medium text-fk-muted hover:underline "
                 >
                   Clear
                 </button>
@@ -394,18 +394,18 @@ function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAs
             />
             <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
               {filteredSubjects.length === 0 ? (
-                <p className="py-2 text-xs text-slate-500 dark:text-slate-400">No matching subjects.</p>
+                <p className="py-2 text-xs text-fk-muted ">No matching subjects.</p>
               ) : (
                 filteredSubjects.map((sub) => (
                   <label
                     key={sub.id}
-                    className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-slate-800 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800/60"
+                    className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-fk-ink hover:bg-fk-canvas  "
                   >
                     <input
                       type="checkbox"
                       checked={selectedSubjectIds.includes(sub.id)}
                       onChange={() => toggleId(setSelectedSubjectIds, sub.id)}
-                      className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                      className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
                     />
                     <span>{sub.code} — {sub.name}</span>
                   </label>
@@ -415,10 +415,10 @@ function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAs
           </div>
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Selected: <span className="font-medium text-slate-700 dark:text-slate-200">{selectedClassIds.length}</span> class(es) ×{' '}
-          <span className="font-medium text-slate-700 dark:text-slate-200">{selectedSubjectIds.length}</span> subject(s) ={' '}
-          <span className="font-medium text-slate-700 dark:text-slate-200">{totalPairs}</span> assignment(s). Existing duplicates are skipped automatically.
+        <p className="text-xs text-fk-muted ">
+          Selected: <span className="font-medium text-fk-ink ">{selectedClassIds.length}</span> class(es) ×{' '}
+          <span className="font-medium text-fk-ink ">{selectedSubjectIds.length}</span> subject(s) ={' '}
+          <span className="font-medium text-fk-ink ">{totalPairs}</span> assignment(s). Existing duplicates are skipped automatically.
         </p>
 
         <div className="flex justify-end gap-2 pt-2">
@@ -580,15 +580,15 @@ export default function AdminTeachersPage() {
                   <TableBody>
                     {teachers.map((t) => (
                       <TableRow key={t.id}>
-                        <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{t.employeeCode}</TableCell>
-                        <TableCell className="font-medium text-slate-900 dark:text-slate-100">
-                          <Link href={`/admin/teachers/${t.id}`} className="hover:text-blue-600 hover:underline dark:hover:text-blue-400">
+                        <TableCell className="font-mono text-xs text-fk-muted ">{t.employeeCode}</TableCell>
+                        <TableCell className="font-medium text-fk-ink ">
+                          <Link href={`/admin/teachers/${t.id}`} className="hover:text-fk-blue hover:underline ">
                             {t.fullName}
                           </Link>
                         </TableCell>
                         <TableCell>{t.qualification || '—'}</TableCell>
                         <TableCell>{t.specialization || '—'}</TableCell>
-                        <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{t.joiningDate || '—'}</TableCell>
+                        <TableCell className="font-mono text-xs text-fk-muted ">{t.joiningDate || '—'}</TableCell>
                         <TableCell><Badge variant={statusVariant(t.employmentStatus)}>{t.employmentStatus}</Badge></TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex items-center gap-2">
@@ -602,7 +602,7 @@ export default function AdminTeachersPage() {
                             </Button>
                             <Link
                               href={`/admin/teachers/${t.id}`}
-                              className="inline-flex h-8 items-center rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:text-slate-200"
+                              className="inline-flex h-8 items-center rounded-lg border border-fk-border px-3 text-xs font-medium text-fk-ink transition hover:border-fk-blue hover:text-fk-blue-hover  "
                             >
                               Manage
                             </Link>
@@ -614,7 +614,7 @@ export default function AdminTeachersPage() {
                 </Table>
               )}
             </CardContent>
-            <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+            <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
               <ListPagination
                 page={list.page}
                 totalPages={list.totalPages}

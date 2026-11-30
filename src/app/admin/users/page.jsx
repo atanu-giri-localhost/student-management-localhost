@@ -64,14 +64,14 @@ function RoleCheckboxes({ selectedRoles, onToggle, idPrefix }) {
           <label
             key={role.value}
             htmlFor={inputId}
-            className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex cursor-pointer items-center gap-2 rounded-lg border border-fk-border px-3 py-2 text-xs font-medium text-fk-ink transition-colors hover:bg-fk-canvas   "
           >
             <input
               id={inputId}
               type="checkbox"
               checked={checked}
               onChange={() => onToggle(role.value)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
             />
             <span>{role.label}</span>
           </label>
@@ -126,7 +126,7 @@ function RegisterUserDialog({ open, onClose, onCreated }) {
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {validationMsg || errorMsg ? (
-          <p className="text-sm text-rose-600 dark:text-rose-400">{validationMsg || errorMsg}</p>
+          <p className="text-sm text-fk-danger ">{validationMsg || errorMsg}</p>
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -157,12 +157,12 @@ function RegisterUserDialog({ open, onClose, onCreated }) {
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
               <input
                 type="checkbox"
                 checked={form.isActive}
                 onChange={(e) => set('isActive', e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
               />
               Account is active
             </label>
@@ -249,7 +249,7 @@ function EditUserDialog({ user, open, onClose, onSaved }) {
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {validationMsg || errorMsg ? (
-          <p className="text-sm text-rose-600 dark:text-rose-400">{validationMsg || errorMsg}</p>
+          <p className="text-sm text-fk-danger ">{validationMsg || errorMsg}</p>
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -280,7 +280,7 @@ function EditUserDialog({ user, open, onClose, onSaved }) {
             />
           </div>
         </div>
-        <p className="text-xs text-amber-700 dark:text-amber-300">
+        <p className="text-xs text-fk-gold ">
           {willRevokeSessions
             ? 'Phone or role changes will immediately revoke all active sessions for this user.'
             : 'Email-only updates preserve existing active sessions.'}
@@ -320,11 +320,11 @@ function DeactivateUserDialog({ user, open, onClose, onDeactivated }) {
       description="Deactivating a user immediately revokes their active sessions and blocks OTP sign-in."
     >
       <div className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         {user ? (
-          <p className="text-sm text-slate-700 dark:text-slate-300">
+          <p className="text-sm text-fk-ink ">
             Are you sure you want to deactivate{' '}
-            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-mono font-semibold text-fk-ink ">
               {user.phoneNormalized}
             </span>
             ?
@@ -365,11 +365,11 @@ function ReactivateUserDialog({ user, open, onClose, onReactivated }) {
       description="Allow this deactivated user to sign in via WhatsApp OTP again."
     >
       <div className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         {user ? (
-          <p className="text-sm text-slate-700 dark:text-slate-300">
+          <p className="text-sm text-fk-ink ">
             Reactivate account{' '}
-            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-mono font-semibold text-fk-ink ">
               {user.phoneNormalized}
             </span>
             ?
@@ -411,18 +411,18 @@ function RevokeSessionsDialog({ user, isSelf, open, onClose, onRevoked }) {
       description="Force-logout every active browser or device session for this user without deactivating their account."
     >
       <div className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         {user ? (
-          <p className="text-sm text-slate-700 dark:text-slate-300">
+          <p className="text-sm text-fk-ink ">
             Revoke all active sessions for{' '}
-            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-mono font-semibold text-fk-ink ">
               {user.phoneNormalized}
             </span>
             ?
           </p>
         ) : null}
         {isSelf ? (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+          <p className="rounded-lg border border-fk-gold bg-fk-gold/10 p-3 text-xs text-fk-gold   ">
             Warning: this is your own account. Revoking your sessions will sign you out immediately.
           </p>
         ) : null}
@@ -480,21 +480,21 @@ function UserDetailDialog({ userId, open, onClose }) {
         <EmptyState title="No details" description="Select a user to inspect." />
       ) : (
         <div className="space-y-4 text-sm">
-          <div className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-2 dark:border-slate-700">
+          <div className="grid gap-3 rounded-lg border border-fk-border p-3 sm:grid-cols-2 ">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">User ID</p>
-              <p className="mt-0.5 break-all font-mono text-xs text-slate-800 dark:text-slate-200">{detail.id}</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">User ID</p>
+              <p className="mt-0.5 break-all font-mono text-xs text-fk-ink ">{detail.id}</p>
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Phone</p>
-              <p className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200">{detail.phoneNormalized}</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">Phone</p>
+              <p className="mt-0.5 font-mono text-xs text-fk-ink ">{detail.phoneNormalized}</p>
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Email</p>
-              <p className="mt-0.5 text-slate-800 dark:text-slate-200">{detail.email || '—'}</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">Email</p>
+              <p className="mt-0.5 text-fk-ink ">{detail.email || '—'}</p>
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Status</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">Status</p>
               <Badge variant={detail.isActive ? 'success' : 'default'} className="mt-0.5">
                 {detail.isActive ? 'ACTIVE' : 'INACTIVE'}
               </Badge>
@@ -502,12 +502,12 @@ function UserDetailDialog({ userId, open, onClose }) {
           </div>
 
           <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Assigned Roles</p>
+            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-fk-muted">Assigned Roles</p>
             <div className="flex flex-wrap gap-1.5">
               {(detail.roles || []).map((r) => (
                 <span
                   key={r}
-                  className="inline-flex items-center whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+                  className="inline-flex items-center whitespace-nowrap rounded-md border border-fk-border bg-fk-canvas px-2 py-0.5 text-[11px] font-medium text-fk-muted   "
                 >
                   {r}
                 </span>
@@ -516,45 +516,45 @@ function UserDetailDialog({ userId, open, onClose }) {
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Linked Domain Profiles</p>
-            <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">Linked Domain Profiles</p>
+            <div className="space-y-2 rounded-lg border border-fk-border p-3 ">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-slate-600 dark:text-slate-400">Student Profile</span>
+                <span className="text-fk-muted ">Student Profile</span>
                 {detail.profiles?.studentId ? (
                   <Link
                     href={`/admin/students/${detail.profiles.studentId}`}
-                    className="font-mono text-xs text-blue-600 hover:underline dark:text-blue-400"
+                    className="font-mono text-xs text-fk-blue hover:underline "
                   >
                     {detail.profiles.studentId}
                   </Link>
                 ) : (
-                  <span className="text-xs text-slate-400">Not linked</span>
+                  <span className="text-xs text-fk-muted">Not linked</span>
                 )}
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-slate-600 dark:text-slate-400">Teacher Profile</span>
+                <span className="text-fk-muted ">Teacher Profile</span>
                 {detail.profiles?.teacherProfileId ? (
                   <Link
                     href={`/admin/teachers/${detail.profiles.teacherProfileId}`}
-                    className="font-mono text-xs text-blue-600 hover:underline dark:text-blue-400"
+                    className="font-mono text-xs text-fk-blue hover:underline "
                   >
                     {detail.profiles.teacherProfileId}
                   </Link>
                 ) : (
-                  <span className="text-xs text-slate-400">Not linked</span>
+                  <span className="text-xs text-fk-muted">Not linked</span>
                 )}
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-slate-600 dark:text-slate-400">Parent Profile</span>
+                <span className="text-fk-muted ">Parent Profile</span>
                 {detail.profiles?.parentProfileId ? (
                   <Link
                     href="/admin/parents"
-                    className="font-mono text-xs text-blue-600 hover:underline dark:text-blue-400"
+                    className="font-mono text-xs text-fk-blue hover:underline "
                   >
                     {detail.profiles.parentProfileId}
                   </Link>
                 ) : (
-                  <span className="text-xs text-slate-400">Not linked</span>
+                  <span className="text-xs text-fk-muted">Not linked</span>
                 )}
               </div>
             </div>
@@ -662,7 +662,7 @@ export default function AdminUsersPage() {
           </div>
 
           {statusMsg ? (
-            <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+            <p role="status" className="rounded-xl border border-fk-green bg-fk-green/10 px-4 py-3 text-sm text-fk-green   ">
               {statusMsg}
             </p>
           ) : null}
@@ -766,14 +766,14 @@ export default function AdminUsersPage() {
                               {(u.roles || []).map((r) => (
                                 <span
                                   key={r}
-                                  className="inline-flex items-center whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+                                  className="inline-flex items-center whitespace-nowrap rounded-md border border-fk-border bg-fk-canvas px-2 py-0.5 text-[11px] font-medium text-fk-muted   "
                                 >
                                   {r}
                                 </span>
                               ))}
                             </div>
                           </TableCell>
-                          <TableCell className="whitespace-nowrap font-mono text-xs text-slate-600 dark:text-slate-400">
+                          <TableCell className="whitespace-nowrap font-mono text-xs text-fk-muted ">
                             {u.createdAt ? u.createdAt.slice(0, 10) : '—'}
                           </TableCell>
                           <TableCell>
@@ -813,7 +813,7 @@ export default function AdminUsersPage() {
                 </Table>
               )}
             </CardContent>
-            <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+            <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
               <ListPagination
                 page={list.page}
                 totalPages={list.totalPages}

@@ -146,13 +146,13 @@ export default function ParentDashboardPage() {
                 {children.map((child) => (
                   <div
                     key={child.studentId || child.id}
-                    className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+                    className="flex items-center justify-between rounded-lg border border-fk-border px-3 py-2 text-sm "
                   >
                     <div>
-                      <p className="font-medium text-slate-900 dark:text-slate-100">
+                      <p className="font-medium text-fk-ink ">
                         {child.fullName || child.studentName || child.studentId}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-fk-muted ">
                         {child.admissionNumber || child.relationship || 'Verified student'}
                       </p>
                     </div>

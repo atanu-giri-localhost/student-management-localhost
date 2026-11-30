@@ -143,7 +143,7 @@ export default function StudentProfilePage() {
           <div className="space-y-3.5 sm:space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
             <Card className="p-3.5 sm:p-5 lg:p-6">
               <div className="flex items-center gap-3 sm:gap-4">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-sm font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300 sm:h-12 sm:w-12 sm:text-base">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-fk-blue bg-fk-blue/10 text-sm font-semibold text-fk-blue-hover    sm:h-12 sm:w-12 sm:text-base">
                   {(profile.fullName || 'S')
                     .trim()
                     .split(/\s+/)
@@ -153,7 +153,7 @@ export default function StudentProfilePage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="truncate text-base font-semibold text-slate-900 dark:text-slate-100 sm:text-lg">
+                    <h2 className="truncate text-base font-semibold text-fk-ink  sm:text-lg">
                       {profile.fullName || '—'}
                     </h2>
                     <Badge
@@ -166,7 +166,7 @@ export default function StudentProfilePage() {
                       {profile.lifecycleStatus || 'ACTIVE'}
                     </Badge>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-fk-muted  sm:text-sm">
                     <span>Admission: {profile.admissionNumber || '—'}</span>
                     <span>{sessionData.user.phoneNormalized}</span>
                   </div>
@@ -182,28 +182,28 @@ export default function StudentProfilePage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
-                <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-800 sm:grid sm:grid-cols-2 sm:gap-4 lg:gap-5 sm:divide-y-0">
+                <dl className="divide-y divide-fk-border text-sm  sm:grid sm:grid-cols-2 sm:gap-4 lg:gap-5 sm:divide-y-0">
                   <div className="flex items-center justify-between gap-3 py-2 sm:block sm:py-0">
-                    <dt className="text-slate-500 dark:text-slate-400">DOB</dt>
-                    <dd className="text-right font-medium text-slate-900 dark:text-slate-100 sm:mt-0.5 sm:text-left">
+                    <dt className="text-fk-muted ">DOB</dt>
+                    <dd className="text-right font-medium text-fk-ink  sm:mt-0.5 sm:text-left">
                       {profile.dateOfBirth || '—'}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-3 py-2 sm:block sm:py-0">
-                    <dt className="text-slate-500 dark:text-slate-400">Gender</dt>
-                    <dd className="text-right font-medium text-slate-900 dark:text-slate-100 sm:mt-0.5 sm:text-left">
+                    <dt className="text-fk-muted ">Gender</dt>
+                    <dd className="text-right font-medium text-fk-ink  sm:mt-0.5 sm:text-left">
                       {profile.gender || '—'}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-3 py-2 sm:block sm:py-0">
-                    <dt className="text-slate-500 dark:text-slate-400">Admission Date</dt>
-                    <dd className="text-right font-medium text-slate-900 dark:text-slate-100 sm:mt-0.5 sm:text-left">
+                    <dt className="text-fk-muted ">Admission Date</dt>
+                    <dd className="text-right font-medium text-fk-ink  sm:mt-0.5 sm:text-left">
                       {profile.admissionDate || '—'}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-3 py-2 sm:block sm:py-0">
-                    <dt className="shrink-0 text-slate-500 dark:text-slate-400">Address</dt>
-                    <dd className="break-words text-right font-medium text-slate-900 dark:text-slate-100 sm:mt-0.5 sm:text-left">
+                    <dt className="shrink-0 text-fk-muted ">Address</dt>
+                    <dd className="break-words text-right font-medium text-fk-ink  sm:mt-0.5 sm:text-left">
                       {profile.residentialAddress || '—'}
                     </dd>
                   </div>

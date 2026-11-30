@@ -245,7 +245,7 @@ export default function AdminStudentDetailPage() {
                   <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
                 </>
               ) : null}
-              <Link href="/admin/students" className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
+              <Link href="/admin/students" className="text-sm font-medium text-fk-blue hover:underline ">
                 ← Back
               </Link>
             </div>
@@ -259,8 +259,8 @@ export default function AdminStudentDetailPage() {
               description="Initial password is the student's Date of Birth (DDMMYYYY)."
             >
               <div className="space-y-4">
-                {passwordErr ? <p className="text-sm text-rose-600 dark:text-rose-400">{passwordErr}</p> : null}
-                {passwordMsg ? <p className="text-sm text-emerald-600 dark:text-emerald-400">{passwordMsg}</p> : null}
+                {passwordErr ? <p className="text-sm text-fk-danger ">{passwordErr}</p> : null}
+                {passwordMsg ? <p className="text-sm text-fk-green ">{passwordMsg}</p> : null}
                 <div className="space-y-1.5">
                   <Label htmlFor="stu-new-pass">Set Custom Password</Label>
                   <Input
@@ -351,7 +351,7 @@ export default function AdminStudentDetailPage() {
                           src={`/api/v1/files/${student.photoFileId}`}
                           alt={`${student.fullName} profile`}
                           onError={() => setPhotoBroken(true)}
-                          className="h-14 w-14 shrink-0 rounded-full border border-slate-200 object-cover dark:border-slate-700"
+                          className="h-14 w-14 shrink-0 rounded-full border border-fk-border object-cover "
                         />
                       ) : null}
                       <div>
@@ -395,7 +395,7 @@ export default function AdminStudentDetailPage() {
                     <Button onClick={handleLifecycleSave} disabled={saving || !lifecycle || lifecycle === student.lifecycleStatus}>
                       {saving ? 'Saving…' : 'Update Status'}
                     </Button>
-                    {saveError ? <p className="text-sm text-rose-600 dark:text-rose-400">{saveError}</p> : null}
+                    {saveError ? <p className="text-sm text-fk-danger ">{saveError}</p> : null}
                   </CardContent>
                 </Card>
               </div>
@@ -441,13 +441,13 @@ export default function AdminStudentDetailPage() {
                       <TableBody>
                         {student.enrollments.map((e) => (
                           <TableRow key={e.id}>
-                            <TableCell className="font-medium text-slate-800 dark:text-slate-200">
+                            <TableCell className="font-medium text-fk-ink ">
                               {sessionLabel(e.academicSessionId)}
                             </TableCell>
                             <TableCell>{classLabel(e.classId)}</TableCell>
                             <TableCell>{e.rollNumber || '—'}</TableCell>
-                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{e.startDate || '—'}</TableCell>
-                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{e.endDate || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted ">{e.startDate || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted ">{e.endDate || '—'}</TableCell>
                             <TableCell>
                               <Badge variant={e.enrollmentStatus === 'ACTIVE' ? 'success' : 'default'}>
                                 {e.enrollmentStatus}
@@ -459,7 +459,7 @@ export default function AdminStudentDetailPage() {
                                   Promote / Repeat
                                 </Button>
                               ) : (
-                                <span className="text-xs text-slate-400">Closed</span>
+                                <span className="text-xs text-fk-muted">Closed</span>
                               )}
                             </TableCell>
                           </TableRow>
@@ -508,10 +508,10 @@ export default function AdminStudentDetailPage() {
                           const isVerified = g.verificationStatus === 'VERIFIED';
                           return (
                             <TableRow key={g.linkId}>
-                              <TableCell className="font-medium text-slate-900 dark:text-slate-100">{g.fullName || '—'}</TableCell>
-                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{g.phoneNormalized || '—'}</TableCell>
+                              <TableCell className="font-medium text-fk-ink ">{g.fullName || '—'}</TableCell>
+                              <TableCell className="font-mono text-xs text-fk-muted ">{g.phoneNormalized || '—'}</TableCell>
                               <TableCell>{g.relationshipType || '—'}</TableCell>
-                              <TableCell className={g.isPrimary ? 'font-medium text-slate-900 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}>
+                              <TableCell className={g.isPrimary ? 'font-medium text-fk-ink ' : 'text-fk-muted '}>
                                 {g.isPrimary ? 'Primary' : 'Secondary'}
                               </TableCell>
                               <TableCell>
@@ -610,10 +610,10 @@ export default function AdminStudentDetailPage() {
 function Field({ label, value, sub, mono, className }) {
   return (
     <div className={className}>
-      <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</div>
-      <div className={mono ? 'mt-1 break-all font-mono text-xs text-slate-700 dark:text-slate-300' : 'mt-1 text-slate-700 dark:text-slate-300'}>
+      <div className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">{label}</div>
+      <div className={mono ? 'mt-1 break-all font-mono text-xs text-fk-ink ' : 'mt-1 text-fk-ink '}>
         {value || '—'}
-        {sub ? <span className="block font-mono text-xs text-slate-500 dark:text-slate-400">{sub}</span> : null}
+        {sub ? <span className="block font-mono text-xs text-fk-muted ">{sub}</span> : null}
       </div>
     </div>
   );
@@ -672,7 +672,7 @@ function EditStudentDialog({ student, open, onClose, onSaved }) {
   return (
     <Dialog open={open} onClose={onClose} title="Edit Student" description="Update student details or link an existing login phone.">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="e-fullName">Full Name</Label>
@@ -719,12 +719,12 @@ function EditStudentDialog({ student, open, onClose, onSaved }) {
           </div>
           {student?.userId ? (
             <div className="sm:col-span-2">
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+              <label className="flex items-center gap-2 text-xs font-medium text-fk-muted ">
                 <input
                   type="checkbox"
                   checked={form.unlinkUser}
                   onChange={(e) => set('unlinkUser', e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                  className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
                 />
                 Unlink current login account ({student.userId})
               </label>
@@ -780,7 +780,7 @@ function EnrollStudentDialog({ studentId, sessions, classes, open, onClose, onEn
   return (
     <Dialog open={open} onClose={onClose} title="Enroll in Session" description="Assign this student to a class for an academic session.">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="en-sess">Academic Session</Label>
@@ -874,7 +874,7 @@ function PromoteEnrollmentDialog({ enrollment, sessions, classes, open, onClose,
       description="Atomically closes the current active enrollment and opens an ACTIVE enrollment in the target session."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="pr-outcome">Outcome on Current Enrollment</Label>
@@ -985,7 +985,7 @@ function LinkGuardianDialog({ studentId, open, onClose, onLinked }) {
   return (
     <Dialog open={open} onClose={onClose} title="Link Guardian" description="Search parent profiles and link one to this student.">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="space-y-1.5">
           <Label htmlFor="lg-search">Search Parents (name or phone)</Label>
           <Input
@@ -1006,7 +1006,7 @@ function LinkGuardianDialog({ studentId, open, onClose, onLinked }) {
               </option>
             ))}
           </Select>
-          {searching ? <p className="text-xs text-slate-500">Searching parents…</p> : null}
+          {searching ? <p className="text-xs text-fk-muted">Searching parents…</p> : null}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">

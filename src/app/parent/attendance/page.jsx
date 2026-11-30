@@ -162,7 +162,7 @@ export default function ParentAttendancePage() {
                     <TableBody>
                       {records.map((rec) => (
                         <TableRow key={rec.id}>
-                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                          <TableCell className="font-mono text-xs text-fk-muted ">
                             {rec.attendanceDate || rec.date || '—'}
                           </TableCell>
                           <TableCell>{rec.registerType || 'DAILY'}</TableCell>

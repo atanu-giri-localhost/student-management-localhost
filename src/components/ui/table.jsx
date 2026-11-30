@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 
 const TABLE_WRAPPER_VARIANTS = {
-  default: 'w-full overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900',
+  default: 'w-full overflow-x-auto rounded-lg border border-fk-border bg-fk-surface  ',
   plain: 'w-full overflow-x-auto',
 };
 
@@ -26,7 +26,7 @@ export function Table({ className, variant = 'default', children, ...props }) {
 
 export function TableHeader({ className, children, ...props }) {
   return (
-    <thead className={cn('border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300', className)} {...props}>
+    <thead className={cn('border-b border-fk-border bg-fk-canvas text-xs font-semibold text-fk-muted   ', className)} {...props}>
       {children}
     </thead>
   );
@@ -34,7 +34,7 @@ export function TableHeader({ className, children, ...props }) {
 
 export function TableBody({ className, children, ...props }) {
   return (
-    <tbody className={cn('divide-y divide-slate-100 dark:divide-slate-800', className)} {...props}>
+    <tbody className={cn('divide-y divide-fk-border ', className)} {...props}>
       {children}
     </tbody>
   );
@@ -42,7 +42,7 @@ export function TableBody({ className, children, ...props }) {
 
 export function TableRow({ className, children, ...props }) {
   return (
-    <tr className={cn('transition hover:bg-slate-50/70 dark:hover:bg-slate-800/50', className)} {...props}>
+    <tr className={cn('transition hover:bg-fk-tint ', className)} {...props}>
       {children}
     </tr>
   );
@@ -58,7 +58,7 @@ export function TableHead({ className, children, ...props }) {
 
 export function TableCell({ className, children, ...props }) {
   return (
-    <td className={cn('px-4 py-3 text-slate-700 dark:text-slate-300', className)} {...props}>
+    <td className={cn('px-4 py-3 text-fk-ink ', className)} {...props}>
       {children}
     </td>
   );

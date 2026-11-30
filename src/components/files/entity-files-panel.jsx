@@ -203,28 +203,28 @@ export function EntityFilesPanel({
       <CardContent className="space-y-5">
         {actionError ? <ErrorBanner title="File action failed" message={actionError} /> : null}
         {actionSuccess ? (
-          <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+          <p role="status" className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green   ">
             {actionSuccess}
           </p>
         ) : null}
 
         {supportsPhoto ? (
-          <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-800/40">
+          <div className="flex flex-col gap-4 rounded-xl border border-fk-border bg-fk-canvas/70 p-4 sm:flex-row sm:items-center  ">
             {effectivePhotoId && !brokenPreviewIds[effectivePhotoId] ? (
               <img
                 src={`/api/v1/files/${effectivePhotoId}`}
                 alt={`${ownerEntityType.toLowerCase()} profile`}
                 onError={() => setBrokenPreviewIds((prev) => ({ ...prev, [effectivePhotoId]: true }))}
-                className="h-20 w-20 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
+                className="h-20 w-20 shrink-0 rounded-lg border border-fk-border object-cover "
               />
             ) : (
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-xs text-slate-400 dark:border-slate-700 dark:bg-slate-900">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border border-dashed border-fk-border bg-fk-surface text-xs text-fk-muted  ">
                 No photo
               </div>
             )}
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Profile Photo</p>
-              <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-sm font-semibold text-fk-ink ">Profile Photo</p>
+              <p className="font-mono text-xs text-fk-muted ">
                 {effectivePhotoId ? `File ID: ${effectivePhotoId}` : 'No profile photo linked yet.'}
               </p>
               {effectivePhotoId ? (
@@ -233,7 +233,7 @@ export function EntityFilesPanel({
                     href={`/api/v1/files/${effectivePhotoId}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="inline-flex h-8 items-center rounded-lg border border-fk-border bg-fk-surface px-3 text-xs font-medium text-fk-ink transition-colors hover:border-fk-blue hover:text-fk-blue-hover   "
                   >
                     Open Original
                   </a>
@@ -255,7 +255,7 @@ export function EntityFilesPanel({
         ) : null}
 
         {allowUpload ? (
-          <form onSubmit={handleUpload} className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-12 sm:items-end dark:border-slate-800">
+          <form onSubmit={handleUpload} className="grid gap-3 rounded-xl border border-fk-border p-4 sm:grid-cols-12 sm:items-end ">
             <div className="space-y-1.5 sm:col-span-4">
               <Label htmlFor={`file-cat-${ownerEntityId}`}>Category</Label>
               <Select
@@ -307,7 +307,7 @@ export function EntityFilesPanel({
               return (
                 <div
                   key={file.id}
-                  className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center dark:border-slate-800"
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-fk-border p-3 sm:flex-row sm:items-center "
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     {isImage && !brokenPreviewIds[file.id] ? (
@@ -315,10 +315,10 @@ export function EntityFilesPanel({
                         src={`/api/v1/files/${file.id}`}
                         alt={`${file.category} thumbnail`}
                         onError={() => setBrokenPreviewIds((prev) => ({ ...prev, [file.id]: true }))}
-                        className="h-12 w-12 shrink-0 rounded-md border border-slate-200 object-cover dark:border-slate-700"
+                        className="h-12 w-12 shrink-0 rounded-md border border-fk-border object-cover "
                       />
                     ) : (
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 font-mono text-[10px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-fk-border bg-fk-canvas font-mono text-[10px] font-semibold text-fk-muted   ">
                         {file.mimeType === 'application/pdf' ? 'PDF' : 'FILE'}
                       </div>
                     )}
@@ -326,11 +326,11 @@ export function EntityFilesPanel({
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant={isCurrentPhoto ? 'success' : 'info'}>{file.category}</Badge>
                         {isCurrentPhoto ? <Badge variant="primary">Active Photo</Badge> : null}
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                        <span className="text-xs text-fk-muted ">
                           {file.mimeType} · {formatBytes(file.sizeBytes)}
                         </span>
                       </div>
-                      <p className="mt-1 truncate font-mono text-xs text-slate-600 dark:text-slate-400">
+                      <p className="mt-1 truncate font-mono text-xs text-fk-muted ">
                         {file.id} · {file.createdAt ? file.createdAt.slice(0, 10) : '—'}
                       </p>
                     </div>
@@ -340,7 +340,7 @@ export function EntityFilesPanel({
                       href={`/api/v1/files/${file.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="inline-flex h-8 items-center rounded-lg border border-fk-border bg-fk-surface px-3 text-xs font-medium text-fk-ink transition-colors hover:border-fk-blue hover:text-fk-blue-hover   "
                     >
                       {isImage ? 'Preview' : 'Download'}
                     </a>

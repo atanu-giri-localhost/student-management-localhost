@@ -220,8 +220,8 @@ export default function ParentExamResultsPage() {
                               <TableCell
                                 className={
                                   resolvedSubjectName
-                                    ? 'font-medium text-slate-900 dark:text-slate-100'
-                                    : 'font-mono text-xs text-slate-600 dark:text-slate-400'
+                                    ? 'font-medium text-fk-ink '
+                                    : 'font-mono text-xs text-fk-muted '
                                 }
                               >
                                 {resolvedSubjectName || s.subjectId || '—'}

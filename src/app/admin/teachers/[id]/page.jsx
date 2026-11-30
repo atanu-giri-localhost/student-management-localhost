@@ -207,7 +207,7 @@ export default function AdminTeacherDetailPage() {
               {canManage && teacher ? (
                 <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit Profile</Button>
               ) : null}
-              <Link href="/admin/teachers" className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
+              <Link href="/admin/teachers" className="text-sm font-medium text-fk-blue hover:underline ">
                 ← Back
               </Link>
             </div>
@@ -325,7 +325,7 @@ export default function AdminTeacherDetailPage() {
                             <TableCell>{sessionLabel(a.academicSessionId)}</TableCell>
                             <TableCell>{classLabel(a.classId)}</TableCell>
                             <TableCell>{subjectLabel(a.subjectId)}</TableCell>
-                            <TableCell className={a.responsibilityCategory === 'CLASS_TEACHER' ? 'font-medium text-slate-800 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'}>
+                            <TableCell className={a.responsibilityCategory === 'CLASS_TEACHER' ? 'font-medium text-fk-ink ' : 'text-fk-muted '}>
                               {a.responsibilityCategory}
                             </TableCell>
                             <TableCell className="text-right">
@@ -392,8 +392,8 @@ export default function AdminTeacherDetailPage() {
 function Field({ label, value, mono }) {
   return (
     <div>
-      <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</div>
-      <div className={mono ? 'mt-1 break-all font-mono text-xs text-slate-700 dark:text-slate-300' : 'mt-1 text-slate-700 dark:text-slate-300'}>
+      <div className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">{label}</div>
+      <div className={mono ? 'mt-1 break-all font-mono text-xs text-fk-ink ' : 'mt-1 text-fk-ink '}>
         {value || '—'}
       </div>
     </div>
@@ -441,7 +441,7 @@ function EditTeacherDialog({ teacher, open, onClose, onSaved }) {
   return (
     <Dialog open={open} onClose={onClose} title="Edit Teacher" description="Update the teacher's profile details.">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="et-code">Employee Code</Label>
@@ -514,7 +514,7 @@ function AssignTeacherDialog({ teacherId, sessions, classes, subjects, onClose, 
       description="Grant REGULAR_TEACHER (period attendance/marks) or CLASS_TEACHER (daily attendance/class steward) access."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="as-session">Academic Session</Label>

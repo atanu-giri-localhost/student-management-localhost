@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Brand } from '@/components/layout/brand';
-import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ArrowLeftIcon, LockIcon, PortalIcon } from '@/components/ui/icons';
@@ -158,12 +157,11 @@ function VerifyOtpContent() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <main className="flex min-h-screen flex-col bg-fk-canvas ">
+      <header className="border-b border-fk-border bg-fk-surface  ">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:gap-4 sm:px-6">
           <Brand className="min-w-0 flex-1" />
           <div className="flex shrink-0 items-center gap-1 sm:gap-4">
-            <ThemeToggle />
             <Link href={loginHref} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
               <ArrowLeftIcon className="h-4 w-4" />
               <span className="hidden sm:inline">Back to sign in</span>
@@ -175,19 +173,19 @@ function VerifyOtpContent() {
 
       <div className="flex flex-1 items-start justify-center px-4 py-8 sm:py-12 lg:items-center">
         <div className="w-full max-w-md">
-          <Card className="rounded-xl border-slate-200 dark:border-slate-800 dark:bg-slate-900">
+          <Card className="rounded-xl border-fk-border  ">
             <CardHeader className="px-6 py-6 sm:px-8">
               <div className="flex items-center gap-3">
                 <span
                   className={cn(
                     'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
-                    portal?.accent?.icon ?? 'bg-blue-50 text-blue-600'
+                    portal?.accent?.icon ?? 'bg-fk-blue/10 text-fk-blue'
                   )}
                 >
                   <PortalIcon name={portal?.icon ?? 'admin'} className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <p className="text-xs font-medium text-fk-muted ">
                     {portal ? `${portal.label} portal` : 'Account verification'}
                   </p>
                   <CardTitle className="mt-0.5 text-xl sm:text-2xl">Enter WhatsApp OTP</CardTitle>
@@ -206,7 +204,7 @@ function VerifyOtpContent() {
                   role="alert"
                   className={cn(
                     'space-y-2 rounded-lg border px-3.5 py-2.5 text-sm',
-                    'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200'
+                    'border-fk-danger bg-fk-danger/10 text-fk-danger   '
                   )}
                 >
                   <p>{errorMsg}</p>
@@ -214,13 +212,13 @@ function VerifyOtpContent() {
                     <div className="flex flex-wrap gap-3 pt-1 text-xs font-medium">
                       <Link
                         href="/login"
-                        className="text-blue-700 underline hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200"
+                        className="text-fk-blue-hover underline hover:text-fk-blue  "
                       >
                         Pick another portal
                       </Link>
                       <Link
                         href={loginHref}
-                        className="text-slate-700 underline hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100"
+                        className="text-fk-ink underline hover:text-fk-ink  "
                       >
                         Use a different phone number
                       </Link>
@@ -228,12 +226,12 @@ function VerifyOtpContent() {
                   ) : null}
                 </div>
               ) : (
-                <p className="text-xs text-slate-500 dark:text-slate-400">{statusMsg}</p>
+                <p className="text-xs text-fk-muted ">{statusMsg}</p>
               )}
 
               <form onSubmit={handleVerify} className="space-y-5">
                 <fieldset>
-                  <legend className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  <legend className="mb-2 block text-sm font-medium text-fk-ink ">
                     6-digit verification code
                   </legend>
                   <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
@@ -251,7 +249,7 @@ function VerifyOtpContent() {
                         value={digit}
                         onChange={(event) => handleDigitChange(index, event.target.value)}
                         onKeyDown={(event) => handleKeyDown(index, event)}
-                        className="h-12 w-full rounded-lg border border-slate-300 bg-white text-center text-lg font-semibold text-slate-900 transition-all focus-visible:border-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 sm:h-14 sm:text-xl dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        className="h-12 w-full rounded-lg border border-fk-border bg-fk-surface text-center text-lg font-semibold text-fk-ink transition-all focus-visible:border-fk-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue focus-visible:ring-offset-1 sm:h-14 sm:text-xl   "
                       />
                     ))}
                   </div>
@@ -262,13 +260,13 @@ function VerifyOtpContent() {
                 </Button>
               </form>
 
-              <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-4 text-sm dark:border-slate-800">
-                <span className="text-xs text-slate-500 dark:text-slate-400">Did not receive it?</span>
+              <div className="flex items-center justify-between gap-2 border-t border-fk-border pt-4 text-sm ">
+                <span className="text-xs text-fk-muted ">Did not receive it?</span>
                 <button
                   type="button"
                   disabled={cooldown > 0 || resending || !phone}
                   onClick={handleResend}
-                  className="font-medium text-blue-600 transition-colors hover:text-blue-700 disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+                  className="font-medium text-fk-blue transition-colors hover:text-fk-blue-hover disabled:cursor-not-allowed disabled:text-fk-muted disabled:no-underline"
                 >
                   {cooldown > 0
                     ? `Resend in ${cooldown}s`
@@ -280,19 +278,19 @@ function VerifyOtpContent() {
             </CardContent>
           </Card>
 
-          <p className="mt-5 flex items-start justify-center gap-2 px-4 text-center text-xs leading-5 text-slate-500 dark:text-slate-400">
+          <p className="mt-5 flex items-start justify-center gap-2 px-4 text-center text-xs leading-5 text-fk-muted ">
             <LockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             New here? Contact your administrator to get an account.
           </p>
-          <p className="mt-2 flex items-start justify-center gap-2 px-4 text-center text-xs leading-5 text-slate-500 dark:text-slate-400">
+          <p className="mt-2 flex items-start justify-center gap-2 px-4 text-center text-xs leading-5 text-fk-muted ">
             <LockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             The code expires after a short time. Never share it with anyone.
           </p>
         </div>
       </div>
 
-      <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-1 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:text-slate-400">
+      <footer className="border-t border-fk-border bg-fk-surface  ">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-1 px-4 py-3 text-xs text-fk-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 ">
           <p>© {currentYear} Shri Ramkrishna Bhaban</p>
           <p>Student Management System</p>
         </div>
@@ -305,8 +303,8 @@ export default function VerifyOtpPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-          <p className="text-sm text-slate-500">Loading verification...</p>
+        <main className="flex min-h-screen items-center justify-center bg-fk-canvas px-4">
+          <p className="text-sm text-fk-muted">Loading verification...</p>
         </main>
       }
     >

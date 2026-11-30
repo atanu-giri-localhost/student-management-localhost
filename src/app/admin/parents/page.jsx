@@ -99,20 +99,20 @@ function RegisterParentDialog({ open, onClose, onCreated, isSuperAdmin }) {
       description="Create a guardian profile linked to a new or existing registered user phone."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
 
         {isSuperAdmin ? (
-          <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
             <input
               type="checkbox"
               checked={form.linkExisting}
               onChange={(e) => set('linkExisting', e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
             />
             Link to existing registered user (by phone)
           </label>
         ) : (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fk-muted ">
             Links to an existing login account by phone. Ask a Super Admin to create new user accounts or grant the PARENT role first.
           </p>
         )}
@@ -153,7 +153,7 @@ function RegisterParentDialog({ open, onClose, onCreated, isSuperAdmin }) {
         </div>
 
         {linkingExisting ? (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fk-muted ">
             Ensure the target user holds the PARENT role in Users &amp; Admins to access the Parent portal.
           </p>
         ) : null}
@@ -200,7 +200,7 @@ function EditParentDialog({ parent, open, onClose, onSaved }) {
   return (
     <Dialog open={open} onClose={onClose} title="Edit Parent" description={parent ? `Update ${parent.fullName}'s profile.` : ''}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="ep-name">Full Name</Label>
@@ -223,7 +223,7 @@ function EditParentDialog({ parent, open, onClose, onSaved }) {
             </Select>
           </div>
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-fk-muted ">
           Updates guardian profile and contact details. To change the WhatsApp OTP login phone, edit the linked account in Users &amp; Admins.
         </p>
         <div className="flex justify-end gap-2 pt-2">
@@ -295,7 +295,7 @@ function LinkStudentDialog({ parent, open, onClose, onLinked }) {
   return (
     <Dialog open={open} onClose={onClose} title="Link Student" description={parent ? `Link a student to ${parent.fullName}.` : ''}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="space-y-1.5">
           <Label htmlFor="lsearch">Search Students (name or admission number)</Label>
           <Input
@@ -314,7 +314,7 @@ function LinkStudentDialog({ parent, open, onClose, onLinked }) {
               <option key={s.id} value={s.id}>{s.fullName} ({s.admissionNumber})</option>
             ))}
           </Select>
-          {searching ? <p className="text-xs text-slate-500">Searching students…</p> : null}
+          {searching ? <p className="text-xs text-fk-muted">Searching students…</p> : null}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -451,24 +451,24 @@ function LinkedChildrenDialog({ parent, open, onClose, onChanged, onOpenLink }) 
               return (
                 <div
                   key={child.linkId || child.studentId}
-                  className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center dark:border-slate-700"
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-fk-border p-3 sm:flex-row sm:items-center "
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/admin/students/${child.studentId}`}
-                        className="text-sm font-semibold text-slate-900 hover:text-blue-600 hover:underline dark:text-slate-100 dark:hover:text-blue-400"
+                        className="text-sm font-semibold text-fk-ink hover:text-fk-blue hover:underline  "
                       >
                         {child.fullName}
                       </Link>
                       <Badge variant={isVerified ? 'success' : 'warning'}>
                         {child.verificationStatus}
                       </Badge>
-                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      <span className="text-xs font-medium text-fk-muted ">
                         {child.isPrimary ? 'Primary' : 'Secondary'}
                       </span>
                     </div>
-                    <p className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <p className="mt-0.5 font-mono text-xs text-fk-muted ">
                       {child.admissionNumber} · {child.lifecycleStatus}
                     </p>
                   </div>
@@ -650,11 +650,11 @@ export default function AdminParentsPage() {
                       const childCount = p.linkedChildrenCount;
                       return (
                         <TableRow key={p.id}>
-                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{p.fullName}</TableCell>
-                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{p.phoneNormalized}</TableCell>
+                          <TableCell className="font-medium text-fk-ink ">{p.fullName}</TableCell>
+                          <TableCell className="font-mono text-xs text-fk-muted ">{p.phoneNormalized}</TableCell>
                           <TableCell>{p.email || '—'}</TableCell>
                           <TableCell>{p.relationshipType}</TableCell>
-                          <TableCell className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                          <TableCell className="text-xs text-fk-muted  tabular-nums">
                             {typeof childCount === 'number' ? `${childCount} linked` : 'View'}
                           </TableCell>
                           <TableCell className="text-right">
@@ -683,7 +683,7 @@ export default function AdminParentsPage() {
                 </Table>
               )}
             </CardContent>
-            <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+            <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
               <ListPagination
                 page={list.page}
                 totalPages={list.totalPages}

@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 
 const EMPTY_STATE_VARIANTS = {
-  card: 'flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900',
+  card: 'flex flex-col items-center justify-center rounded-xl border border-dashed border-fk-border bg-fk-surface px-6 py-10 text-center  ',
   plain: 'flex flex-col items-center justify-center px-4 py-8 text-center',
 };
 
@@ -24,8 +24,8 @@ export function EmptyState({ title, description, action, variant = 'card', class
         className
       )}
     >
-      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
-      {description ? <p className="mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">{description}</p> : null}
+      <h3 className="text-sm font-semibold text-fk-ink ">{title}</h3>
+      {description ? <p className="mt-1 max-w-md text-sm text-fk-muted ">{description}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );

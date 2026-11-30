@@ -13,20 +13,20 @@ const STATUS_OPTIONS = [
 
 const BUTTON_VARIANTS = {
   success: {
-    active: 'border-emerald-600 bg-emerald-600 text-white shadow-xs',
-    idle: 'border-slate-200 text-slate-600 hover:border-emerald-400 hover:bg-emerald-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-emerald-950/60',
+    active: 'border-fk-green bg-fk-green text-white shadow-xs',
+    idle: 'border-fk-border text-fk-muted hover:border-fk-green hover:bg-fk-green/10   ',
   },
   danger: {
-    active: 'border-rose-600 bg-rose-600 text-white shadow-xs',
-    idle: 'border-slate-200 text-slate-600 hover:border-rose-400 hover:bg-rose-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-rose-950/60',
+    active: 'border-fk-danger bg-fk-danger text-white shadow-xs',
+    idle: 'border-fk-border text-fk-muted hover:border-fk-danger hover:bg-fk-danger/10   ',
   },
   warning: {
-    active: 'border-amber-500 bg-amber-500 text-white shadow-xs',
-    idle: 'border-slate-200 text-slate-600 hover:border-amber-400 hover:bg-amber-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-amber-950/60',
+    active: 'border-fk-gold bg-fk-gold/100 text-white shadow-xs',
+    idle: 'border-fk-border text-fk-muted hover:border-fk-gold hover:bg-fk-gold/10   ',
   },
   purple: {
-    active: 'border-purple-600 bg-purple-600 text-white shadow-xs',
-    idle: 'border-slate-200 text-slate-600 hover:border-purple-400 hover:bg-purple-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-purple-950/60',
+    active: 'border-fk-blue bg-fk-blue text-white shadow-xs',
+    idle: 'border-fk-border text-fk-muted hover:border-fk-blue hover:bg-fk-blue/10   ',
   },
 };
 
@@ -180,7 +180,7 @@ export function DailyRegister({
 
   if (!students.length) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+      <div className="rounded-xl border border-fk-border bg-fk-surface p-6 text-center text-sm text-fk-muted   ">
         No active students enrolled in this class for the selected session.
       </div>
     );
@@ -190,14 +190,14 @@ export function DailyRegister({
 
   return (
     <div className={cn('space-y-4 pb-32 sm:pb-0', className)}>
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700 dark:bg-slate-900">
+      <div className="flex flex-col gap-3 rounded-xl border border-fk-border bg-fk-surface p-3 sm:flex-row sm:items-center sm:justify-between  ">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="grid grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
             <button
               type="button"
               disabled={disabled || isBusy}
               onClick={() => markAll('PRESENT')}
-              className="inline-flex h-11 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:min-w-[7.5rem] dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 dark:hover:bg-emerald-900"
+              className="inline-flex h-11 items-center justify-center rounded-lg border border-fk-green bg-fk-green/10 px-3 text-xs font-medium text-fk-green transition-colors hover:bg-fk-green/10 disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:min-w-[7.5rem]    "
             >
               All Present
             </button>
@@ -205,7 +205,7 @@ export function DailyRegister({
               type="button"
               disabled={disabled || isBusy}
               onClick={() => markAll('ABSENT')}
-              className="inline-flex h-11 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:min-w-[7.5rem] dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900"
+              className="inline-flex h-11 items-center justify-center rounded-lg border border-fk-danger bg-fk-danger/10 px-3 text-xs font-medium text-fk-danger transition-colors hover:bg-fk-danger/10 disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:min-w-[7.5rem]    "
             >
               All Absent
             </button>
@@ -214,36 +214,36 @@ export function DailyRegister({
       </div>
 
       {!disabled ? (
-        <p className="hidden text-xs text-slate-500 sm:block dark:text-slate-400">
-          Keyboard roll call: focus a student row and press <kbd className="rounded border border-slate-300 px-1 py-0.5 font-mono text-[11px] dark:border-slate-600">P</kbd>,{' '}
-          <kbd className="rounded border border-slate-300 px-1 py-0.5 font-mono text-[11px] dark:border-slate-600">A</kbd>,{' '}
-          <kbd className="rounded border border-slate-300 px-1 py-0.5 font-mono text-[11px] dark:border-slate-600">L</kbd>,{' '}
-          <kbd className="rounded border border-slate-300 px-1 py-0.5 font-mono text-[11px] dark:border-slate-600">V</kbd> (Leave),{' '}
-          <kbd className="rounded border border-slate-300 px-1 py-0.5 font-mono text-[11px] dark:border-slate-600">R</kbd> (Remarks), or{' '}
-          <kbd className="rounded border border-slate-300 px-1 py-0.5 font-mono text-[11px] dark:border-slate-600">Tab</kbd> for next row.
+        <p className="hidden text-xs text-fk-muted sm:block ">
+          Keyboard roll call: focus a student row and press <kbd className="rounded border border-fk-border px-1 py-0.5 font-mono text-[11px] ">P</kbd>,{' '}
+          <kbd className="rounded border border-fk-border px-1 py-0.5 font-mono text-[11px] ">A</kbd>,{' '}
+          <kbd className="rounded border border-fk-border px-1 py-0.5 font-mono text-[11px] ">L</kbd>,{' '}
+          <kbd className="rounded border border-fk-border px-1 py-0.5 font-mono text-[11px] ">V</kbd> (Leave),{' '}
+          <kbd className="rounded border border-fk-border px-1 py-0.5 font-mono text-[11px] ">R</kbd> (Remarks), or{' '}
+          <kbd className="rounded border border-fk-border px-1 py-0.5 font-mono text-[11px] ">Tab</kbd> for next row.
         </p>
       ) : null}
 
-      <div className="hidden w-full overflow-x-auto rounded-lg border border-slate-200 bg-white sm:block dark:border-slate-700 dark:bg-slate-900">
+      <div className="hidden w-full overflow-x-auto rounded-lg border border-fk-border bg-fk-surface sm:block  ">
         <table className="w-full min-w-full border-collapse text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+          <thead className="border-b border-fk-border bg-fk-canvas  ">
             <tr>
-              <th className="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400">Roll</th>
-              <th className="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400">Student</th>
+              <th className="px-3 py-2 text-xs font-semibold text-fk-muted ">Roll</th>
+              <th className="px-3 py-2 text-xs font-semibold text-fk-muted ">Student</th>
               {STATUS_OPTIONS.map((opt) => (
-                <th key={opt.value} className="px-2 py-2 text-center text-xs font-semibold text-slate-600 dark:text-slate-400">
+                <th key={opt.value} className="px-2 py-2 text-center text-xs font-semibold text-fk-muted ">
                   {opt.label}
                 </th>
               ))}
-              <th className="min-w-[160px] px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400">Remarks</th>
+              <th className="min-w-[160px] px-3 py-2 text-xs font-semibold text-fk-muted ">Remarks</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+          <tbody className="divide-y divide-fk-border ">
             {students.map((student, idx) => {
               const showPhoto = Boolean(student.photoUrl) && !brokenPhotos[student.id];
               return (
-                <tr key={student.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                  <td className="px-3 py-2 font-mono text-xs text-slate-700 dark:text-slate-300">
+                <tr key={student.id} className="transition-colors hover:bg-fk-canvas/70 ">
+                  <td className="px-3 py-2 font-mono text-xs text-fk-ink ">
                     {student.roll ?? '—'}
                   </td>
                   <td className="px-3 py-2">
@@ -253,24 +253,24 @@ export function DailyRegister({
                         rowButtonRefs.current[idx] = el;
                       }}
                       onKeyDown={(e) => handleRowKeyDown(e, idx, student.id)}
-                      className="flex w-full items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      className="flex w-full items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue"
                     >
                       {showPhoto ? (
                         <img
                           src={student.photoUrl}
                           alt={student.name}
                           onError={() => setBrokenPhotos((prev) => ({ ...prev, [student.id]: true }))}
-                          className="h-8 w-8 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
+                          className="h-8 w-8 shrink-0 rounded-lg border border-fk-border object-cover "
                         />
                       ) : (
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fk-canvas text-xs font-semibold text-fk-muted  ">
                           {student.name.charAt(0).toUpperCase()}
                         </div>
                       )}
                       <div className="min-w-0">
-                        <div className="truncate font-medium text-slate-800 dark:text-slate-200">{student.name}</div>
+                        <div className="truncate font-medium text-fk-ink ">{student.name}</div>
                         {student.admissionNumber ? (
-                          <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{student.admissionNumber}</div>
+                          <div className="font-mono text-[11px] text-fk-muted ">{student.admissionNumber}</div>
                         ) : null}
                       </div>
                     </button>
@@ -321,7 +321,7 @@ export function DailyRegister({
           return (
             <div
               key={student.id}
-              className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"
+              className="rounded-xl border border-fk-border bg-fk-surface p-3  "
             >
               <div className="flex items-center gap-2">
                 {showPhoto ? (
@@ -329,16 +329,16 @@ export function DailyRegister({
                     src={student.photoUrl}
                     alt={student.name}
                     onError={() => setBrokenPhotos((prev) => ({ ...prev, [student.id]: true }))}
-                    className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
+                    className="h-9 w-9 shrink-0 rounded-lg border border-fk-border object-cover "
                   />
                 ) : (
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-fk-canvas text-sm font-semibold text-fk-muted  ">
                     {student.name.charAt(0).toUpperCase()}
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">{student.name}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="truncate text-sm font-medium text-fk-ink ">{student.name}</p>
+                  <p className="text-[11px] text-fk-muted ">
                     Roll {student.roll ?? '—'}
                     {student.admissionNumber ? ` · ${student.admissionNumber}` : ''}
                   </p>
@@ -383,11 +383,11 @@ export function DailyRegister({
         })}
       </div>
 
-      <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-2xl border border-slate-200 bg-white/95 px-3 py-2.5 shadow-lg shadow-slate-900/10 backdrop-blur sm:static sm:inset-auto sm:mx-0 sm:max-w-none sm:rounded-xl sm:bg-white sm:shadow-none sm:backdrop-blur-none dark:border-slate-700 dark:bg-slate-900/95 dark:shadow-black/40 sm:dark:bg-slate-900">
+      <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-2xl border border-fk-border bg-fk-surface/95 px-3 py-2.5 shadow-lg shadow-fk-footer/10 backdrop-blur sm:static sm:inset-auto sm:mx-0 sm:max-w-none sm:rounded-xl sm:bg-fk-surface sm:shadow-none sm:backdrop-blur-none    sm:">
         <div className="mx-auto flex max-w-5xl items-center gap-3">
-          <div className="min-w-0 flex-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+          <div className="min-w-0 flex-1 text-xs font-medium text-fk-ink ">
             {hasChanges ? 'Unsaved changes' : 'All changes saved'}
-            <span className="mt-0.5 block truncate text-[11px] font-normal text-slate-500 dark:text-slate-400">
+            <span className="mt-0.5 block truncate text-[11px] font-normal text-fk-muted ">
               P {counts.PRESENT} · A {counts.ABSENT} · L {counts.LATE} · Lv {counts.LEAVE}
               {counts.unmarked > 0 ? ` · Unmarked ${counts.unmarked}` : ''}
             </span>
@@ -399,8 +399,8 @@ export function DailyRegister({
             className={cn(
               'h-11 shrink-0 rounded-lg px-5 text-sm font-medium transition-all duration-150 active:scale-[0.98]',
               hasChanges && !disabled && !isBusy
-                ? 'bg-blue-600 text-white hover:bg-blue-700'
-                : 'cursor-not-allowed bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
+                ? 'bg-fk-blue text-white hover:bg-fk-blue-hover'
+                : 'cursor-not-allowed bg-fk-canvas text-fk-muted  '
             )}
           >
             {isBusy ? 'Saving…' : 'Save'}

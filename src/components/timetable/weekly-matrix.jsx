@@ -14,14 +14,14 @@ const BASE_DAYS = [
 const SUNDAY = { dayOfWeek: 7, label: 'Sun' };
 
 const COLOR_PALETTE = [
-  'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200',
-  'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200',
-  'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200',
-  'border-purple-200 bg-purple-50 text-purple-800 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-200',
-  'border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-200',
-  'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200',
-  'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200',
-  'border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200',
+  'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
+  'border-fk-green bg-fk-green/10 text-fk-green   ',
+  'border-fk-gold bg-fk-gold/10 text-fk-gold   ',
+  'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
+  'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
+  'border-fk-danger bg-fk-danger/10 text-fk-danger   ',
+  'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
+  'border-fk-green bg-fk-green/10 text-fk-green   ',
 ];
 
 function colorForSubjectKey(key) {
@@ -250,14 +250,14 @@ export function WeeklyMatrix({
   const colTemplate = days.length === 7 ? 'grid-cols-[56px_repeat(7,minmax(110px,1fr))]' : 'grid-cols-[56px_repeat(6,minmax(115px,1fr))]';
 
   return (
-    <div className={cn('w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700', className)}>
+    <div className={cn('w-full overflow-x-auto rounded-lg border border-fk-border ', className)}>
       <div className="min-w-[740px]">
-        <div className={cn('grid border-b border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800', colTemplate)}>
-          <div className="px-2 py-2 text-center text-xs font-semibold text-slate-600 dark:text-slate-300">Period</div>
+        <div className={cn('grid border-b border-fk-border bg-fk-canvas  ', colTemplate)}>
+          <div className="px-2 py-2 text-center text-xs font-semibold text-fk-muted ">Period</div>
           {days.map((day) => (
             <div
               key={day.dayOfWeek}
-              className="border-l border-slate-200 px-2 py-2 text-center text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+              className="border-l border-fk-border px-2 py-2 text-center text-xs font-semibold text-fk-muted  "
             >
               {day.label}
             </div>
@@ -268,8 +268,8 @@ export function WeeklyMatrix({
           const rangeStart = periodSlots.length > 0 ? periodSlots.map((s) => s.startTime).sort()[0] : null;
           const rangeEnd = periodSlots.length > 0 ? periodSlots.map((s) => s.endTime).sort().slice(-1)[0] : null;
           return (
-          <div key={period} className={cn('grid border-b border-slate-100 last:border-b-0 dark:border-slate-800', colTemplate)}>
-            <div className="flex flex-col items-center justify-center bg-slate-50 px-2 py-2 text-xs font-medium text-slate-500 dark:bg-slate-800/80 dark:text-slate-400">
+          <div key={period} className={cn('grid border-b border-fk-border last:border-b-0 ', colTemplate)}>
+            <div className="flex flex-col items-center justify-center bg-fk-canvas px-2 py-2 text-xs font-medium text-fk-muted  ">
               <span>P{period}</span>
               {rangeStart && rangeEnd ? (
                 <span className="mt-0.5 font-mono text-[10px] opacity-80">{rangeStart}–{rangeEnd}</span>
@@ -280,7 +280,7 @@ export function WeeklyMatrix({
               return (
                 <div
                   key={`${day.dayOfWeek}-${period}`}
-                  className="flex flex-col gap-1 border-l border-slate-100 p-1.5 dark:border-slate-800"
+                  className="flex flex-col gap-1 border-l border-fk-border p-1.5 "
                 >
                   {cellSlots.length > 0 ? (
                     cellSlots.map((slot) => {
@@ -296,7 +296,7 @@ export function WeeklyMatrix({
                           <div className="flex items-start justify-between gap-1">
                             <span className="font-semibold leading-tight">{slot.subjectName}</span>
                             {slot.subjectCode ? (
-                              <span className="shrink-0 rounded bg-white/70 px-1 py-0.5 font-mono text-[10px] font-semibold dark:bg-slate-900/60">
+                              <span className="shrink-0 rounded bg-fk-surface/70 px-1 py-0.5 font-mono text-[10px] font-semibold ">
                                 {slot.subjectCode}
                               </span>
                             ) : null}
@@ -314,7 +314,7 @@ export function WeeklyMatrix({
                             </div>
                           ) : null}
                           {warnings.length > 0 ? (
-                            <div className="mt-1 inline-flex items-center rounded border border-amber-400 bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-200">
+                            <div className="mt-1 inline-flex items-center rounded border border-fk-gold bg-fk-gold/10 px-1.5 py-0.5 text-[10px] font-semibold text-fk-gold   ">
                               ⚠ {warnings.join(' · ')}
                             </div>
                           ) : null}
@@ -328,8 +328,8 @@ export function WeeklyMatrix({
                             type="button"
                             onClick={() => onSlotClick(slot.raw)}
                             className={cn(
-                              'w-full rounded-lg border px-2 py-1.5 text-left text-xs transition-all hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
-                              warnings.length > 0 && 'ring-1 ring-amber-400',
+                              'w-full rounded-lg border px-2 py-1.5 text-left text-xs transition-all hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue',
+                              warnings.length > 0 && 'ring-1 ring-fk-gold',
                               colorClass
                             )}
                           >
@@ -343,7 +343,7 @@ export function WeeklyMatrix({
                           key={slot.id}
                           className={cn(
                             'rounded-lg border px-2 py-1.5 text-xs',
-                            warnings.length > 0 && 'ring-1 ring-amber-400',
+                            warnings.length > 0 && 'ring-1 ring-fk-gold',
                             colorClass
                           )}
                         >
@@ -361,12 +361,12 @@ export function WeeklyMatrix({
                           periodNumber: period,
                         })
                       }
-                      className="flex h-full min-h-[46px] w-full items-center justify-center rounded-lg border border-dashed border-slate-200 px-2 py-2 text-center text-xs text-slate-400 transition hover:border-blue-400 hover:bg-blue-50/40 hover:text-blue-600 dark:border-slate-700 dark:text-slate-500 dark:hover:border-blue-700 dark:hover:text-blue-400"
+                      className="flex h-full min-h-[46px] w-full items-center justify-center rounded-lg border border-dashed border-fk-border px-2 py-2 text-center text-xs text-fk-muted transition hover:border-fk-blue hover:bg-fk-blue/10 hover:text-fk-blue    "
                     >
                       + Add
                     </button>
                   ) : (
-                    <div className="flex h-full min-h-[46px] items-center justify-center rounded-lg border border-dashed border-slate-200 px-2 py-2 text-center text-xs text-slate-400 dark:border-slate-700 dark:text-slate-500">
+                    <div className="flex h-full min-h-[46px] items-center justify-center rounded-lg border border-dashed border-fk-border px-2 py-2 text-center text-xs text-fk-muted  ">
                       Free
                     </div>
                   )}

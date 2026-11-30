@@ -355,7 +355,7 @@ export default function AdminTimetablePage() {
             <StatCard title="Calendar Events" value={calendar.loading ? '—' : calendar.total} subtitle="Holidays & working days" />
           </div>
 
-          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2 dark:border-slate-800" role="tablist" aria-label="Timetable sections">
+          <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 " role="tablist" aria-label="Timetable sections">
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -367,8 +367,8 @@ export default function AdminTimetablePage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={
                     active
-                      ? 'rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white'
-                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white'
+                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas  '
                   }
                 >
                   {tab.label}
@@ -445,18 +445,18 @@ export default function AdminTimetablePage() {
                 </div>
 
                 {todayCalEntry ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-800/50">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">Today ({todayCalEntry.calendarDate}):</span>
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-fk-border bg-fk-canvas px-3 py-2 text-xs  ">
+                    <span className="font-semibold text-fk-ink ">Today ({todayCalEntry.calendarDate}):</span>
                     {todayCalEntry.dayType === 'HOLIDAY' || todayCalEntry.dayType === 'EXAM_DAY' ? (
                       <Badge variant={todayCalEntry.dayType === 'HOLIDAY' ? 'warning' : 'danger'}>
                         {todayCalEntry.dayType}
                       </Badge>
                     ) : (
-                      <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                      <span className="text-xs font-medium text-fk-muted ">
                         {todayCalEntry.dayType}
                       </span>
                     )}
-                    <span className="text-slate-600 dark:text-slate-400">{todayCalEntry.title}</span>
+                    <span className="text-fk-muted ">{todayCalEntry.title}</span>
                   </div>
                 ) : null}
 
@@ -538,7 +538,7 @@ export default function AdminTimetablePage() {
                 ) : (
                   <Table variant="plain">
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                      <TableRow className="hover:bg-transparent ">
                         <TableHead>Code</TableHead>
                         <TableHead>Name</TableHead>
                         <TableHead>Capacity</TableHead>
@@ -550,8 +550,8 @@ export default function AdminTimetablePage() {
                     <TableBody>
                       {rooms.data.map((r) => (
                         <TableRow key={r.id}>
-                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{r.code}</TableCell>
-                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{r.name}</TableCell>
+                          <TableCell className="font-mono text-xs text-fk-muted ">{r.code}</TableCell>
+                          <TableCell className="font-medium text-fk-ink ">{r.name}</TableCell>
                           <TableCell className="tabular-nums">{r.capacity ?? '—'}</TableCell>
                           <TableCell>{r.floorOrBuilding || '—'}</TableCell>
                           <TableCell>
@@ -578,7 +578,7 @@ export default function AdminTimetablePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={rooms.page}
                   totalPages={rooms.totalPages}
@@ -668,7 +668,7 @@ export default function AdminTimetablePage() {
                 ) : (
                   <Table variant="plain">
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                      <TableRow className="hover:bg-transparent ">
                         <TableHead>Date</TableHead>
                         <TableHead>Session</TableHead>
                         <TableHead>Day Type</TableHead>
@@ -680,8 +680,8 @@ export default function AdminTimetablePage() {
                     <TableBody>
                       {calendar.data.map((c) => (
                         <TableRow key={c.id}>
-                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{c.calendarDate}</TableCell>
-                          <TableCell className="text-xs text-slate-600 dark:text-slate-400">
+                          <TableCell className="font-mono text-xs text-fk-muted ">{c.calendarDate}</TableCell>
+                          <TableCell className="text-xs text-fk-muted ">
                             {sessionMap.get(c.academicSessionId) || (c.academicSessionId ? `${c.academicSessionId.slice(0, 8)}…` : '—')}
                           </TableCell>
                           <TableCell>
@@ -690,12 +690,12 @@ export default function AdminTimetablePage() {
                                 {c.dayType}
                               </Badge>
                             ) : (
-                              <span className="text-xs text-slate-600 dark:text-slate-400">
+                              <span className="text-xs text-fk-muted ">
                                 {c.dayType}
                               </span>
                             )}
                           </TableCell>
-                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{c.title || '—'}</TableCell>
+                          <TableCell className="font-medium text-fk-ink ">{c.title || '—'}</TableCell>
                           <TableCell>{c.notes || '—'}</TableCell>
                           <TableCell className="text-right">
                             <div className="inline-flex items-center gap-2">
@@ -718,7 +718,7 @@ export default function AdminTimetablePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={calendar.page}
                   totalPages={calendar.totalPages}
@@ -922,7 +922,7 @@ function TimetableSlotDialog({
       description="Subject must be mapped in Class Curriculum and teacher must be assigned to the class & subject."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -1008,7 +1008,7 @@ function RoomFormDialog({ mode, item, onClose, onSaved }) {
   return (
     <Dialog open onClose={onClose} title={isEdit ? 'Edit Room' : 'Add Room'}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="rm-code">Room Code</Label>
@@ -1027,12 +1027,12 @@ function RoomFormDialog({ mode, item, onClose, onSaved }) {
             <Input id="rm-floor" value={floorOrBuilding} onChange={(e) => setFloorOrBuilding(e.target.value)} placeholder="1st Floor, Main Block" />
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+        <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
           <input
             type="checkbox"
             checked={isActive}
             onChange={(e) => setIsActive(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+            className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
           />
           Room is active for scheduling
         </label>
@@ -1074,7 +1074,7 @@ function CalendarFormDialog({ mode, item, sessions, defaultSessionId, onClose, o
   return (
     <Dialog open onClose={onClose} title={isEdit ? 'Edit Calendar Event' : 'Add Calendar Event'}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         {!isEdit ? (
           <div className="space-y-1.5">
             <Label htmlFor="cal-session">Academic Session</Label>

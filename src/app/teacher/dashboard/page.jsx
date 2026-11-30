@@ -170,12 +170,12 @@ export default function TeacherDashboardPage() {
                 {assignments.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+                    className="flex items-center justify-between rounded-lg border border-fk-border px-3 py-2 text-sm "
                   >
-                    <span className="font-medium text-slate-900 dark:text-slate-100">
+                    <span className="font-medium text-fk-ink ">
                       {item.className || item.classId} — {item.subjectName || item.subjectId}
                     </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                    <span className="text-xs text-fk-muted ">
                       {item.responsibilityCategory || item.assignmentRole || 'REGULAR_TEACHER'}
                     </span>
                   </div>

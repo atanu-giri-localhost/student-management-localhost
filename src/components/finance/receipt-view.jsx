@@ -78,7 +78,7 @@ export function ReceiptView({
 }) {
   if (!receipt) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+      <div className="rounded-xl border border-fk-border bg-fk-surface p-6 text-center text-sm text-fk-muted   ">
         No receipt available.
       </div>
     );
@@ -107,17 +107,17 @@ export function ReceiptView({
   return (
     <div id="sms-printable-receipt">
       <style>{RECEIPT_PRINT_CSS}</style>
-      <Card className={cn('print:border-slate-300 print:bg-white print:text-slate-900', className)}>
-        <CardHeader className="border-b border-slate-100 dark:border-slate-800 print:border-slate-200">
+      <Card className={cn('print:border-fk-border print:bg-fk-surface print:text-fk-ink', className)}>
+        <CardHeader className="border-b border-fk-border  print:border-fk-border">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400 print:text-slate-700">
+              <p className="text-xs font-semibold uppercase tracking-wider text-fk-blue  print:text-fk-ink">
                 {instituteName} · Fee Receipt
               </p>
               <CardTitle className="mt-1 font-mono text-lg">
                 {receipt.receiptNumber || 'Receipt'}
               </CardTitle>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 print:text-slate-700">
+              <p className="mt-1 text-sm text-fk-muted  print:text-fk-ink">
                 {resolvedStudentName}
                 {resolvedAdm ? ` (${resolvedAdm})` : ''}
                 {issuedDate ? ` · Issued ${formatDisplayDate(issuedDate)}` : ''}
@@ -138,48 +138,48 @@ export function ReceiptView({
           </div>
         </CardHeader>
         <CardContent className="space-y-4 pt-4">
-          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/60 print:border-slate-300 print:bg-slate-50">
-            <span className="text-sm font-medium text-slate-600 dark:text-slate-400 print:text-slate-700">
+          <div className="flex items-center justify-between rounded-lg border border-fk-border bg-fk-canvas px-4 py-3   print:border-fk-border print:bg-fk-canvas">
+            <span className="text-sm font-medium text-fk-muted  print:text-fk-ink">
               Amount Paid
             </span>
-            <span className="text-xl font-bold text-slate-900 dark:text-slate-100 print:text-slate-900">
+            <span className="text-xl font-bold text-fk-ink  print:text-fk-ink">
               {formatINR(amountPaise)}
             </span>
           </div>
 
           <div className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
                 Payment Method
               </p>
-              <p className="mt-0.5 font-medium text-slate-900 dark:text-slate-100 print:text-slate-900">
+              <p className="mt-0.5 font-medium text-fk-ink  print:text-fk-ink">
                 {receipt.paymentMethod ? receipt.paymentMethod.replace(/_/g, ' ') : '—'}
               </p>
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
                 Transaction Reference
               </p>
-              <p className="mt-0.5 font-mono text-xs text-slate-700 dark:text-slate-300 print:text-slate-800">
+              <p className="mt-0.5 font-mono text-xs text-fk-ink  print:text-fk-ink">
                 {resolvedRef || '—'}
               </p>
             </div>
             {receipt.paymentStatus ? (
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
                   Payment Status
                 </p>
-                <p className="mt-0.5 text-slate-700 dark:text-slate-300 print:text-slate-800">
+                <p className="mt-0.5 text-fk-ink  print:text-fk-ink">
                   {receipt.paymentStatus}
                 </p>
               </div>
             ) : null}
             {status === 'VOIDED' && receipt.voidedAt ? (
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                <p className="text-xs font-semibold uppercase tracking-wider text-fk-danger ">
                   Voided At
                 </p>
-                <p className="mt-0.5 font-mono text-xs text-rose-700 dark:text-rose-300">
+                <p className="mt-0.5 font-mono text-xs text-fk-danger ">
                   {receipt.voidedAt.slice(0, 10)}
                 </p>
               </div>
@@ -187,21 +187,21 @@ export function ReceiptView({
           </div>
 
           {allocations.length > 0 ? (
-            <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700 print:border-slate-300">
+            <div className="w-full overflow-x-auto rounded-lg border border-fk-border  print:border-fk-border">
               <table className="w-full min-w-full border-collapse text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 print:bg-slate-100 print:text-slate-700">
+                <thead className="border-b border-fk-border bg-fk-canvas text-xs font-semibold text-fk-muted    print:bg-fk-canvas print:text-fk-ink">
                   <tr>
                     <th className="px-3 py-2">Invoice</th>
                     <th className="px-3 py-2 text-right">Allocated</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-700 print:divide-slate-200">
+                <tbody className="divide-y divide-fk-border  print:divide-fk-border">
                   {allocations.map((a, idx) => (
                     <tr key={a.id || a.invoiceId || a.invoiceNumber || idx}>
-                      <td className="px-3 py-2 font-mono text-xs text-slate-700 dark:text-slate-300 print:text-slate-800">
+                      <td className="px-3 py-2 font-mono text-xs text-fk-ink  print:text-fk-ink">
                         {a.invoiceNumber || a.invoiceId || '—'}
                       </td>
-                      <td className="px-3 py-2 text-right font-medium text-slate-900 dark:text-slate-100 print:text-slate-900">
+                      <td className="px-3 py-2 text-right font-medium text-fk-ink  print:text-fk-ink">
                         {formatINR(a.allocatedAmountPaise || 0)}
                       </td>
                     </tr>
@@ -210,7 +210,7 @@ export function ReceiptView({
               </table>
             </div>
           ) : (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fk-muted ">
               No invoice allocations linked to this receipt yet.
             </p>
           )}

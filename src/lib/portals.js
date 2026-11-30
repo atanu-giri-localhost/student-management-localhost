@@ -14,9 +14,9 @@ export const PORTALS = [
     icon: 'admin',
     href: '/login?portal=super_admin',
     accent: {
-      icon: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
-      tabActive: 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300',
-      darkIcon: 'bg-blue-400/10 text-blue-300',
+      icon: 'bg-fk-blue/10 text-fk-blue  ',
+      tabActive: 'border-fk-blue bg-fk-blue/10 text-fk-blue-hover   ',
+      accentIcon: 'bg-fk-blue/10 text-fk-blue',
     },
   },
   {
@@ -28,9 +28,9 @@ export const PORTALS = [
     icon: 'admin',
     href: '/login?portal=admin',
     accent: {
-      icon: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
-      tabActive: 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300',
-      darkIcon: 'bg-blue-400/10 text-blue-300',
+      icon: 'bg-fk-blue/10 text-fk-blue  ',
+      tabActive: 'border-fk-blue bg-fk-blue/10 text-fk-blue-hover   ',
+      accentIcon: 'bg-fk-blue/10 text-fk-blue',
     },
   },
   {
@@ -42,9 +42,9 @@ export const PORTALS = [
     icon: 'teacher',
     href: '/login?portal=teacher',
     accent: {
-      icon: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
-      tabActive: 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300',
-      darkIcon: 'bg-blue-400/10 text-blue-300',
+      icon: 'bg-fk-blue/10 text-fk-blue  ',
+      tabActive: 'border-fk-blue bg-fk-blue/10 text-fk-blue-hover   ',
+      accentIcon: 'bg-fk-blue/10 text-fk-blue',
     },
   },
   {
@@ -56,9 +56,9 @@ export const PORTALS = [
     icon: 'parent',
     href: '/login?portal=parent',
     accent: {
-      icon: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
-      tabActive: 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300',
-      darkIcon: 'bg-blue-400/10 text-blue-300',
+      icon: 'bg-fk-blue/10 text-fk-blue  ',
+      tabActive: 'border-fk-blue bg-fk-blue/10 text-fk-blue-hover   ',
+      accentIcon: 'bg-fk-blue/10 text-fk-blue',
     },
   },
   {
@@ -70,9 +70,9 @@ export const PORTALS = [
     icon: 'student',
     href: '/login?portal=student',
     accent: {
-      icon: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
-      tabActive: 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300',
-      darkIcon: 'bg-blue-400/10 text-blue-300',
+      icon: 'bg-fk-blue/10 text-fk-blue  ',
+      tabActive: 'border-fk-blue bg-fk-blue/10 text-fk-blue-hover   ',
+      accentIcon: 'bg-fk-blue/10 text-fk-blue',
     },
   },
 ];
