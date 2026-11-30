@@ -29,7 +29,7 @@ The application delivers tailored, role-specific portals with strict, server-sid
   * `/admin/timetable` — Class and faculty timetable management
   * `/admin/finance` — Fee structures, individual & **bulk class invoicing**, integer-paise payments, adjustments, reversals, and printable receipts
   * `/admin/reports` — Operational reporting with **formula-safe CSV exports**
-  * `/admin/audit-logs` — Immutable audit log viewer with **audit outbox reconciliation**
+  * `/admin/teacher-attendance` — Teacher attendance marking and review
   * `/admin/users` — User accounts and role assignments
   * `/admin/settings` — Institute configuration (`institute_settings`)
 * **Teacher / Faculty (`/teacher/*`):** Class and subject assignments (supporting both `REGULAR_TEACHER` and `CLASS_TEACHER` duties), rapid attendance marking, daily performance scores/remarks, exam grading, timetable, and read-only student fee status for assigned classes.
@@ -44,25 +44,35 @@ The application delivers tailored, role-specific portals with strict, server-sid
 * **Language:** **JavaScript / JSX (`.js`, `.jsx`)** across application code (Zod for runtime validation, JSDoc for typing).
 * **Runtime Requirement:** **Node.js `>= 22` LTS** (required by `vinext` and `.github/workflows/ci.yml`).
 * **Edge Runtime:** Cloudflare Workers (deployed via **vinext** baseline; OpenNext documented fallback).
-* **Database:** **8× Cloudflare D1 (SQLite)** domain databases (**46 tables** total, including `institute_settings` added in `0003_institute_settings.sql`) across `DB_IDENTITY`, `DB_STUDENTS`, `DB_ACADEMICS`, `DB_ATTENDANCE`, `DB_PERFORMANCE`, `DB_FINANCE`, `DB_TIMETABLE`, and `DB_AUDIT`, accessed directly via request-scoped Workers bindings (`db.prepare().bind()` and atomic `db.batch([...])` — **no ORM**).
+* **Database:** **7× Cloudflare D1 (SQLite)** domain databases (**45 tables** total, including `institute_settings` added in `0003_institute_settings.sql`) across `DB_IDENTITY`, `DB_STUDENTS`, `DB_ACADEMICS`, `DB_ATTENDANCE`, `DB_PERFORMANCE`, `DB_FINANCE`, and `DB_TIMETABLE`, accessed directly via request-scoped Workers bindings (`db.prepare().bind()` and atomic `db.batch([...])` — **no ORM**).
 * **Migrations:** **Native Wrangler D1 SQL migrations** (`migrations/<domain>/*.sql`, tracked in per-DB `d1_migrations`). Legacy single-D1 files are archived in `docs/archive/single-d1/`.
 * **File Storage:** **Cloudflare R2** (`env.STORAGE`) for student/staff photographs and document attachments, with metadata tracked in `file_objects`.
 * **Financial Storage:** **Integer Paise (`amount_paise INTEGER`)** for all INR monetary calculations.
 * **Authentication:** **WhatsApp OTP** with provider abstraction (`META`, `TWILIO`, or `MOCK`), hashed OTP verification, portal `active_role` binding, and secure `HttpOnly` session cookies.
-* **Styling & Components:** Tailwind CSS v4 + shadcn/ui (Radix UI primitives).
+* **Styling & Components:** Tailwind CSS v4 + shadcn/ui (Radix UI primitives). Light mode only, using the brand palette tokens (`--fk-blue`, `--fk-cta`, `--fk-canvas`, `--fk-surface`, `--fk-ink`, `--fk-muted`, `--fk-border`, `--fk-green`, `--fk-gold`, `--fk-danger`).
+
+---
+
+## 🎨 UI Highlights
+
+* Light-mode-only responsive shell with a brand-blue top navbar, white surface cards, and grey page canvas.
+* Admin dashboard with fee and attendance doughnuts, monthly collection bars, class-strength matrix, and recent payments.
+* Student directory search across name, admission number, mobile/contact phone, emergency phone, and active roll number, with session/class/roll/status/gender/blood-group filters.
+* Pagination is rendered at the bottom of list cards for a consistent desktop flow.
+* Teacher attendance workflow at `/admin/teacher-attendance`.
 
 ---
 
 ## 📚 Technical Documentation Suite
 
-All architectural blueprints, database schemas, and guides in `docs/` are aligned with the Phase 0 Architecture Pack and 8-D1 Workers implementation:
+All architectural blueprints, database schemas, and guides in `docs/` are aligned with the Phase 0 Architecture Pack and 7-D1 Workers implementation:
 
 | Document | Purpose & Summary | Direct Link |
 | :--- | :--- | :--- |
 | **Development Roadmap** | Phase 0 through Phase 10 execution plan: file paths, `npm`/`wrangler` commands, OPEN gates, and exit criteria. | [docs/DEVELOPMENT_ROADMAP.md](./docs/DEVELOPMENT_ROADMAP.md) |
 | **System Architecture** | Modular Monolith layout, Cloudflare Workers execution model, request-scoped D1 bindings, R2 storage, and security layers. | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
 | **Database Schema** | Cloudflare D1 (SQLite) relational schema, ER diagram, integer paise rules, session-based enrollments, and SQLite DDL / D1 patterns. | [docs/DATABASE_SCHEMA.md](./docs/DATABASE_SCHEMA.md) |
-| **SQL DDL Blueprint** | Physical 8-D1 SQLite DDL reference (`PHASE_A_DATABASE_ARCHITECTURE_PROPOSAL.md`, 46 tables with `0003_institute_settings.sql`), indexes, and synthetic seed reference. | [docs/SQL_DDL_BLUEPRINT.md](./docs/SQL_DDL_BLUEPRINT.md) |
+| **SQL DDL Blueprint** | Physical 7-D1 SQLite DDL reference (`PHASE_A_DATABASE_ARCHITECTURE_PROPOSAL.md`, 45 tables with `0003_institute_settings.sql`), indexes, and synthetic seed reference. | [docs/SQL_DDL_BLUEPRINT.md](./docs/SQL_DDL_BLUEPRINT.md) |
 | **Security & RBAC Spec** | Request pipeline, CSRF/Origin checks, Web Crypto WhatsApp OTP state machine, exact SQL isolation predicates, R2 & `audit_logs`. | [docs/SECURITY_AND_RBAC_SPEC.md](./docs/SECURITY_AND_RBAC_SPEC.md) |
 | **RESTful API Spec** | Next.js App Router Route Handlers (`/api/v1/*`), WhatsApp OTP lifecycle, integer paise payloads, and response envelopes. | [docs/API_SPECIFICATION.md](./docs/API_SPECIFICATION.md) |
 | **Business Rules & Logic** | Domain logic: fee invoicing, payment allocations, dual attendance registers, teacher scoping, and list of 15 OPEN decisions. | [docs/BUSINESS_RULES_AND_LOGIC.md](./docs/BUSINESS_RULES_AND_LOGIC.md) |
@@ -88,10 +98,10 @@ npm install
 cp .env.example .env.local
 cp .dev.vars.example .dev.vars
 
-# 4. Apply native SQL migrations (migrations/<domain>/*.sql) to all 8 local Cloudflare D1 databases
+# 4. Apply native SQL migrations (migrations/<domain>/*.sql) to all 7 local Cloudflare D1 databases
 npm run db:migrate:local
 
-# 5. Seed synthetic development data (never run against production)
+# 5. Optional: seed synthetic development data from local-only seeds/ (never run against production)
 npm run db:seed:local
 
 # 6. Start the vinext development server
@@ -102,7 +112,7 @@ npm run dev
 * **Deployed Worker URL:** `<your-worker-url>`
 * **Verification & Worker Build:**
   * `npm run lint` — ESLint check across the codebase
-  * `npm test` — Vitest suite covering unit tests and 8-D1 integration suites
+  * `npm test` — Vitest suite covering unit tests and 7-D1 integration suites
   * `npm run build` — Production `vinext build`
   * `npm run preview` — Run the compiled Cloudflare Worker locally via `vite preview`
 
