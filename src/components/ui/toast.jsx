@@ -5,10 +5,10 @@ import { CloseIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 const TOAST_STYLES = {
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
-  error: 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200',
-  warning: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200',
-  info: 'border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200',
+  success: 'border-fk-green bg-fk-green/10 text-fk-green   ',
+  error: 'border-fk-danger bg-fk-danger/10 text-fk-danger   ',
+  warning: 'border-fk-gold bg-fk-gold/10 text-fk-gold   ',
+  info: 'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
 };
 
 /**

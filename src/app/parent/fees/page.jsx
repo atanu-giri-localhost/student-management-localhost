@@ -174,14 +174,14 @@ export default function ParentFeesPage() {
                         <TableBody>
                           {invoices.map((inv) => (
                             <TableRow key={inv.id}>
-                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                              <TableCell className="font-mono text-xs text-fk-muted ">
                                 {inv.invoiceNumber}
                               </TableCell>
                               <TableCell>{inv.billingMonth}/{inv.billingYear}</TableCell>
                               <TableCell className="text-right tabular-nums">
                                 {formatINR(inv.totalAmountPaise)}
                               </TableCell>
-                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                              <TableCell className="font-mono text-xs text-fk-muted ">
                                 {inv.dueDate || '—'}
                               </TableCell>
                               <TableCell>

@@ -367,7 +367,7 @@ export default function AdminAcademicsPage() {
             <StatCard title="Subjects" value={statsLoading ? '—' : subjects.total} subtitle="Master catalog" />
           </div>
 
-          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2 dark:border-slate-800" role="tablist" aria-label="Academics sections">
+          <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 " role="tablist" aria-label="Academics sections">
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -379,8 +379,8 @@ export default function AdminAcademicsPage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={
                     active
-                      ? 'rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white'
-                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white'
+                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas  '
                   }
                 >
                   {tab.label}
@@ -432,16 +432,16 @@ export default function AdminAcademicsPage() {
                   sessions.data.map((s) => (
                     <div
                       key={s.id}
-                      className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3 sm:flex-row sm:items-center dark:border-slate-700"
+                      className="flex flex-col justify-between gap-3 rounded-lg border border-fk-border px-4 py-3 sm:flex-row sm:items-center "
                     >
                       <div>
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{s.name}</p>
+                          <p className="text-sm font-semibold text-fk-ink ">{s.name}</p>
                           <Badge variant={s.isActive ? 'success' : 'default'}>
                             {s.isActive ? 'ACTIVE' : 'INACTIVE'}
                           </Badge>
                         </div>
-                        <p className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                        <p className="mt-0.5 font-mono text-xs text-fk-muted ">
                           {s.startDate} → {s.endDate}
                         </p>
                       </div>
@@ -468,7 +468,7 @@ export default function AdminAcademicsPage() {
                   ))
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={sessions.page}
                   totalPages={sessions.totalPages}
@@ -526,7 +526,7 @@ export default function AdminAcademicsPage() {
                 ) : (
                   <Table variant="plain">
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                      <TableRow className="hover:bg-transparent ">
                         <TableHead>Class</TableHead>
                         <TableHead>Grade</TableHead>
                         <TableHead>Section</TableHead>
@@ -536,7 +536,7 @@ export default function AdminAcademicsPage() {
                     <TableBody>
                       {classes.data.map((c) => (
                         <TableRow key={c.id}>
-                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{c.name}</TableCell>
+                          <TableCell className="font-medium text-fk-ink ">{c.name}</TableCell>
                           <TableCell className="tabular-nums">{c.gradeLevel}</TableCell>
                           <TableCell>{c.section || '—'}</TableCell>
                           <TableCell className="text-right">
@@ -566,7 +566,7 @@ export default function AdminAcademicsPage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={classes.page}
                   totalPages={classes.totalPages}
@@ -612,7 +612,7 @@ export default function AdminAcademicsPage() {
                 ) : (
                   <Table variant="plain">
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                      <TableRow className="hover:bg-transparent ">
                         <TableHead>Code</TableHead>
                         <TableHead>Name</TableHead>
                         <TableHead className="text-right">Actions</TableHead>
@@ -621,8 +621,8 @@ export default function AdminAcademicsPage() {
                     <TableBody>
                       {subjects.data.map((sub) => (
                         <TableRow key={sub.id}>
-                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{sub.code}</TableCell>
-                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{sub.name}</TableCell>
+                          <TableCell className="font-mono text-xs text-fk-muted ">{sub.code}</TableCell>
+                          <TableCell className="font-medium text-fk-ink ">{sub.name}</TableCell>
                           <TableCell className="text-right">
                             <Button
                               variant="outline"
@@ -638,7 +638,7 @@ export default function AdminAcademicsPage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={subjects.page}
                   totalPages={subjects.totalPages}
@@ -706,11 +706,11 @@ export default function AdminAcademicsPage() {
                 {effectiveCurriculumSessionId && effectiveCurriculumClassId ? (
                   <form
                     onSubmit={handleAssignClassSubject}
-                    className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-end dark:border-slate-800 dark:bg-slate-800/40"
+                    className="flex flex-col gap-3 rounded-xl border border-fk-border bg-fk-canvas/70 p-4 sm:flex-row sm:items-end  "
                   >
                     <div className="flex-1 space-y-1.5">
                       <Label htmlFor="curr-add-subject">Add Subject to Class</Label>
-                      <label className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400">
+                      <label className="flex items-center gap-1 text-xs text-fk-muted ">
                         <input
                           type="checkbox"
                           checked={createNewSubject}
@@ -790,10 +790,10 @@ export default function AdminAcademicsPage() {
                     description="Assign master subjects above to enable period attendance, exams, and timetable slots for this class."
                   />
                 ) : (
-                  <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
+                  <div className="overflow-hidden rounded-lg border border-fk-border ">
                     <Table variant="plain">
                       <TableHeader>
-                        <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                        <TableRow className="hover:bg-transparent ">
                           <TableHead>Code</TableHead>
                           <TableHead>Subject</TableHead>
                           <TableHead>Session</TableHead>
@@ -812,16 +812,16 @@ export default function AdminAcademicsPage() {
 
                           return (
                             <TableRow key={m.id}>
-                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                              <TableCell className="font-mono text-xs text-fk-muted ">
                                 {m.subjectCode || '—'}
                               </TableCell>
-                              <TableCell className="font-medium text-slate-900 dark:text-slate-100">
+                              <TableCell className="font-medium text-fk-ink ">
                                 {m.subjectName || m.subjectId}
                               </TableCell>
-                              <TableCell className="text-slate-600 dark:text-slate-400">
+                              <TableCell className="text-fk-muted ">
                                 {m.academicSessionName || m.academicSessionId}
                               </TableCell>
-                              <TableCell className="text-slate-600 dark:text-slate-400">
+                              <TableCell className="text-fk-muted ">
                                 {primaryAssignment && !isEditingTeacher ? (
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     {subjectAssignments.length > 1 ? (
@@ -834,7 +834,7 @@ export default function AdminAcademicsPage() {
                                         return (
                                           <span
                                             key={a.id}
-                                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                            className="inline-flex items-center gap-1 rounded-md border border-fk-border bg-fk-canvas px-2 py-0.5 text-xs font-medium text-fk-ink   "
                                           >
                                             <span>{teacherLabel}</span>
                                             <button
@@ -848,7 +848,7 @@ export default function AdminAcademicsPage() {
                                               }
                                               aria-label={`Remove ${teacherLabel} from ${m.subjectName || m.subjectId}`}
                                               title={`Remove ${teacherLabel}`}
-                                              className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-slate-400 transition hover:bg-rose-100 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                                              className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-fk-muted transition hover:bg-fk-danger/10 hover:text-fk-danger disabled:opacity-50  "
                                             >
                                               ×
                                             </button>
@@ -856,7 +856,7 @@ export default function AdminAcademicsPage() {
                                         );
                                       })
                                     ) : (
-                                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                                      <span className="font-medium text-fk-ink ">
                                         {primaryAssignment.teacherName ||
                                           teacherNameById.get(primaryAssignment.teacherProfileId) ||
                                           primaryAssignment.teacherProfileId}
@@ -1038,7 +1038,7 @@ function SessionFormDialog({ mode, item, onClose, onSaved }) {
       description="Use annual YYYY-YYYY naming (e.g., 2026-2027). Marking active deactivates other sessions."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="space-y-1.5">
           <Label htmlFor="ses-name">Session Name</Label>
           <Input id="ses-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="2026-2027" />
@@ -1053,12 +1053,12 @@ function SessionFormDialog({ mode, item, onClose, onSaved }) {
             <Input id="ses-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+        <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
           <input
             type="checkbox"
             checked={isActive}
             onChange={(e) => setIsActive(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+            className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
           />
           Set as active academic session
         </label>
@@ -1103,7 +1103,7 @@ function ClassFormDialog({ mode, item, onClose, onSaved }) {
       description="Configure class name, numeric grade level, and optional section."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="space-y-1.5">
           <Label htmlFor="cls-name">Class Name</Label>
           <Input id="cls-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Class 10" />
@@ -1165,7 +1165,7 @@ function SubjectFormDialog({ mode, item, onClose, onSaved }) {
       description="Subject code is normalized to uppercase."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="sub-code">Subject Code</Label>

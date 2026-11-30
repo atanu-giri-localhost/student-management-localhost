@@ -323,7 +323,7 @@ export default function AdminExaminationsPage() {
             <StatCard title="Active Grade Bands" value={activeScalesLookup.loading ? '—' : activeScalesLookup.total} subtitle="Grading scale rules" />
           </div>
 
-          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2 dark:border-slate-800 print:hidden" role="tablist" aria-label="Examinations console tabs">
+          <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2  print:hidden" role="tablist" aria-label="Examinations console tabs">
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -335,8 +335,8 @@ export default function AdminExaminationsPage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={
                     active
-                      ? 'rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white'
-                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white'
+                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas  '
                   }
                 >
                   {tab.label}
@@ -428,12 +428,12 @@ export default function AdminExaminationsPage() {
                     <TableBody>
                       {list.data.map((e) => (
                         <TableRow key={e.id}>
-                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{e.name}</TableCell>
+                          <TableCell className="font-medium text-fk-ink ">{e.name}</TableCell>
                           <TableCell>
                             {sessionMap.get(e.academicSessionId) || e.academicSessionId.slice(0, 8)}
                           </TableCell>
                           <TableCell>{e.examType}</TableCell>
-                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                          <TableCell className="font-mono text-xs text-fk-muted ">
                             {e.startDate} → {e.endDate}
                           </TableCell>
                           <TableCell>
@@ -492,7 +492,7 @@ export default function AdminExaminationsPage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                 <ListPagination
                   page={list.page}
                   totalPages={list.totalPages}
@@ -582,9 +582,9 @@ export default function AdminExaminationsPage() {
                       <TableBody>
                         {examSubjects.data.map((es) => (
                           <TableRow key={es.id}>
-                            <TableCell className="font-medium text-slate-900 dark:text-slate-100">{classLabel(es.classId)}</TableCell>
+                            <TableCell className="font-medium text-fk-ink ">{classLabel(es.classId)}</TableCell>
                             <TableCell>{subjectLabel(es.subjectId)}</TableCell>
-                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{es.examDate}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted ">{es.examDate}</TableCell>
                             <TableCell className="font-mono text-xs lg:text-right tabular-nums">
                               {es.passingMarks} / {es.maxMarks}
                             </TableCell>
@@ -723,17 +723,17 @@ export default function AdminExaminationsPage() {
                             const outcomeVar = r.overallPassed ? 'success' : r.incomplete ? 'warning' : 'danger';
                             return (
                               <TableRow key={r.enrollmentId}>
-                                <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                <TableCell className="font-mono text-xs text-fk-muted ">
                                   {r.rollNumber || '—'}
                                 </TableCell>
                                 <TableCell>
-                                  <div className="font-medium text-slate-900 dark:text-slate-100">{r.fullName}</div>
-                                  <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{r.admissionNumber}</div>
+                                  <div className="font-medium text-fk-ink ">{r.fullName}</div>
+                                  <div className="font-mono text-[11px] text-fk-muted ">{r.admissionNumber}</div>
                                 </TableCell>
                                 <TableCell className="font-mono text-xs lg:text-right tabular-nums">
                                   {r.totalMarksObtained} / {r.gradedMaxMarks}
                                 </TableCell>
-                                <TableCell className="font-semibold text-slate-900 dark:text-slate-100 lg:text-right tabular-nums">
+                                <TableCell className="font-semibold text-fk-ink  lg:text-right tabular-nums">
                                   {r.percentage !== null && r.percentage !== undefined ? `${r.percentage}%` : '—'}
                                 </TableCell>
                                 <TableCell>
@@ -772,7 +772,7 @@ export default function AdminExaminationsPage() {
                           >
                             Prev
                           </Button>
-                          <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                          <span className="text-xs font-medium text-fk-muted ">
                             {resultsPage} / {classResultsData.pagination.totalPages}
                           </span>
                           <Button
@@ -793,7 +793,7 @@ export default function AdminExaminationsPage() {
               {reportCardTarget ? (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between print:hidden">
-                    <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    <h3 className="text-sm font-semibold text-fk-ink ">
                       Printable Report Card Preview
                     </h3>
                     <Button variant="ghost" size="sm" onClick={() => setReportCardTarget(null)}>
@@ -890,21 +890,21 @@ export default function AdminExaminationsPage() {
                       <TableBody>
                         {gradingScales.data.map((gs) => (
                           <TableRow key={gs.id}>
-                            <TableCell className="font-medium text-slate-900 dark:text-slate-100">{gs.name}</TableCell>
-                            <TableCell className="text-xs text-slate-600 dark:text-slate-400">
+                            <TableCell className="font-medium text-fk-ink ">{gs.name}</TableCell>
+                            <TableCell className="text-xs text-fk-muted ">
                               {gs.academicSessionId ? (sessionMap.get(gs.academicSessionId) || gs.academicSessionId.slice(0, 8)) : 'Global'}
                             </TableCell>
-                            <TableCell className="font-semibold text-slate-900 dark:text-slate-100">{gs.gradeLabel}</TableCell>
+                            <TableCell className="font-semibold text-fk-ink ">{gs.gradeLabel}</TableCell>
                             <TableCell className="font-mono text-xs lg:text-right tabular-nums">
                               {gs.minPercentage}% – {gs.maxPercentage}%
                             </TableCell>
-                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400 lg:text-right tabular-nums">
+                            <TableCell className="font-mono text-xs text-fk-muted  lg:text-right tabular-nums">
                               {gs.gradePoint ?? '—'}
                             </TableCell>
                             <TableCell>
                               <Badge variant={gs.isPassing ? 'success' : 'danger'}>{gs.isPassing ? 'PASS' : 'FAIL'}</Badge>
                             </TableCell>
-                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{gs.effectiveFrom}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted ">{gs.effectiveFrom}</TableCell>
                             <TableCell>
                               <Badge variant={gs.isActive ? 'success' : 'default'}>{gs.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge>
                             </TableCell>
@@ -933,7 +933,7 @@ export default function AdminExaminationsPage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                   <ListPagination
                     page={gradingScales.page}
                     totalPages={gradingScales.totalPages}
@@ -958,7 +958,7 @@ export default function AdminExaminationsPage() {
                       + Record Evaluation
                     </Button>
                   ) : (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-fk-muted ">
                       Teacher profile required to record evaluations
                     </p>
                   )}
@@ -1022,8 +1022,8 @@ export default function AdminExaminationsPage() {
                           const student = resolvePerfStudent(pr.enrollmentId);
                           return (
                             <TableRow key={pr.id}>
-                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{pr.evaluationDate}</TableCell>
-                              <TableCell className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                              <TableCell className="font-mono text-xs text-fk-muted ">{pr.evaluationDate}</TableCell>
+                              <TableCell className="text-xs font-medium text-fk-muted ">
                                 {pr.category ? pr.category.replace(/_/g, ' ') : '—'}
                               </TableCell>
                               <TableCell>
@@ -1032,15 +1032,15 @@ export default function AdminExaminationsPage() {
                               <TableCell>
                                 {student ? (
                                   <div>
-                                    <div className="font-medium text-slate-900 dark:text-slate-100">{student.fullName}</div>
+                                    <div className="font-medium text-fk-ink ">{student.fullName}</div>
                                     {student.admissionNumber ? (
-                                      <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                      <div className="font-mono text-[11px] text-fk-muted ">
                                         {student.admissionNumber}
                                       </div>
                                     ) : null}
                                   </div>
                                 ) : (
-                                  <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                  <span className="font-mono text-xs text-fk-muted ">
                                     {perfEnrollments.loading || perfStudents.loading
                                       ? 'Loading…'
                                       : pr.enrollmentId
@@ -1062,7 +1062,7 @@ export default function AdminExaminationsPage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
                   <ListPagination
                     page={performanceRecords.page}
                     totalPages={performanceRecords.totalPages}
@@ -1185,7 +1185,7 @@ function ExamFormDialog({ mode, item, sessions, defaultSessionId, onClose, onSav
   return (
     <Dialog open onClose={onClose} title={isEdit ? 'Edit Examination' : 'Create Examination'}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         {!isEdit ? (
           <div className="space-y-1.5">
             <Label htmlFor="ex-session">Academic Session</Label>
@@ -1218,12 +1218,12 @@ function ExamFormDialog({ mode, item, sessions, defaultSessionId, onClose, onSav
             <Input id="ex-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+        <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
           <input
             type="checkbox"
             checked={isPublished}
             onChange={(e) => setIsPublished(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+            className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
           />
           Publish results to Student &amp; Parent portals
         </label>
@@ -1289,7 +1289,7 @@ function ExamSubjectDialog({ mode, item, exam, classes, subjects, onClose, onSav
       description="Subject must be mapped to the class in Academics → Class Curriculum for this exam's session."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         {!isEdit ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -1545,10 +1545,10 @@ function MarksEntryPanel({
                 const d = getDraft(row);
                 return (
                   <TableRow key={row.enrollmentId}>
-                    <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{row.rollNumber}</TableCell>
+                    <TableCell className="font-mono text-xs text-fk-muted ">{row.rollNumber}</TableCell>
                     <TableCell>
-                      <div className="font-medium text-slate-900 dark:text-slate-100">{row.fullName}</div>
-                      <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{row.admissionNumber}</div>
+                      <div className="font-medium text-fk-ink ">{row.fullName}</div>
+                      <div className="font-mono text-[11px] text-fk-muted ">{row.admissionNumber}</div>
                     </TableCell>
                     <TableCell>
                       <input
@@ -1561,7 +1561,7 @@ function MarksEntryPanel({
                             marksObtained: e.target.checked ? '' : d.marksObtained,
                           })
                         }
-                        className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                        className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
                       />
                     </TableCell>
                     <TableCell>
@@ -1659,7 +1659,7 @@ function GradingScaleDialog({ mode, item, sessions, onClose, onSaved }) {
   return (
     <Dialog open onClose={onClose} title={isEdit ? 'Edit Grading Band' : 'Add Grading Band'}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="gs-name">Scale Name</Label>
@@ -1696,21 +1696,21 @@ function GradingScaleDialog({ mode, item, sessions, onClose, onSaved }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-4">
-          <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
             <input
               type="checkbox"
               checked={isPassing}
               onChange={(e) => setIsPassing(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
             />
             Counts as Passing
           </label>
-          <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
             <input
               type="checkbox"
               checked={isActive}
               onChange={(e) => setIsActive(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
             />
             Active
           </label>
@@ -1772,7 +1772,7 @@ function PerformanceRecordDialog({ sessions, classes, subjects, defaultSessionId
   return (
     <Dialog open onClose={onClose} title="Record Daily Performance" description="Record daily class test score, homework, or remarks.">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-rose-600 dark:text-rose-400">{errorMsg}</p> : null}
+        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="pr-session">Session</Label>

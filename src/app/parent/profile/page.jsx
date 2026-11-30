@@ -252,9 +252,9 @@ export default function ParentProfilePage() {
                       />
                     </div>
 
-                    <div className="rounded-xl border border-slate-200 p-3.5 sm:p-4 lg:p-5 dark:border-slate-800">
+                    <div className="rounded-xl border border-fk-border p-3.5 sm:p-4 lg:p-5 ">
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        <h3 className="text-sm font-semibold text-fk-ink ">
                           Personal &amp; Contact Details
                         </h3>
                         <Badge variant={LIFECYCLE_VARIANT[profile.lifecycleStatus] || 'default'}>
@@ -263,38 +263,38 @@ export default function ParentProfilePage() {
                       </div>
                       <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-2 lg:gap-4">
                         <div>
-                          <dt className="text-xs text-slate-500 dark:text-slate-400">Date of Birth</dt>
-                          <dd className="font-medium text-slate-900 dark:text-slate-100">
+                          <dt className="text-xs text-fk-muted ">Date of Birth</dt>
+                          <dd className="font-medium text-fk-ink ">
                             {formatDisplayDate(profile.dateOfBirth)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-slate-500 dark:text-slate-400">Gender</dt>
-                          <dd className="font-medium text-slate-900 dark:text-slate-100">
+                          <dt className="text-xs text-fk-muted ">Gender</dt>
+                          <dd className="font-medium text-fk-ink ">
                             {profile.gender || '—'}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-slate-500 dark:text-slate-400">Blood Group</dt>
-                          <dd className="font-medium text-slate-900 dark:text-slate-100">
+                          <dt className="text-xs text-fk-muted ">Blood Group</dt>
+                          <dd className="font-medium text-fk-ink ">
                             {profile.bloodGroup || '—'}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-slate-500 dark:text-slate-400">Admission Date</dt>
-                          <dd className="font-medium text-slate-900 dark:text-slate-100">
+                          <dt className="text-xs text-fk-muted ">Admission Date</dt>
+                          <dd className="font-medium text-fk-ink ">
                             {formatDisplayDate(profile.admissionDate)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-slate-500 dark:text-slate-400">Contact Phone</dt>
-                          <dd className="font-medium text-slate-900 dark:text-slate-100">
+                          <dt className="text-xs text-fk-muted ">Contact Phone</dt>
+                          <dd className="font-medium text-fk-ink ">
                             {profile.contactPhone || '—'}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-slate-500 dark:text-slate-400">Emergency Contact</dt>
-                          <dd className="font-medium text-slate-900 dark:text-slate-100">
+                          <dt className="text-xs text-fk-muted ">Emergency Contact</dt>
+                          <dd className="font-medium text-fk-ink ">
                             {profile.emergencyContactName
                               ? `${profile.emergencyContactName}${
                                   profile.emergencyContactPhone
@@ -305,8 +305,8 @@ export default function ParentProfilePage() {
                           </dd>
                         </div>
                         <div className="sm:col-span-2 lg:col-span-2">
-                          <dt className="text-xs text-slate-500 dark:text-slate-400">Residential Address</dt>
-                          <dd className="font-medium text-slate-900 dark:text-slate-100">
+                          <dt className="text-xs text-fk-muted ">Residential Address</dt>
+                          <dd className="font-medium text-fk-ink ">
                             {profile.residentialAddress || '—'}
                           </dd>
                         </div>
@@ -314,7 +314,7 @@ export default function ParentProfilePage() {
                     </div>
 
                     <div className="space-y-3">
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <h3 className="text-sm font-semibold text-fk-ink ">
                         Enrollments
                       </h3>
                       {enrollments.length === 0 ? (
@@ -338,15 +338,15 @@ export default function ParentProfilePage() {
                           <TableBody>
                             {enrollments.map((enr) => (
                               <TableRow key={enr.id}>
-                                <TableCell className="font-medium text-slate-900 dark:text-slate-100">
+                                <TableCell className="font-medium text-fk-ink ">
                                   {sessionMap.get(enr.academicSessionId) || enr.academicSessionId}
                                 </TableCell>
                                 <TableCell>{classMap.get(enr.classId) || enr.classId}</TableCell>
                                 <TableCell>{enr.rollNumber || '—'}</TableCell>
-                                <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                <TableCell className="font-mono text-xs text-fk-muted ">
                                   {enr.startDate || '—'}
                                 </TableCell>
-                                <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                <TableCell className="font-mono text-xs text-fk-muted ">
                                   {enr.endDate || '—'}
                                 </TableCell>
                                 <TableCell>

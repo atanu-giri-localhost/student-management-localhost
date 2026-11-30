@@ -257,7 +257,7 @@ export default function AdminSettingsPage() {
                       </div>
                     ) : null}
                     {saveSuccess ? (
-                      <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                      <p role="status" className="mb-4 rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green   ">
                         {saveSuccess}
                       </p>
                     ) : null}
@@ -344,35 +344,35 @@ export default function AdminSettingsPage() {
                     <CardDescription>Worker bindings and non-secret runtime environment status.</CardDescription>
                   </CardHeader>
                   <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4 lg:grid-cols-2 lg:gap-3">
-                    <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">7-D1 Readiness</p>
+                    <div className="min-w-0 rounded-lg border border-fk-border p-3 ">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">7-D1 Readiness</p>
                       <Badge variant={health.ok ? 'success' : 'danger'} className="mt-1.5">
                         {health.ok ? `Connected (${health.bindings} D1s)` : 'Degraded'}
                       </Badge>
                       {health.errorMsg ? (
-                        <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{health.errorMsg}</p>
+                        <p className="mt-1 text-xs text-fk-danger ">{health.errorMsg}</p>
                       ) : null}
                     </div>
-                    <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">WhatsApp Provider</p>
-                      <p className="mt-1.5 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    <div className="min-w-0 rounded-lg border border-fk-border p-3 ">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">WhatsApp Provider</p>
+                      <p className="mt-1.5 font-mono text-xs font-semibold text-fk-ink ">
                         {diagnostics?.whatsappProvider || '—'}
                       </p>
-                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-fk-muted ">
                         {diagnostics?.ogensyncBaseUrl || '—'}
                       </p>
                     </div>
-                    <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Default Session</p>
-                      <p className="mt-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    <div className="min-w-0 rounded-lg border border-fk-border p-3 ">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">Default Session</p>
+                      <p className="mt-1.5 text-sm font-semibold text-fk-ink ">
                         {diagnostics?.defaultAcademicSession?.name ||
                           diagnostics?.defaultAcademicSession ||
                           'Not configured'}
                       </p>
                     </div>
-                    <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Environment</p>
-                      <p className="mt-1.5 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    <div className="min-w-0 rounded-lg border border-fk-border p-3 ">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">Environment</p>
+                      <p className="mt-1.5 font-mono text-xs font-semibold text-fk-ink ">
                         {diagnostics?.environment || 'development'}
                       </p>
                     </div>
@@ -387,12 +387,12 @@ export default function AdminSettingsPage() {
                 </CardHeader>
                 <CardContent className="grid grid-cols-2 gap-2 px-3.5 py-3 sm:grid-cols-3 sm:gap-3 sm:px-5 sm:py-4">
                   {POLICY_BASELINES.map((item) => (
-                    <div key={item.code} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                    <div key={item.code} className="rounded-lg border border-fk-border p-3 ">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{item.title}</span>
-                        <span className="w-fit shrink-0 font-mono text-xs text-slate-500 dark:text-slate-400">{item.code}</span>
+                        <span className="text-sm font-semibold text-fk-ink ">{item.title}</span>
+                        <span className="w-fit shrink-0 font-mono text-xs text-fk-muted ">{item.code}</span>
                       </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                      <p className="mt-1.5 text-xs leading-relaxed text-fk-muted ">
                         {item.summary}
                       </p>
                     </div>

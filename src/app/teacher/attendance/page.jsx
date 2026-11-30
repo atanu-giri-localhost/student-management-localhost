@@ -283,8 +283,8 @@ export default function TeacherAttendancePage() {
               {dataLoading ? (
                 <LoadingSkeleton rows={4} />
               ) : !register ? (
-                <div className="flex flex-col items-stretch gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700">
-                  <p className="text-sm text-slate-600 dark:text-slate-400">
+                <div className="flex flex-col items-stretch gap-3 rounded-lg border border-fk-border p-4 sm:flex-row sm:items-center sm:justify-between ">
+                  <p className="text-sm text-fk-muted ">
                     No register exists for this class on {attendanceDate}. Create one to start marking.
                   </p>
                   <Button onClick={handleCreateRegister} disabled={saving} className="h-11 w-full sm:h-9 sm:w-auto">
@@ -292,7 +292,7 @@ export default function TeacherAttendancePage() {
                   </Button>
                 </div>
               ) : register.isLocked ? (
-                <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                <div className="flex items-center gap-2 rounded-lg border border-fk-gold bg-fk-gold/10 p-4 text-sm text-fk-gold   ">
                   <Badge variant="warning">Locked</Badge>
                   This register is locked. Ask an administrator to unlock it for corrections.
                 </div>

@@ -14,11 +14,11 @@ export function Label({ htmlFor, required = false, className, children, ...props
   return (
     <label
       htmlFor={htmlFor}
-      className={cn('block text-xs font-medium text-slate-700', className)}
+      className={cn('block text-xs font-medium text-fk-ink', className)}
       {...props}
     >
       {children}
-      {required ? <span className="ml-0.5 text-rose-600" aria-hidden="true">*</span> : null}
+      {required ? <span className="ml-0.5 text-fk-danger" aria-hidden="true">*</span> : null}
     </label>
   );
 }

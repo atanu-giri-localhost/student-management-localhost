@@ -224,17 +224,17 @@ function PaymentModalForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {error ? (
-        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+        <p role="alert" className="rounded-lg border border-fk-danger bg-fk-danger/10 px-3 py-2 text-sm text-fk-danger   ">
           {error}
         </p>
       ) : null}
 
       {typeof outstandingPaise === 'number' ? (
-        <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800/60">
-          <span className="text-slate-600 dark:text-slate-400">
+        <div className="flex items-center justify-between rounded-lg border border-fk-border bg-fk-canvas px-3 py-2 text-sm  ">
+          <span className="text-fk-muted ">
             {studentName ? `${studentName} · Outstanding` : 'Invoice Outstanding'}
           </span>
-          <span className="font-semibold text-slate-900 dark:text-slate-100">{formatINR(outstandingPaise)}</span>
+          <span className="font-semibold text-fk-ink ">{formatINR(outstandingPaise)}</span>
         </div>
       ) : null}
 
@@ -327,15 +327,15 @@ function PaymentModalForm({
       </div>
 
       {selectedStudentId ? (
-        <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+        <div className="space-y-2 rounded-lg border border-fk-border p-3 ">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            <span className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
               Invoice Allocations (optional)
             </span>
-            {loadingInvoices ? <span className="text-xs text-slate-500">Loading invoices…</span> : null}
+            {loadingInvoices ? <span className="text-xs text-fk-muted">Loading invoices…</span> : null}
           </div>
           {openInvoices.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fk-muted ">
               {initialInvoiceId
                 ? 'Allocation will apply to the selected invoice.'
                 : 'No unpaid or partially paid invoices found. Payment will be recorded as unallocated.'}
@@ -350,10 +350,10 @@ function PaymentModalForm({
                 return (
                   <div key={inv.id} className="flex items-center justify-between gap-2 text-xs">
                     <div className="min-w-0">
-                      <p className="truncate font-mono font-medium text-slate-800 dark:text-slate-200">
+                      <p className="truncate font-mono font-medium text-fk-ink ">
                         {inv.invoiceNumber}
                       </p>
-                      <p className="text-slate-500 dark:text-slate-400">
+                      <p className="text-fk-muted ">
                         {inv.billingMonth}/{inv.billingYear} · Due {formatINR(invOutstanding)}
                       </p>
                     </div>
@@ -383,12 +383,12 @@ function PaymentModalForm({
         </div>
       ) : null}
 
-      <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+      <label className="flex items-center gap-2 text-sm text-fk-ink ">
         <input
           type="checkbox"
           checked={issueReceipt}
           onChange={(e) => setIssueReceipt(e.target.checked)}
-          className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+          className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
         />
         Issue printable receipt immediately
       </label>

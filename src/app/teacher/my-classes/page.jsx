@@ -129,12 +129,12 @@ export default function TeacherMyClassesPage() {
             ) : (
               <div className="space-y-2">
                 {assignments.map((item) => (
-                  <div key={item.id} className="flex flex-col gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
-                    <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <div key={item.id} className="flex flex-col gap-2 rounded-lg border border-fk-border px-3 py-2 text-sm  sm:flex-row sm:items-center sm:justify-between">
+                    <span className="font-medium text-fk-ink ">
                       {item.className || item.classId} — {item.subjectName || item.subjectId}
                     </span>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                      <span className="text-xs text-fk-muted ">
                         {item.responsibilityCategory || 'REGULAR_TEACHER'}
                       </span>
                     </div>

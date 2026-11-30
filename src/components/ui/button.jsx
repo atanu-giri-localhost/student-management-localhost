@@ -1,12 +1,12 @@
 import { cn } from '@/lib/utils';
 
 const VARIANT_CLASSES = {
-  default: 'bg-blue-600 text-white hover:bg-blue-700 active:scale-[0.98] focus-visible:ring-blue-600',
-  secondary: 'bg-slate-100 text-slate-900 hover:bg-slate-200 active:scale-[0.98] focus-visible:ring-slate-500 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700',
+  default: 'bg-fk-cta text-white hover:opacity-90 active:scale-[0.98] focus-visible:ring-fk-cta',
+  secondary: 'bg-fk-canvas text-fk-ink hover:bg-fk-border active:scale-[0.98] focus-visible:ring-fk-border',
   outline:
-    'border border-slate-300 bg-white text-slate-700 hover:border-blue-400 hover:text-blue-700 active:scale-[0.98] focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-600 dark:hover:text-blue-300',
-  ghost: 'text-slate-700 hover:bg-slate-100 hover:text-blue-700 active:scale-[0.98] focus-visible:ring-blue-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-300',
-  destructive: 'bg-rose-600 text-white hover:bg-rose-700 active:scale-[0.98] focus-visible:ring-rose-600',
+    'border border-fk-border bg-fk-surface text-fk-ink hover:border-fk-blue hover:text-fk-blue-hover active:scale-[0.98] focus-visible:ring-fk-blue',
+  ghost: 'text-fk-ink hover:bg-fk-canvas hover:text-fk-blue-hover active:scale-[0.98] focus-visible:ring-fk-blue',
+  destructive: 'bg-fk-danger text-white hover:opacity-90 active:scale-[0.98] focus-visible:ring-fk-danger',
 };
 
 const SIZE_CLASSES = {

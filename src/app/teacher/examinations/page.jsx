@@ -146,10 +146,10 @@ export default function TeacherExaminationsPage() {
                 <TableBody>
                   {exams.map((exam) => (
                     <TableRow key={exam.id}>
-                      <TableCell className="font-medium text-slate-900 dark:text-slate-100">{exam.name}</TableCell>
+                      <TableCell className="font-medium text-fk-ink ">{exam.name}</TableCell>
                       <TableCell>{exam.examType}</TableCell>
-                      <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{exam.startDate || '—'}</TableCell>
-                      <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{exam.endDate || '—'}</TableCell>
+                      <TableCell className="font-mono text-xs text-fk-muted ">{exam.startDate || '—'}</TableCell>
+                      <TableCell className="font-mono text-xs text-fk-muted ">{exam.endDate || '—'}</TableCell>
                       <TableCell><Badge variant={exam.isPublished ? 'success' : 'default'}>{exam.isPublished ? 'PUBLISHED' : 'DRAFT'}</Badge></TableCell>
                     </TableRow>
                   ))}
@@ -157,7 +157,7 @@ export default function TeacherExaminationsPage() {
               </Table>
             )}
           </CardContent>
-          <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+          <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
             <ListPagination
               page={list.page}
               totalPages={list.totalPages}

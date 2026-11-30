@@ -22,14 +22,14 @@ import { cn } from '@/lib/utils';
 const TODAY = new Date().toISOString().slice(0, 10);
 
 const STATUS_OPTIONS = [
-  { value: 'PRESENT', label: 'P', title: 'Present', active: 'border-emerald-600 bg-emerald-600 text-white' },
-  { value: 'ABSENT', label: 'A', title: 'Absent', active: 'border-rose-600 bg-rose-600 text-white' },
-  { value: 'LATE', label: 'L', title: 'Late', active: 'border-amber-500 bg-amber-500 text-white' },
-  { value: 'LEAVE', label: 'Lv', title: 'Leave', active: 'border-purple-600 bg-purple-600 text-white' },
+  { value: 'PRESENT', label: 'P', title: 'Present', active: 'border-fk-green bg-fk-green text-white' },
+  { value: 'ABSENT', label: 'A', title: 'Absent', active: 'border-fk-danger bg-fk-danger text-white' },
+  { value: 'LATE', label: 'L', title: 'Late', active: 'border-fk-gold bg-fk-gold/100 text-white' },
+  { value: 'LEAVE', label: 'Lv', title: 'Leave', active: 'border-fk-blue bg-fk-blue text-white' },
 ];
 
 const IDLE_BUTTON =
-  'border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800';
+  'border-fk-border text-fk-muted hover:border-fk-border hover:bg-fk-canvas   ';
 
 function toInitials(name) {
   if (!name || typeof name !== 'string') return '?';
@@ -274,7 +274,7 @@ export default function AdminTeacherAttendancePage() {
                   />
                 </div>
                 <div className="flex items-end">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-fk-muted ">
                     {savedAt && !hasChanges
                       ? `Saved for ${savedAt}.`
                       : hasChanges
@@ -320,17 +320,17 @@ export default function AdminTeacherAttendancePage() {
                     return (
                       <div
                         key={teacher.id}
-                        className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"
+                        className="rounded-xl border border-fk-border bg-fk-surface p-3  "
                       >
                         <div className="flex items-center gap-2">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-fk-canvas text-sm font-semibold text-fk-muted  ">
                             {toInitials(teacher.fullName)}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">
+                            <p className="truncate text-sm font-medium text-fk-ink ">
                               {teacher.fullName || 'Unnamed teacher'}
                             </p>
-                            <p className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            <p className="truncate font-mono text-[11px] text-fk-muted ">
                               {teacher.employeeCode || teacher.id}
                             </p>
                           </div>
@@ -388,11 +388,11 @@ export default function AdminTeacherAttendancePage() {
             </CardContent>
           </Card>
 
-          <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-2xl border border-slate-200 bg-white/95 px-3 py-2.5 shadow-lg shadow-slate-900/10 backdrop-blur sm:static sm:inset-auto sm:mx-0 sm:max-w-none sm:rounded-xl sm:bg-white sm:shadow-none sm:backdrop-blur-none dark:border-slate-700 dark:bg-slate-900/95 dark:shadow-black/40 sm:dark:bg-slate-900">
+          <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-2xl border border-fk-border bg-fk-surface/95 px-3 py-2.5 shadow-lg shadow-fk-footer/10 backdrop-blur sm:static sm:inset-auto sm:mx-0 sm:max-w-none sm:rounded-xl sm:bg-fk-surface sm:shadow-none sm:backdrop-blur-none    sm:">
             <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <div className="min-w-0 flex-1 text-xs font-medium text-fk-ink ">
                 {hasChanges ? 'Unsaved changes' : savedAt ? 'All changes saved' : 'No changes'}
-                <span className="mt-0.5 block truncate text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                <span className="mt-0.5 block truncate text-[11px] font-normal text-fk-muted ">
                   P {counts.PRESENT} · A {counts.ABSENT} · L {counts.LATE} · Lv {counts.LEAVE}
                   {counts.unmarked > 0 ? ` · Unmarked ${counts.unmarked}` : ''}
                 </span>

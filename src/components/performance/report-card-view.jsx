@@ -75,7 +75,7 @@ export function ReportCardView({
 }) {
   if (!result) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+      <div className="rounded-xl border border-fk-border bg-fk-surface p-6 text-center text-sm text-fk-muted   ">
         No result available.
       </div>
     );
@@ -88,26 +88,26 @@ export function ReportCardView({
   const gradeDisplay = result.grade?.gradeLabel || result.grade?.label || '—';
 
   return (
-    <Card className={cn('print:border-slate-400 print:shadow-none print:bg-white print:text-black', className)}>
-      <CardHeader className="border-b border-slate-100 dark:border-slate-800 print:border-slate-300">
+    <Card className={cn('print:border-fk-border print:shadow-none print:bg-fk-surface print:text-black', className)}>
+      <CardHeader className="border-b border-fk-border  print:border-fk-border">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400 print:text-slate-700">
+            <p className="text-xs font-semibold uppercase tracking-wider text-fk-blue  print:text-fk-ink">
               {instituteName}
             </p>
             <CardTitle className="text-lg print:text-black">
               {result.examination?.name || 'Examination'}
             </CardTitle>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400 print:text-slate-700">
-              <span>Student: <strong className="text-slate-900 dark:text-slate-100 print:text-black">{resolvedStudentName}</strong></span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fk-muted  print:text-fk-ink">
+              <span>Student: <strong className="text-fk-ink  print:text-black">{resolvedStudentName}</strong></span>
               {studentMeta?.admissionNumber ? (
-                <span>Adm No: <strong className="font-mono text-slate-900 dark:text-slate-100 print:text-black">{studentMeta.admissionNumber}</strong></span>
+                <span>Adm No: <strong className="font-mono text-fk-ink  print:text-black">{studentMeta.admissionNumber}</strong></span>
               ) : null}
               {studentMeta?.rollNumber ? (
-                <span>Roll: <strong className="font-mono text-slate-900 dark:text-slate-100 print:text-black">{studentMeta.rollNumber}</strong></span>
+                <span>Roll: <strong className="font-mono text-fk-ink  print:text-black">{studentMeta.rollNumber}</strong></span>
               ) : null}
-              {classLabel ? <span>Class: <strong className="text-slate-900 dark:text-slate-100 print:text-black">{classLabel}</strong></span> : null}
-              {sessionName ? <span>Session: <strong className="text-slate-900 dark:text-slate-100 print:text-black">{sessionName}</strong></span> : null}
+              {classLabel ? <span>Class: <strong className="text-fk-ink  print:text-black">{classLabel}</strong></span> : null}
+              {sessionName ? <span>Session: <strong className="text-fk-ink  print:text-black">{sessionName}</strong></span> : null}
               {result.examination?.examType ? <span>Type: {result.examination.examType}</span> : null}
             </div>
           </div>
@@ -152,12 +152,12 @@ export function ReportCardView({
                 : gradeDisplay
             }
           />
-          <div className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700 print:border-slate-300">
-            <div className="text-xs text-slate-500 dark:text-slate-400 print:text-slate-600">Result</div>
+          <div className="rounded-lg border border-fk-border px-3 py-2  print:border-fk-border">
+            <div className="text-xs text-fk-muted  print:text-fk-muted">Result</div>
             <div className="mt-1 flex items-center gap-2">
               <Badge variant={outcomeVariant}>{outcome}</Badge>
               {typeof result.absentCount === 'number' && result.absentCount > 0 ? (
-                <span className="text-xs text-amber-700 dark:text-amber-300">
+                <span className="text-xs text-fk-gold ">
                   {result.absentCount} absent
                 </span>
               ) : null}
@@ -165,9 +165,9 @@ export function ReportCardView({
           </div>
         </div>
 
-        <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700 print:border-slate-300">
+        <div className="w-full overflow-x-auto rounded-lg border border-fk-border  print:border-fk-border">
           <table className="w-full min-w-full border-collapse text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 print:bg-slate-100 print:text-black">
+            <thead className="border-b border-fk-border bg-fk-canvas text-xs font-semibold text-fk-muted    print:bg-fk-canvas print:text-black">
               <tr>
                 <th className="px-3 py-2">Subject</th>
                 <th className="px-3 py-2">Marks</th>
@@ -177,10 +177,10 @@ export function ReportCardView({
                 <th className="px-3 py-2">Remarks</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-700 print:divide-slate-300">
+            <tbody className="divide-y divide-fk-border  print:divide-fk-border">
               {subjects.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                  <td colSpan={6} className="px-3 py-4 text-center text-xs text-fk-muted ">
                     No exam subjects configured yet.
                   </td>
                 </tr>
@@ -189,27 +189,27 @@ export function ReportCardView({
                   const sub = resolveSubjectDisplay(s, subjectMap);
                   return (
                     <tr key={s.examSubjectId}>
-                      <td className="px-3 py-2 text-slate-900 dark:text-slate-100 print:text-black">
+                      <td className="px-3 py-2 text-fk-ink  print:text-black">
                         <span className="font-medium">{sub.name}</span>
                         {sub.code ? (
-                          <span className="ml-1.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                          <span className="ml-1.5 font-mono text-xs text-fk-muted ">
                             ({sub.code})
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-3 py-2 font-mono text-xs text-slate-800 dark:text-slate-200 print:text-black">
+                      <td className="px-3 py-2 font-mono text-xs text-fk-ink  print:text-black">
                         {s.isAbsent || s.status === 'ABSENT' ? 'AB (0)' : (s.marksObtained ?? '—')}
                       </td>
-                      <td className="px-3 py-2 font-mono text-xs text-slate-600 dark:text-slate-400 print:text-black">
+                      <td className="px-3 py-2 font-mono text-xs text-fk-muted  print:text-black">
                         {s.passingMarks ?? '—'}
                       </td>
-                      <td className="px-3 py-2 font-mono text-xs text-slate-600 dark:text-slate-400 print:text-black">
+                      <td className="px-3 py-2 font-mono text-xs text-fk-muted  print:text-black">
                         {s.maxMarks}
                       </td>
                       <td className="px-3 py-2">
                         <Badge variant={SUBJECT_STATUS_VARIANT[s.status] || 'default'}>{s.status}</Badge>
                       </td>
-                      <td className="px-3 py-2 text-xs text-slate-600 dark:text-slate-400 print:text-slate-700">
+                      <td className="px-3 py-2 text-xs text-fk-muted  print:text-fk-ink">
                         {s.remarks || '—'}
                       </td>
                     </tr>
@@ -220,7 +220,7 @@ export function ReportCardView({
           </table>
         </div>
 
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 print:text-slate-600">
+        <p className="text-[11px] text-fk-muted  print:text-fk-muted">
           Note: Passing requires meeting minimum passing marks in every scheduled subject. Absent papers count as 0 in percentage calculation.
         </p>
       </CardContent>
@@ -230,9 +230,9 @@ export function ReportCardView({
 
 function SummaryTile({ label, value }) {
   return (
-    <div className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700 print:border-slate-300">
-      <div className="text-xs text-slate-500 dark:text-slate-400 print:text-slate-600">{label}</div>
-      <div className="mt-1 font-semibold text-slate-900 dark:text-slate-100 print:text-black">{value}</div>
+    <div className="rounded-lg border border-fk-border px-3 py-2  print:border-fk-border">
+      <div className="text-xs text-fk-muted  print:text-fk-muted">{label}</div>
+      <div className="mt-1 font-semibold text-fk-ink  print:text-black">{value}</div>
     </div>
   );
 }

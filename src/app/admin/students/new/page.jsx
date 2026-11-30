@@ -267,7 +267,7 @@ export default function AdminNewStudentPage() {
               description="Admit a new student with optional initial class enrollment and guardian linking."
               className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
             />
-            <Link href="/admin/students" className="shrink-0 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
+            <Link href="/admin/students" className="shrink-0 text-sm font-medium text-fk-blue hover:underline ">
               ← Back
             </Link>
           </div>
@@ -284,7 +284,7 @@ export default function AdminNewStudentPage() {
                   <ErrorBanner title="Registration warning" message={validationMsg || submitError} />
                 ) : null}
                 {createdStudentId ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-fk-blue bg-fk-blue/10 px-3 py-2 text-sm text-fk-blue   ">
                     <span>Student record was created ({createdStudentId}). You can fix the remaining step or open the profile directly.</span>
                     <Link
                       href={`/admin/students/${createdStudentId}`}
@@ -295,29 +295,29 @@ export default function AdminNewStudentPage() {
                   </div>
                 ) : null}
 
-                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                <div className="space-y-3 rounded-xl border border-fk-border bg-fk-canvas/70 p-4  ">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <p className="text-sm font-semibold text-fk-ink ">
                         1. Class &amp; Auto Roll Number
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-fk-muted ">
                         Select the class first. Roll number auto-fills as the next serial number in the class, and the initial login password is set to the student&apos;s Date of Birth (DDMMYYYY).
                       </p>
                     </div>
-                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    <label className="flex items-center gap-2 text-xs font-medium text-fk-ink ">
                       <input
                         type="checkbox"
                         checked={form.withEnrollment}
                         onChange={(e) => set('withEnrollment', e.target.checked)}
-                        className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                        className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
                       />
                       Enroll on registration
                     </label>
                   </div>
 
                   {form.withEnrollment ? (
-                    <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900">
+                    <div className="grid gap-4 rounded-lg border border-fk-border bg-fk-surface p-4 sm:grid-cols-2  ">
                       <div className="space-y-1.5">
                         <Label htmlFor="enr-session">Academic Session</Label>
                         <Select
@@ -413,12 +413,12 @@ export default function AdminNewStudentPage() {
                       disabled={Boolean(createdStudentId)}
                     />
                     {form.studentLoginPhone.trim() && isSuperAdmin && !createdStudentId ? (
-                      <label className="mt-1.5 flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+                      <label className="mt-1.5 flex items-center gap-2 text-xs font-medium text-fk-muted ">
                         <input
                           type="checkbox"
                           checked={form.linkExistingStudentUser}
                           onChange={(e) => set('linkExistingStudentUser', e.target.checked)}
-                          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                          className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
                         />
                         Link to existing registered user (skip creating new user)
                       </label>
@@ -451,26 +451,26 @@ export default function AdminNewStudentPage() {
                   </div>
                 </div>
 
-                <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
-                  <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+                <div className="space-y-3 border-t border-fk-border pt-4 ">
+                  <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
                     <input
                       type="checkbox"
                       checked={form.withParent}
                       onChange={(e) => set('withParent', e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                      className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
                     />
                     Also create and link a parent account
                   </label>
 
                   {form.withParent ? (
-                    <div className="grid gap-4 rounded-lg border border-slate-200 p-4 sm:grid-cols-2 dark:border-slate-700">
+                    <div className="grid gap-4 rounded-lg border border-fk-border p-4 sm:grid-cols-2 ">
                       {isSuperAdmin ? (
-                        <label className="flex items-center gap-2 text-xs font-medium text-slate-700 sm:col-span-2 dark:text-slate-300">
+                        <label className="flex items-center gap-2 text-xs font-medium text-fk-ink sm:col-span-2 ">
                           <input
                             type="checkbox"
                             checked={form.linkExistingParentUser}
                             onChange={(e) => set('linkExistingParentUser', e.target.checked)}
-                            className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                            className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
                           />
                           Link parent to existing registered user (by phone)
                         </label>

@@ -159,13 +159,13 @@ export default function StudentPerformancePage() {
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800 lg:gap-3 lg:px-4 lg:py-3"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-fk-border px-3 py-2 text-sm  lg:gap-3 lg:px-4 lg:py-3"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-slate-900 dark:text-slate-100">
+                          <p className="truncate font-medium text-fk-ink ">
                             {item.category || item.recordType || item.metricName || 'Evaluation'}
                           </p>
-                          <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                          <p className="truncate text-xs text-fk-muted ">
                             {displayDate}
                             {item.remarks ? `${displayDate ? ' • ' : ''}${item.remarks}` : ''}
                           </p>

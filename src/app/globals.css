@@ -1,33 +1,49 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 :root {
-  --sms-brand-primary: #2563eb;
-  --sms-brand-primary-hover: #1d4ed8;
-  --sms-surface: #ffffff;
-  --sms-surface-muted: #f8fafc;
+  --fk-blue: #2874f0;
+  --fk-blue-hover: #2a55e5;
+  --fk-yellow: #ffe500;
+  --fk-gold: #ffc200;
+  --fk-canvas: #f1f3f6;
+  --fk-surface: #ffffff;
+  --fk-tint: #f0f5ff;
+  --fk-footer: #172337;
+  --fk-text: #212121;
+  --fk-muted: #878787;
+  --fk-border: #e0e0e0;
+  --fk-green: #388e3c;
+  --fk-orange: #ff9f00;
+  --fk-cta: #fb641b;
+  --fk-danger: #ff6161;
 }
 
-.dark {
-  --sms-brand-primary: #60a5fa;
-  --sms-brand-primary-hover: #3b82f6;
-  --sms-surface: #0f172a;
-  --sms-surface-muted: #1e293b;
+@theme {
+  --color-fk-blue: #2874f0;
+  --color-fk-blue-hover: #2a55e5;
+  --color-fk-yellow: #ffe500;
+  --color-fk-gold: #ffc200;
+  --color-fk-canvas: #f1f3f6;
+  --color-fk-surface: #ffffff;
+  --color-fk-tint: #f0f5ff;
+  --color-fk-footer: #172337;
+  --color-fk-ink: #212121;
+  --color-fk-muted: #878787;
+  --color-fk-border: #e0e0e0;
+  --color-fk-green: #388e3c;
+  --color-fk-orange: #ff9f00;
+  --color-fk-cta: #fb641b;
+  --color-fk-danger: #ff6161;
+
+  --font-sans: "Inter", "Roboto", Arial, sans-serif;
 }
 
 body {
-  background-color: var(--sms-surface-muted);
-  color: #0f172a;
-  font-family: "Inter", "Segoe UI", ui-sans-serif, system-ui, -apple-system,
-    BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--fk-canvas);
+  color: var(--fk-text);
+  font-family: "Inter", "Roboto", Arial, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
-}
-
-.dark body {
-  background-color: #0f172a;
-  color: #f1f5f9;
 }

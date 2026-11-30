@@ -5,12 +5,12 @@ import { CalendarIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 const BASE_CLASSES =
-  'flex h-10 w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500';
+  'flex h-10 w-full rounded-lg border bg-fk-surface px-3 py-2 text-sm text-fk-ink placeholder:text-fk-muted transition-colors   ';
 const STATE_CLASSES =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60 dark:disabled:bg-slate-800';
-const ERROR_CLASSES = 'border-rose-400 focus-visible:ring-rose-500';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-fk-canvas disabled:opacity-60 ';
+const ERROR_CLASSES = 'border-fk-danger focus-visible:ring-fk-danger';
 const NORMAL_CLASSES =
-  'border-slate-300 hover:border-slate-400 focus-visible:border-blue-500 focus-visible:ring-blue-600 dark:border-slate-700 dark:hover:border-slate-600';
+  'border-fk-border hover:border-fk-border focus-visible:border-fk-blue focus-visible:ring-fk-blue  ';
 
 /**
  * Accessible text/date input. When `type="date"`, a calendar button opens the
@@ -53,7 +53,7 @@ export function Input({ className, type = 'text', hasError = false, ...props }) 
               el.focus();
             }
           }}
-          className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-fk-muted transition-colors hover:bg-fk-canvas hover:text-fk-ink   "
         >
           <CalendarIcon className="h-4 w-4" />
         </button>

@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 export function Card({ className, children, ...props }) {
   return (
     <div
-      className={cn('rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900', className)}
+      className={cn('rounded-xl border border-fk-border bg-fk-surface  ', className)}
       {...props}
     >
       {children}
@@ -21,7 +21,7 @@ export function CardHeader({ className, children, ...props }) {
 
 export function CardTitle({ className, children, ...props }) {
   return (
-    <h3 className={cn('text-base font-semibold text-slate-900 dark:text-slate-100', className)} {...props}>
+    <h3 className={cn('text-base font-semibold text-fk-ink ', className)} {...props}>
       {children}
     </h3>
   );
@@ -29,7 +29,7 @@ export function CardTitle({ className, children, ...props }) {
 
 export function CardDescription({ className, children, ...props }) {
   return (
-    <p className={cn('text-sm text-slate-600 dark:text-slate-400', className)} {...props}>
+    <p className={cn('text-sm text-fk-muted ', className)} {...props}>
       {children}
     </p>
   );
@@ -46,7 +46,7 @@ export function CardContent({ className, children, ...props }) {
 export function CardFooter({ className, children, ...props }) {
   return (
     <div
-      className={cn('flex items-center justify-end gap-3 border-t border-slate-100 px-6 py-4 lg:px-5 lg:py-3.5 dark:border-slate-700', className)}
+      className={cn('flex items-center justify-end gap-3 border-t border-fk-border px-6 py-4 lg:px-5 lg:py-3.5 ', className)}
       {...props}
     >
       {children}

@@ -88,7 +88,7 @@ export default function TeacherAssignedFeesPage() {
             <CardDescription>Financial records are not exposed to teacher accounts.</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-fk-muted ">
               Per institutional policy, teachers cannot view student fees, invoices, or payments.
               Fee administration is limited to Super Admins and Coaching Admins. If you need fee
               information for a student, contact an administrator.
