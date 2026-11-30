@@ -246,3 +246,34 @@ export const listReceiptsQuerySchema = paginationSchema.extend({
   paymentId: uuidSchema.optional(),
   status: z.enum(['ISSUED', 'VOIDED']).optional(),
 });
+
+// Teacher Payments (Payouts / Remuneration)
+export const TEACHER_PAYMENT_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE'];
+export const TEACHER_PAYMENT_STATUSES = ['POSTED', 'REVERSED'];
+
+export const listTeacherPaymentsQuerySchema = paginationSchema.extend({
+  teacherProfileId: uuidSchema.optional(),
+  billingMonth: z.coerce.number().int().min(1).max(12).optional(),
+  billingYear: z.coerce.number().int().min(2000).max(2100).optional(),
+  status: z.enum(TEACHER_PAYMENT_STATUSES).optional(),
+});
+
+export const createTeacherPaymentSchema = z
+  .object({
+    teacherProfileId: uuidSchema,
+    academicSessionId: uuidSchema.nullable().optional(),
+    billingMonth: z.coerce.number().int().min(1).max(12),
+    billingYear: z.coerce.number().int().min(2000).max(2100),
+    amountPaise: positivePaiseSchema,
+    paymentDate: isoDateSchema,
+    paymentMethod: z.enum(TEACHER_PAYMENT_METHODS),
+    referenceNumber: z.string().trim().max(100).nullable().optional(),
+    notes: z.string().trim().max(500).nullable().optional(),
+  })
+  .strict();
+
+export const reverseTeacherPaymentSchema = z
+  .object({
+    reason: nonEmptyTrimmedString(500, 'Reversal reason'),
+  })
+  .strict();

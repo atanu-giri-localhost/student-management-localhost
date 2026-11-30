@@ -335,10 +335,12 @@ describe('Mobile Navigation & Shell Stabilization', () => {
     }
   });
 
-  it('excludes fee, finance, invoice, and payment links from TEACHER and STUDENT bottom bar and mobile drawer', () => {
-    const forbiddenPattern = /fee|finance|invoice|payment/i;
+  it('excludes student fee/invoice/finance links from TEACHER and all fee/payment links from STUDENT bottom bar and mobile drawer', () => {
+    const studentForbidden = /fee|finance|invoice|payment/i;
+    const teacherForbidden = /fee|finance|invoice|assigned-fees/i;
 
     for (const role of ['TEACHER', 'STUDENT']) {
+      const forbiddenPattern = role === 'STUDENT' ? studentForbidden : teacherForbidden;
       const mobileItems = [
         ...getBottomNavItemsForRole(role),
         ...getMobileDrawerItemsForRole(role),

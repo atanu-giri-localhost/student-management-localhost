@@ -1318,3 +1318,175 @@ export async function getStudentBalanceAggregate(dbFinance, studentId) {
     outstandingPaise,
   };
 }
+
+// ============================================================================
+// TEACHER PAYMENTS
+// ============================================================================
+
+function mapTeacherPaymentRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    voucherNumber: row.voucher_number,
+    teacherProfileId: row.teacher_profile_id,
+    academicSessionId: row.academic_session_id ?? null,
+    billingMonth: Number(row.billing_month),
+    billingYear: Number(row.billing_year),
+    amountPaise: Number(row.amount_paise),
+    paymentDate: row.payment_date,
+    paymentMethod: row.payment_method,
+    referenceNumber: row.reference_number ?? null,
+    notes: row.notes ?? null,
+    status: row.status,
+    recordedByUserId: row.recorded_by_user_id,
+    reversedByUserId: row.reversed_by_user_id ?? null,
+    reversedAt: row.reversed_at ?? null,
+    reversalReason: row.reversal_reason ?? null,
+    createdAt: row.created_at,
+  };
+}
+
+export async function findTeacherPaymentById(dbFinance, id) {
+  const row = await dbFinance
+    .prepare(
+      `SELECT id, voucher_number, teacher_profile_id, academic_session_id,
+              billing_month, billing_year, amount_paise, payment_date,
+              payment_method, reference_number, notes, status,
+              recorded_by_user_id, reversed_by_user_id, reversed_at,
+              reversal_reason, created_at
+       FROM teacher_payments
+       WHERE id = ?
+       LIMIT 1`
+    )
+    .bind(id)
+    .first();
+  return mapTeacherPaymentRow(row);
+}
+
+export async function listTeacherPaymentsPaginated(
+  dbFinance,
+  { teacherProfileId, billingMonth, billingYear, status, limit, offset }
+) {
+  const conditions = [];
+  const params = [];
+
+  if (teacherProfileId) {
+    conditions.push('teacher_profile_id = ?');
+    params.push(teacherProfileId);
+  }
+  if (billingMonth !== undefined) {
+    conditions.push('billing_month = ?');
+    params.push(billingMonth);
+  }
+  if (billingYear !== undefined) {
+    conditions.push('billing_year = ?');
+    params.push(billingYear);
+  }
+  if (status) {
+    conditions.push('status = ?');
+    params.push(status);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const postedWhere =
+    conditions.length > 0
+      ? `WHERE ${conditions.join(' AND ')} AND status = 'POSTED'`
+      : `WHERE status = 'POSTED'`;
+
+  const [countRes, sumRes, rowsRes] = await dbFinance.batch([
+    dbFinance.prepare(`SELECT COUNT(*) AS total FROM teacher_payments ${whereClause}`).bind(...params),
+    dbFinance
+      .prepare(`SELECT COALESCE(SUM(amount_paise), 0) AS total_posted_paise FROM teacher_payments ${postedWhere}`)
+      .bind(...params),
+    dbFinance
+      .prepare(
+        `SELECT id, voucher_number, teacher_profile_id, academic_session_id,
+                billing_month, billing_year, amount_paise, payment_date,
+                payment_method, reference_number, notes, status,
+                recorded_by_user_id, reversed_by_user_id, reversed_at,
+                reversal_reason, created_at
+         FROM teacher_payments
+         ${whereClause}
+         ORDER BY payment_date DESC, created_at DESC
+         LIMIT ? OFFSET ?`
+      )
+      .bind(...params, limit, offset),
+  ]);
+
+  return {
+    total: Number(countRes.results?.[0]?.total ?? 0),
+    totalPostedPaise: Number(sumRes.results?.[0]?.total_posted_paise ?? 0),
+    payments: (rowsRes.results || []).map(mapTeacherPaymentRow),
+  };
+}
+
+export async function getNextTeacherVoucherNumber(dbFinance, billingYear, billingMonth) {
+  const prefix = `TCH-${billingYear}${String(billingMonth).padStart(2, '0')}-`;
+  const row = await dbFinance
+    .prepare(
+      `SELECT voucher_number
+       FROM teacher_payments
+       WHERE voucher_number LIKE ?
+       ORDER BY voucher_number DESC
+       LIMIT 1`
+    )
+    .bind(`${prefix}%`)
+    .first();
+
+  let nextSeq = 1;
+  if (row?.voucher_number) {
+    const suffix = String(row.voucher_number).slice(prefix.length);
+    const parsed = Number.parseInt(suffix, 10);
+    if (Number.isInteger(parsed) && parsed >= 1) {
+      nextSeq = parsed + 1;
+    }
+  }
+  return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+}
+
+export async function createTeacherPaymentBatch(dbFinance, payment) {
+  return await dbFinance.batch([
+    dbFinance
+      .prepare(
+        `INSERT INTO teacher_payments (
+           id, voucher_number, teacher_profile_id, academic_session_id,
+           billing_month, billing_year, amount_paise, payment_date,
+           payment_method, reference_number, notes, status,
+           recorded_by_user_id, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'POSTED', ?, ?)`
+      )
+      .bind(
+        payment.id,
+        payment.voucherNumber,
+        payment.teacherProfileId,
+        payment.academicSessionId ?? null,
+        payment.billingMonth,
+        payment.billingYear,
+        payment.amountPaise,
+        payment.paymentDate,
+        payment.paymentMethod,
+        payment.referenceNumber ?? null,
+        payment.notes ?? null,
+        payment.recordedByUserId,
+        payment.createdAt
+      ),
+  ]);
+}
+
+export async function reverseTeacherPaymentBatch(
+  dbFinance,
+  { id, reversedByUserId, reversedAt, reversalReason }
+) {
+  return await dbFinance.batch([
+    dbFinance
+      .prepare(
+        `UPDATE teacher_payments
+         SET status = 'REVERSED',
+             reversed_by_user_id = ?,
+             reversed_at = ?,
+             reversal_reason = ?
+         WHERE id = ? AND status = 'POSTED'`
+      )
+      .bind(reversedByUserId, reversedAt, reversalReason, id),
+  ]);
+}

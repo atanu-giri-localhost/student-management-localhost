@@ -7,6 +7,7 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
 import { PaymentModal } from '@/components/finance/payment-modal';
 import { ReceiptView } from '@/components/finance/receipt-view';
+import { TeacherPaymentsPanel } from '@/components/finance/teacher-payments-panel';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
@@ -106,6 +107,7 @@ export default function AdminFinancePage() {
   const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
   const { toast, showToast, clearToast } = useToastState();
 
+  const [financeSection, setFinanceSection] = useState('students');
   const [activeTab, setActiveTab] = useState('invoices');
 
   // Shared reference lists
@@ -532,6 +534,43 @@ export default function AdminFinancePage() {
             />
           ) : null}
 
+          <div
+            role="tablist"
+            aria-label="Primary finance sections"
+            className="grid grid-cols-2 gap-2 rounded-xl border border-fk-border bg-fk-surface p-1.5 sm:inline-flex"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={financeSection === 'students'}
+              onClick={() => setFinanceSection('students')}
+              className={
+                financeSection === 'students'
+                  ? 'rounded-lg bg-fk-blue px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors sm:text-sm'
+                  : 'rounded-lg px-4 py-2 text-xs font-medium text-fk-ink transition-colors hover:bg-white sm:text-sm'
+              }
+            >
+              1. Student Fees &amp; Payments
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={financeSection === 'teachers'}
+              onClick={() => setFinanceSection('teachers')}
+              className={
+                financeSection === 'teachers'
+                  ? 'rounded-lg bg-fk-blue px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors sm:text-sm'
+                  : 'rounded-lg px-4 py-2 text-xs font-medium text-fk-ink transition-colors hover:bg-white sm:text-sm'
+              }
+            >
+              2. Teacher Payments
+            </button>
+          </div>
+
+          {financeSection === 'teachers' ? (
+            <TeacherPaymentsPanel isSuperAdmin={isSuperAdmin} />
+          ) : (
+            <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
             <StatCard title="Invoices" value={loadingStats ? '—' : invoices.total} subtitle="Matching current filter" />
             <StatCard title="Payments" value={loadingStats ? '—' : payments.total} subtitle="Total recorded" />
@@ -1652,6 +1691,8 @@ export default function AdminFinancePage() {
               </Card>
             </div>
           ) : null}
+            </>
+          )}
         </div>
 
         {/* Modals & Drawers */}

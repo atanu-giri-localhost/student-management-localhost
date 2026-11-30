@@ -11,6 +11,7 @@ import {
   createInvoiceBatch,
   createPaymentBatch,
   createStudentFeeAssignmentBatch,
+  createTeacherPaymentBatch,
   findAdjustmentById,
   findClassFeeStructuresForBilling,
   findExistingBilledStudentIds,
@@ -24,7 +25,9 @@ import {
   findReversalById,
   findStudentFeeAssignmentById,
   findStudentFeeAssignmentsByEnrollmentIds,
+  findTeacherPaymentById,
   getInvoiceLedgerTotals,
+  getNextTeacherVoucherNumber,
   getStudentBalanceAggregate,
   listAdjustmentsPaginated,
   listAllocationsPaginated,
@@ -35,7 +38,9 @@ import {
   listReceiptsPaginated,
   listReversalsPaginated,
   listStudentFeeAssignmentsPaginated,
+  listTeacherPaymentsPaginated,
   reversePaymentBatch,
+  reverseTeacherPaymentBatch,
   updateFeeComponentBatch,
   updateFeeStructureBatch,
   updateStudentFeeAssignmentBatch,
@@ -952,4 +957,151 @@ export async function getReceiptByIdService(dbFinance, id) {
 export async function getStudentBalanceService(dbFinance, workerEnv, studentId) {
   await validateStudentExists(workerEnv, studentId);
   return await getStudentBalanceAggregate(dbFinance, studentId);
+}
+
+// ============================================================================
+// TEACHER PAYMENTS
+// ============================================================================
+
+async function hydrateTeacherProfiles(workerEnv, teacherProfileIds) {
+  const uniqueIds = [...new Set((teacherProfileIds || []).filter(Boolean))];
+  const map = new Map();
+  if (uniqueIds.length === 0) return map;
+
+  const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const chunk = uniqueIds.slice(i, i + 100);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const { results } = await dbAcademics
+      .prepare(
+        `SELECT id, full_name, employee_code, employment_status
+         FROM teacher_profiles
+         WHERE id IN (${placeholders})`
+      )
+      .bind(...chunk)
+      .all();
+    for (const row of results || []) {
+      map.set(row.id, {
+        id: row.id,
+        fullName: row.full_name,
+        employeeCode: row.employee_code,
+        employmentStatus: row.employment_status,
+      });
+    }
+  }
+  return map;
+}
+
+export async function listTeacherPaymentsService(dbFinance, workerEnv, query) {
+  const { total, totalPostedPaise, payments } = await listTeacherPaymentsPaginated(dbFinance, {
+    teacherProfileId: query.teacherProfileId,
+    billingMonth: query.billingMonth,
+    billingYear: query.billingYear,
+    status: query.status,
+    limit: query.pageSize,
+    offset: (query.page - 1) * query.pageSize,
+  });
+
+  const teacherMap = await hydrateTeacherProfiles(
+    workerEnv,
+    payments.map((p) => p.teacherProfileId)
+  );
+
+  return {
+    total,
+    totalPostedPaise,
+    payments: payments.map((p) => {
+      const teacher = teacherMap.get(p.teacherProfileId) ?? null;
+      return {
+        ...p,
+        teacherName: teacher?.fullName ?? null,
+        teacherEmployeeCode: teacher?.employeeCode ?? null,
+      };
+    }),
+  };
+}
+
+export async function createTeacherPaymentService(dbFinance, workerEnv, actorSession, input) {
+  assertIntegerPaise(input.amountPaise, 'amountPaise');
+  if (input.amountPaise <= 0) {
+    throw new FinanceServiceError('VALIDATION_ERROR', 'Payment amount must be strictly positive.', 400);
+  }
+
+  const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
+  const teacher = await dbAcademics
+    .prepare('SELECT id, full_name, employee_code FROM teacher_profiles WHERE id = ? LIMIT 1')
+    .bind(input.teacherProfileId)
+    .first();
+
+  if (!teacher) {
+    throw new FinanceServiceError('NOT_FOUND', 'Referenced teacher profile not found.', 404);
+  }
+
+  if (input.academicSessionId) {
+    const session = await dbAcademics
+      .prepare('SELECT id FROM academic_sessions WHERE id = ? LIMIT 1')
+      .bind(input.academicSessionId)
+      .first();
+    if (!session) {
+      throw new FinanceServiceError('NOT_FOUND', 'Referenced academic session not found.', 404);
+    }
+  }
+
+  const id = crypto.randomUUID();
+  const voucherNumber = await getNextTeacherVoucherNumber(
+    dbFinance,
+    input.billingYear,
+    input.billingMonth
+  );
+  const createdAt = nowIso();
+
+  await createTeacherPaymentBatch(dbFinance, {
+    id,
+    voucherNumber,
+    teacherProfileId: input.teacherProfileId,
+    academicSessionId: input.academicSessionId ?? null,
+    billingMonth: input.billingMonth,
+    billingYear: input.billingYear,
+    amountPaise: input.amountPaise,
+    paymentDate: input.paymentDate,
+    paymentMethod: input.paymentMethod,
+    referenceNumber: input.referenceNumber ?? null,
+    notes: input.notes ?? null,
+    recordedByUserId: actorSession.userId,
+    createdAt,
+  });
+
+  const created = await findTeacherPaymentById(dbFinance, id);
+  return {
+    ...created,
+    teacherName: teacher.full_name,
+    teacherEmployeeCode: teacher.employee_code,
+  };
+}
+
+export async function reverseTeacherPaymentService(dbFinance, workerEnv, actorSession, id, input) {
+  const existing = await findTeacherPaymentById(dbFinance, id);
+  if (!existing) {
+    throw new FinanceServiceError('NOT_FOUND', 'Teacher payment not found.', 404);
+  }
+  if (existing.status === 'REVERSED') {
+    throw new FinanceServiceError('CONFLICT', 'Teacher payment has already been reversed.', 409);
+  }
+
+  const reversedAt = nowIso();
+  await reverseTeacherPaymentBatch(dbFinance, {
+    id,
+    reversedByUserId: actorSession.userId,
+    reversedAt,
+    reversalReason: input.reason,
+  });
+
+  const updated = await findTeacherPaymentById(dbFinance, id);
+  const teacherMap = await hydrateTeacherProfiles(workerEnv, [updated.teacherProfileId]);
+  const teacher = teacherMap.get(updated.teacherProfileId) ?? null;
+  return {
+    ...updated,
+    teacherName: teacher?.fullName ?? null,
+    teacherEmployeeCode: teacher?.employeeCode ?? null,
+  };
 }

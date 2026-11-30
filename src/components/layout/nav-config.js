@@ -40,6 +40,7 @@ export const ROLE_PORTAL_NAVIGATION = {
     { label: 'Daily Performance', href: '/teacher/performance' },
     { label: 'Examinations', href: '/teacher/examinations' },
     { label: 'Timetable', href: '/teacher/timetable' },
+    { label: 'My Payments', href: '/teacher/payments' },
   ],
   STUDENT: [
     // Student role MUST NOT have any fee or finance links in MVP.

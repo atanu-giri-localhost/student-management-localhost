@@ -55,3 +55,28 @@ export async function assertCanReadStudentFinance(dbStudents, session, studentId
     requestId,
   });
 }
+
+/**
+ * Enforce read-only Teacher Payment visibility:
+ * - `SUPER_ADMIN` / `COACHING_ADMIN`: allowed for all teachers.
+ * - `TEACHER`: allowed strictly for own `teacherProfileId` only.
+ * - `STUDENT` / `PARENT`: strictly blocked (`403 FORBIDDEN`).
+ */
+export function assertCanReadTeacherPayments(session, requestedTeacherProfileId, requestId) {
+  const roles = Array.isArray(session?.roles) ? session.roles : [];
+
+  if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
+    return null;
+  }
+
+  if (roles.includes('TEACHER') && session?.profiles?.teacherProfileId) {
+    if (!requestedTeacherProfileId || requestedTeacherProfileId === session.profiles.teacherProfileId) {
+      return null;
+    }
+  }
+
+  return jsonError('FORBIDDEN', 'You do not have permission to access teacher payment records.', {
+    status: 403,
+    requestId,
+  });
+}
