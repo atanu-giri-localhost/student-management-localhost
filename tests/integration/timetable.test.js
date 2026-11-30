@@ -39,7 +39,7 @@ let ctx;
 let testEnv;
 let dbIdentity;
 let dbStudents;
-let dbAudit;
+
 let workerEnvSpy;
 
 const SUPER_ADMIN_TOKEN = 'tt_superadmin_token_123456';
@@ -96,7 +96,7 @@ describe('Phase 9 Timetable & Academic Calendar Multi-D1 Integration', () => {
     };
     dbIdentity = ctx.dbs[D1_BINDINGS.IDENTITY];
     dbStudents = ctx.dbs[D1_BINDINGS.STUDENTS];
-    dbAudit = ctx.dbs[D1_BINDINGS.AUDIT];
+
 
     workerEnvSpy = vi.spyOn(bindings, 'resolveWorkerEnv').mockResolvedValue(testEnv);
 
@@ -558,16 +558,6 @@ describe('Phase 9 Timetable & Academic Calendar Multi-D1 Integration', () => {
       { params: Promise.resolve({ id: createdCal.id }) }
     );
     expect(delCalRes.status).toBe(200);
-
-    // Verify best-effort audit events in DB_AUDIT.audit_logs
-    const auditCount = await dbAudit
-      .prepare(
-        `SELECT COUNT(*) AS cnt
-         FROM audit_logs
-         WHERE entity_type IN ('rooms', 'timetable_slots', 'academic_calendar')`
-      )
-      .first();
-    expect(Number(auditCount?.cnt || 0)).toBeGreaterThan(0);
 
     // Existing slot still present
     const slotCheck = await getSlotRoute(

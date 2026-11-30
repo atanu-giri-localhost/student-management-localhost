@@ -1,6 +1,6 @@
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso, todayIsoDate } from '@/lib/dates/format';
-import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
+
 import {
   createAttendanceCorrectionBatch,
   createDailyRegisterBatch,
@@ -17,11 +17,13 @@ import {
   listPeriodRecordsByRegisterId,
   listPeriodRegistersPaginated,
   listStudentAttendancePaginated,
+  listTeacherAttendancePaginated,
   markDailyRecordsBatch,
   markPeriodRecordsBatch,
   summarizeAttendancePaginated,
   updateDailyRegisterLockBatch,
   updatePeriodRegisterLockBatch,
+  upsertTeacherAttendanceBatch,
 } from '@/modules/attendance/attendance.repository';
 
 const ENROLLMENT_VALIDATION_CHUNK_SIZE = 90;
@@ -249,7 +251,7 @@ export async function getDailyRegisterByScopeService(dbAttendance, scope) {
 
 /**
  * Create a daily attendance register with cross-D1 `DB_ACADEMICS` validation
- * and atomic `DB_ATTENDANCE.audit_outbox` persistence.
+ * and atomic `DB_ATTENDANCE` persistence.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
  * @param {Record<string, unknown>} workerEnv
@@ -262,7 +264,7 @@ export async function createDailyRegisterService(
   workerEnv,
   actorSession,
   input,
-  meta
+  _meta
 ) {
   const markedByTeacherId =
     input.markedByTeacherId !== undefined
@@ -290,23 +292,6 @@ export async function createDailyRegisterService(
 
   const registerId = crypto.randomUUID();
   const createdAt = nowIso();
-  const auditStatement = createAuditOutboxStatement(dbAttendance, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'DAILY_ATTENDANCE_REGISTER',
-    entityId: registerId,
-    newValues: {
-      academicSessionId: input.academicSessionId,
-      classId: input.classId,
-      attendanceDate: input.attendanceDate,
-      markedByTeacherId,
-      isLocked: Boolean(input.isLocked),
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt,
-  });
-
   try {
     await createDailyRegisterBatch(dbAttendance, {
       register: {
@@ -318,7 +303,7 @@ export async function createDailyRegisterService(
         isLocked: Boolean(input.isLocked),
         createdAt,
       },
-      auditStatement,
+  
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -351,7 +336,7 @@ export async function markDailyAttendanceRecordsService(
   actorSession,
   registerId,
   input,
-  meta
+  _meta
 ) {
   const register = await findDailyRegisterById(dbAttendance, registerId);
   if (!register) {
@@ -401,25 +386,12 @@ export async function markDailyAttendanceRecordsService(
     createdAt: timestamp,
   }));
 
-  const action = existingRecords.length > 0 ? 'UPDATE' : 'CREATE';
-  const auditStatement = createAuditOutboxStatement(dbAttendance, {
-    actorUserId: actorSession.userId,
-    action,
-    entityType: 'DAILY_ATTENDANCE_RECORDS',
-    entityId: registerId,
-    newValues: {
-      registerId,
-      recordCount: preparedRecords.length,
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
+
 
   await markDailyRecordsBatch(dbAttendance, {
     attendanceDayId: registerId,
     records: preparedRecords,
-    auditStatement,
+
   });
 
   return await getDailyRegisterByIdService(dbAttendance, registerId);
@@ -467,7 +439,7 @@ export async function getPeriodRegisterByIdService(dbAttendance, registerId) {
 
 /**
  * Create a period attendance register with cross-D1 `DB_ACADEMICS` validation
- * and atomic `DB_ATTENDANCE.audit_outbox` persistence.
+ * and atomic `DB_ATTENDANCE` persistence.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
  * @param {Record<string, unknown>} workerEnv
@@ -488,7 +460,7 @@ export async function createPeriodRegisterService(
   workerEnv,
   actorSession,
   input,
-  meta
+  _meta
 ) {
   const markedByTeacherId =
     input.markedByTeacherId !== undefined
@@ -519,24 +491,6 @@ export async function createPeriodRegisterService(
 
   const registerId = crypto.randomUUID();
   const createdAt = nowIso();
-  const auditStatement = createAuditOutboxStatement(dbAttendance, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'PERIOD_ATTENDANCE_REGISTER',
-    entityId: registerId,
-    newValues: {
-      academicSessionId: input.academicSessionId,
-      classId: input.classId,
-      subjectId: input.subjectId,
-      attendanceDate: input.attendanceDate,
-      periodNumber: input.periodNumber,
-      markedByTeacherId,
-      isLocked: Boolean(input.isLocked),
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt,
-  });
 
   try {
     await createPeriodRegisterBatch(dbAttendance, {
@@ -551,7 +505,7 @@ export async function createPeriodRegisterService(
         isLocked: Boolean(input.isLocked),
         createdAt,
       },
-      auditStatement,
+  
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -584,7 +538,7 @@ export async function markPeriodAttendanceRecordsService(
   actorSession,
   registerId,
   input,
-  meta
+  _meta
 ) {
   const register = await findPeriodRegisterById(dbAttendance, registerId);
   if (!register) {
@@ -634,25 +588,12 @@ export async function markPeriodAttendanceRecordsService(
     createdAt: timestamp,
   }));
 
-  const action = existingRecords.length > 0 ? 'UPDATE' : 'CREATE';
-  const auditStatement = createAuditOutboxStatement(dbAttendance, {
-    actorUserId: actorSession.userId,
-    action,
-    entityType: 'PERIOD_ATTENDANCE_RECORDS',
-    entityId: registerId,
-    newValues: {
-      registerId,
-      recordCount: preparedRecords.length,
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
+
 
   await markPeriodRecordsBatch(dbAttendance, {
     registerId,
     records: preparedRecords,
-    auditStatement,
+
   });
 
   return await getPeriodRegisterByIdService(dbAttendance, registerId);
@@ -683,7 +624,7 @@ export async function listAttendanceCorrectionsService(dbAttendance, query) {
  * Atomically apply an attendance correction:
  * 1. Update `daily_attendance_records` or `period_attendance_records`
  * 2. Insert into `attendance_corrections`
- * 3. Insert into `DB_ATTENDANCE.audit_outbox` (`CORRECTION`)
+ * 3. Persist the correction in `attendance_corrections`
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
  * @param {{ userId: string }} actorSession
@@ -743,34 +684,8 @@ export async function createAttendanceCorrectionService(dbAttendance, actorSessi
     createdAt,
   };
 
-  const auditStatement = createAuditOutboxStatement(dbAttendance, {
-    actorUserId: actorSession.userId,
-    action: 'CORRECTION',
-    entityType: 'ATTENDANCE_CORRECTION',
-    entityId: correctionId,
-    oldValues: {
-      registerType: input.registerType,
-      registerId: input.registerId,
-      recordId: input.recordId,
-      enrollmentId: record.enrollmentId,
-      status: record.status,
-    },
-    newValues: {
-      registerType: input.registerType,
-      registerId: input.registerId,
-      recordId: input.recordId,
-      enrollmentId: record.enrollmentId,
-      status: input.newStatus,
-      reason: input.reason,
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt,
-  });
-
   await createAttendanceCorrectionBatch(dbAttendance, {
     correction,
-    auditStatement,
   });
 
   return correction;
@@ -883,35 +798,16 @@ export async function updateDailyRegisterLockService(
   actorSession,
   registerId,
   input,
-  meta
+  _meta
 ) {
   const existing = await findDailyRegisterById(dbAttendance, registerId);
   if (!existing) {
     throw new AttendanceServiceError('NOT_FOUND', 'Daily attendance register not found.', 404);
   }
 
-  const timestamp = nowIso();
-  const auditStatement = createAuditOutboxStatement(dbAttendance, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'DAILY_ATTENDANCE_REGISTER',
-    entityId: registerId,
-    oldValues: {
-      isLocked: existing.isLocked,
-    },
-    newValues: {
-      isLocked: Boolean(input.isLocked),
-      reason: input.reason ?? null,
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
-
   await updateDailyRegisterLockBatch(dbAttendance, {
     registerId,
     isLockedInt: input.isLocked ? 1 : 0,
-    auditStatement,
   });
 
   return await getDailyRegisterByIdService(dbAttendance, registerId);
@@ -931,36 +827,108 @@ export async function updatePeriodRegisterLockService(
   actorSession,
   registerId,
   input,
-  meta
+  _meta
 ) {
   const existing = await findPeriodRegisterById(dbAttendance, registerId);
   if (!existing) {
     throw new AttendanceServiceError('NOT_FOUND', 'Period attendance register not found.', 404);
   }
 
-  const timestamp = nowIso();
-  const auditStatement = createAuditOutboxStatement(dbAttendance, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'PERIOD_ATTENDANCE_REGISTER',
-    entityId: registerId,
-    oldValues: {
-      isLocked: existing.isLocked,
-    },
-    newValues: {
-      isLocked: Boolean(input.isLocked),
-      reason: input.reason ?? null,
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
-
   await updatePeriodRegisterLockBatch(dbAttendance, {
     registerId,
     isLockedInt: input.isLocked ? 1 : 0,
-    auditStatement,
   });
 
   return await getPeriodRegisterByIdService(dbAttendance, registerId);
+}
+
+/**
+ * Validate that every referenced teacher profile exists and is `ACTIVE` in `DB_ACADEMICS`.
+ * Cross-D1 references are soft UUIDs, so this check is required before writing.
+ *
+ * @param {Record<string, unknown>} workerEnv
+ * @param {string[]} teacherProfileIds
+ */
+async function assertTeacherProfilesExist(workerEnv, teacherProfileIds) {
+  const ids = [...new Set(teacherProfileIds.filter(Boolean))];
+  if (ids.length === 0) return;
+
+  const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
+  const found = new Set();
+
+  for (let i = 0; i < ids.length; i += ENROLLMENT_VALIDATION_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + ENROLLMENT_VALIDATION_CHUNK_SIZE);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const { results } = await dbAcademics
+      .prepare(
+        `SELECT id FROM teacher_profiles
+         WHERE employment_status = 'ACTIVE' AND id IN (${placeholders})`
+      )
+      .bind(...chunk)
+      .all();
+    for (const row of results || []) {
+      found.add(row.id);
+    }
+  }
+
+  if (found.size !== ids.length) {
+    throw new AttendanceServiceError(
+      'VALIDATION_ERROR',
+      'One or more referenced teacher profiles do not exist or are inactive.',
+      400
+    );
+  }
+}
+
+/**
+ * List teacher attendance rows for admin review (cross-D1 teacher names are hydrated by the UI).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
+ * @param {{ teacherProfileId?: string, fromDate?: string, toDate?: string, page: number, pageSize: number }} filters
+ */
+export async function listTeacherAttendanceService(dbAttendance, filters) {
+  const { total, records } = await listTeacherAttendancePaginated(dbAttendance, {
+    teacherProfileId: filters.teacherProfileId,
+    fromDate: filters.fromDate,
+    toDate: filters.toDate,
+    limit: filters.pageSize,
+    offset: (filters.page - 1) * filters.pageSize,
+  });
+
+  return { records, total };
+}
+
+/**
+ * Admin mark/update of teacher daily attendance. Upserts one row per teacher for the date.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
+ * @param {Record<string, unknown>} workerEnv
+ * @param {{ userId: string }} actorSession
+ * @param {{ attendanceDate: string, records: Array<{ teacherProfileId: string, status: string, remarks?: string | null }> }} input
+ */
+export async function markTeacherAttendanceService(
+  dbAttendance,
+  workerEnv,
+  actorSession,
+  input
+) {
+  await assertTeacherProfilesExist(
+    workerEnv,
+    input.records.map((record) => record.teacherProfileId)
+  );
+
+  const timestamp = nowIso();
+  const records = input.records.map((record) => ({
+    id: crypto.randomUUID(),
+    teacherProfileId: record.teacherProfileId,
+    attendanceDate: input.attendanceDate,
+    status: record.status,
+    remarks: record.remarks ?? null,
+    markedByUserId: actorSession.userId,
+    createdAt: timestamp,
+  }));
+
+  await upsertTeacherAttendanceBatch(dbAttendance, { records });
+
+  return { attendanceDate: input.attendanceDate, saved: records.length };
 }

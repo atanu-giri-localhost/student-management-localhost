@@ -27,9 +27,9 @@ export function PageContainer({
   };
 
   const PADDING = {
-    default: 'px-2 sm:px-3 lg:px-4 py-3 sm:py-4',
-    none: 'px-2 sm:px-3 lg:px-4',
-    loose: 'px-2 sm:px-3 lg:px-4 py-4 sm:py-6',
+    default: 'px-2 sm:px-3 lg:px-6 py-3 sm:py-4 lg:py-5',
+    none: 'px-2 sm:px-3 lg:px-6',
+    loose: 'px-2 sm:px-3 lg:px-6 py-4 sm:py-6 lg:py-8',
   };
 
   return (

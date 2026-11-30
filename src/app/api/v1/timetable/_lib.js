@@ -1,4 +1,3 @@
-import { getClientIp } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { jsonError } from '@/lib/http/response';
 import { formatZodIssues } from '@/lib/validation/common';
@@ -129,21 +128,6 @@ export async function parsePathParam(params, key, schema, requestId) {
     };
   }
   return { ok: true, value: parsed.data };
-}
-
-/**
- * Build audit metadata from the incoming request.
- *
- * @param {Request} request
- * @param {string} requestId
- * @returns {{ requestId: string, clientIp: string | null, userAgent: string | null }}
- */
-export function buildAuditMeta(request, requestId) {
-  return {
-    requestId,
-    clientIp: getClientIp(request),
-    userAgent: request.headers.get('user-agent') || null,
-  };
 }
 
 /**

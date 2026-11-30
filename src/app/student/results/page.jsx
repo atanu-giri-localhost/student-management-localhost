@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -157,21 +158,21 @@ export default function StudentResultsPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -215,7 +216,7 @@ export default function StudentResultsPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader
           title="Exam Results"
           description="Published examination results."
@@ -237,7 +238,7 @@ export default function StudentResultsPage() {
             description="Published exam marks and grades will appear here once released."
           />
         ) : (
-          <div className="space-y-3.5 sm:space-y-4">
+          <div className="space-y-3.5 sm:space-y-4 lg:space-y-6">
             {results.map((item, idx) => {
               const itemKey = item.id || item.examination?.id || item.examinationId || idx;
               return (

@@ -1,6 +1,5 @@
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
-import { recordBestEffortAudit } from '@/modules/audit/audit.service';
 import {
   createExamination,
   createExamMark,
@@ -227,16 +226,14 @@ export async function getExaminationByIdService(dbPerformance, examinationId) {
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {{ academicSessionId: string, name: string, examType: string, startDate: string, endDate: string, isPublished?: boolean }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} meta
  */
 export async function createExaminationService(
   dbPerformance,
   workerEnv,
-  actorSession,
-  input,
-  meta = {}
+  _actorSession,
+  input
 ) {
   await assertAcademicSessionExists(workerEnv, input.academicSessionId);
 
@@ -254,37 +251,24 @@ export async function createExaminationService(
     createdAt,
   });
 
-  const created = await findExaminationById(dbPerformance, id);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'CREATE',
-    entityType: 'examinations',
-    entityId: id,
-    newValues: created,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return created;
+  return await findExaminationById(dbPerformance, id);
 }
 
 /**
  * Update an examination (including `isPublished` toggle).
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} examinationId
  * @param {Record<string, unknown>} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} meta
  */
 export async function updateExaminationService(
   dbPerformance,
-  workerEnv,
-  actorSession,
+  _workerEnv,
+  _actorSession,
   examinationId,
-  input,
-  meta = {}
+  input
 ) {
   const existing = await findExaminationById(dbPerformance, examinationId);
   if (!existing) {
@@ -302,20 +286,7 @@ export async function updateExaminationService(
   }
 
   await updateExamination(dbPerformance, examinationId, input);
-  const updated = await findExaminationById(dbPerformance, examinationId);
-
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'UPDATE',
-    entityType: 'examinations',
-    entityId: examinationId,
-    oldValues: existing,
-    newValues: updated,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return updated;
+  return await findExaminationById(dbPerformance, examinationId);
 }
 
 // ---------------------------------------------------------------------------
@@ -357,16 +328,14 @@ export async function getExamSubjectByIdService(dbPerformance, examSubjectId) {
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {{ examinationId: string, classId: string, subjectId: string, examDate: string, maxMarks: number, passingMarks: number }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} meta
  */
 export async function createExamSubjectService(
   dbPerformance,
   workerEnv,
-  actorSession,
-  input,
-  meta = {}
+  _actorSession,
+  input
 ) {
   const examination = await findExaminationById(dbPerformance, input.examinationId);
   if (!examination) {
@@ -401,37 +370,24 @@ export async function createExamSubjectService(
     throw error;
   }
 
-  const created = await findExamSubjectById(dbPerformance, id);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'CREATE',
-    entityType: 'exam_subjects',
-    entityId: id,
-    newValues: created,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return created;
+  return await findExamSubjectById(dbPerformance, id);
 }
 
 /**
  * Update an exam subject's date, max marks, or passing marks.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} examSubjectId
  * @param {Record<string, unknown>} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} meta
  */
 export async function updateExamSubjectService(
   dbPerformance,
-  workerEnv,
-  actorSession,
+  _workerEnv,
+  _actorSession,
   examSubjectId,
-  input,
-  meta = {}
+  input
 ) {
   const existing = await findExamSubjectById(dbPerformance, examSubjectId);
   if (!existing) {
@@ -449,20 +405,7 @@ export async function updateExamSubjectService(
   }
 
   await updateExamSubject(dbPerformance, examSubjectId, input);
-  const updated = await findExamSubjectById(dbPerformance, examSubjectId);
-
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'UPDATE',
-    entityType: 'exam_subjects',
-    entityId: examSubjectId,
-    oldValues: existing,
-    newValues: updated,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return updated;
+  return await findExamSubjectById(dbPerformance, examSubjectId);
 }
 
 // ---------------------------------------------------------------------------
@@ -534,14 +477,12 @@ function validateMarkAgainstExamSubject(examSubject, { isAbsent, marksObtained }
  * @param {Record<string, unknown>} workerEnv
  * @param {{ userId: string, profiles?: { teacherProfileId?: string | null } }} actorSession
  * @param {{ examSubjectId: string, enrollmentId: string, isAbsent?: boolean, marksObtained?: number | null, remarks?: string | null }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} meta
  */
 export async function recordExamMarkService(
   dbPerformance,
   workerEnv,
   actorSession,
-  input,
-  meta = {}
+  input
 ) {
   const examSubject = await findExamSubjectById(dbPerformance, input.examSubjectId);
   if (!examSubject) {
@@ -590,18 +531,7 @@ export async function recordExamMarkService(
     throw error;
   }
 
-  const created = await findExamMarkById(dbPerformance, id);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'CREATE',
-    entityType: 'exam_marks',
-    entityId: id,
-    newValues: created,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return created;
+  return await findExamMarkById(dbPerformance, id);
 }
 
 /**
@@ -611,14 +541,12 @@ export async function recordExamMarkService(
  * @param {Record<string, unknown>} workerEnv
  * @param {{ userId: string, profiles?: { teacherProfileId?: string | null } }} actorSession
  * @param {{ examSubjectId: string, enrollmentId: string, isAbsent?: boolean, marksObtained?: number | null, remarks?: string | null }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} meta
  */
 export async function upsertExamMarkService(
   dbPerformance,
   workerEnv,
   actorSession,
-  input,
-  meta = {}
+  input
 ) {
   const existing = await findExamMarkBySubjectAndEnrollment(
     dbPerformance,
@@ -626,7 +554,7 @@ export async function upsertExamMarkService(
     input.enrollmentId
   );
   if (!existing) {
-    return await recordExamMarkService(dbPerformance, workerEnv, actorSession, input, meta);
+    return await recordExamMarkService(dbPerformance, workerEnv, actorSession, input);
   }
 
   return await updateExamMarkService(
@@ -638,8 +566,7 @@ export async function upsertExamMarkService(
       isAbsent: Boolean(input.isAbsent),
       marksObtained: input.isAbsent ? null : input.marksObtained ?? null,
       remarks: input.remarks ?? null,
-    },
-    meta
+    }
   );
 }
 
@@ -647,19 +574,17 @@ export async function upsertExamMarkService(
  * Update an existing exam mark, enforcing `isAbsent` and `maxMarks` bounds.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {Record<string, unknown>} workerEnv
+ * @param {Record<string, unknown>} _workerEnv
  * @param {{ userId: string, profiles?: { teacherProfileId?: string | null } }} actorSession
  * @param {string} examMarkId
  * @param {{ isAbsent?: boolean, marksObtained?: number | null, remarks?: string | null }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} meta
  */
 export async function updateExamMarkService(
   dbPerformance,
-  workerEnv,
+  _workerEnv,
   actorSession,
   examMarkId,
-  input,
-  meta = {}
+  input
 ) {
   const existing = await findExamMarkById(dbPerformance, examMarkId);
   if (!existing) {
@@ -692,19 +617,7 @@ export async function updateExamMarkService(
       actorSession?.profiles?.teacherProfileId ?? existing.enteredByTeacherId ?? null,
   });
 
-  const updated = await findExamMarkById(dbPerformance, examMarkId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'UPDATE',
-    entityType: 'exam_marks',
-    entityId: examMarkId,
-    oldValues: existing,
-    newValues: updated,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return updated;
+  return await findExamMarkById(dbPerformance, examMarkId);
 }
 
 // ---------------------------------------------------------------------------
@@ -769,16 +682,14 @@ async function assertNoGradingScaleOverlap(
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {{ academicSessionId?: string | null, name: string, gradeLabel: string, minPercentage: number, maxPercentage: number, gradePoint?: number | null, isPassing?: boolean, effectiveFrom: string, isActive?: boolean }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} meta
  */
 export async function createGradingScaleService(
   dbPerformance,
   workerEnv,
-  actorSession,
-  input,
-  meta = {}
+  _actorSession,
+  input
 ) {
   if (input.academicSessionId) {
     await assertAcademicSessionExists(workerEnv, input.academicSessionId);
@@ -823,18 +734,7 @@ export async function createGradingScaleService(
     throw error;
   }
 
-  const created = await findGradingScaleById(dbPerformance, id);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'CREATE',
-    entityType: 'grading_scales',
-    entityId: id,
-    newValues: created,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return created;
+  return await findGradingScaleById(dbPerformance, id);
 }
 
 /**
@@ -842,18 +742,16 @@ export async function createGradingScaleService(
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {string} gradingScaleId
  * @param {Record<string, unknown>} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} meta
  */
 export async function updateGradingScaleService(
   dbPerformance,
   workerEnv,
-  actorSession,
+  _actorSession,
   gradingScaleId,
-  input,
-  meta = {}
+  input
 ) {
   const existing = await findGradingScaleById(dbPerformance, gradingScaleId);
   if (!existing) {
@@ -904,19 +802,7 @@ export async function updateGradingScaleService(
     throw error;
   }
 
-  const updated = await findGradingScaleById(dbPerformance, gradingScaleId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'UPDATE',
-    entityType: 'grading_scales',
-    entityId: gradingScaleId,
-    oldValues: existing,
-    newValues: updated,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return updated;
+  return await findGradingScaleById(dbPerformance, gradingScaleId);
 }
 
 // ---------------------------------------------------------------------------
@@ -968,14 +854,12 @@ export async function listPerformanceRecordsService(dbPerformance, workerEnv, qu
  * @param {Record<string, unknown>} workerEnv
  * @param {{ userId: string, profiles?: { teacherProfileId?: string | null } }} actorSession
  * @param {{ enrollmentId: string, subjectId?: string | null, evaluationDate: string, category: string, marksObtained?: number | null, maxMarks?: number | null, remarks: string }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} meta
  */
 export async function createPerformanceRecordService(
   dbPerformance,
   workerEnv,
   actorSession,
-  input,
-  meta = {}
+  input
 ) {
   const teacherProfileId = actorSession?.profiles?.teacherProfileId;
   if (!teacherProfileId) {
@@ -1034,18 +918,7 @@ export async function createPerformanceRecordService(
     createdAt,
   });
 
-  const created = await findPerformanceRecordById(dbPerformance, id);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'CREATE',
-    entityType: 'performance_records',
-    entityId: id,
-    newValues: created,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return created;
+  return await findPerformanceRecordById(dbPerformance, id);
 }
 
 // ---------------------------------------------------------------------------

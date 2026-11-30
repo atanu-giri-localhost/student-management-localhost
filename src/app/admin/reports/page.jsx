@@ -1,12 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
-import { ListControls } from '@/components/layout/list-controls';
+import { ListControls, ListPagination } from '@/components/layout/list-controls';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -15,6 +15,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { useSession } from '@/lib/auth/use-session';
@@ -145,57 +146,114 @@ export default function AdminReportsPage() {
     { pageSize: 25, filters: outstandingFilters }
   );
 
+  const activeSessionId = sessions.data.find((s) => s.isActive)?.id || '';
+  const effectiveAttendanceSessionId = attendanceFilters.academicSessionId || activeSessionId;
+  const scopedAttendanceQuery =
+    effectiveAttendanceSessionId || attendanceFilters.classId
+      ? `${effectiveAttendanceSessionId ? `&academicSessionId=${encodeURIComponent(effectiveAttendanceSessionId)}` : ''}${
+          attendanceFilters.classId ? `&classId=${encodeURIComponent(attendanceFilters.classId)}` : ''
+        }`
+      : '';
+  const scopedEnrollments = useApiList(
+    isAuthorized && activeTab === 'attendance' && scopedAttendanceQuery
+      ? `/api/v1/enrollments?pageSize=100${scopedAttendanceQuery}`
+      : null
+  );
+  const scopedAttendanceStudents = useApiList(
+    isAuthorized && activeTab === 'attendance' && scopedAttendanceQuery
+      ? `/api/v1/students?pageSize=100${scopedAttendanceQuery}`
+      : null
+  );
+
   const sessionMap = useMemo(() => new Map(sessions.data.map((s) => [s.id, s])), [sessions.data]);
   const classMap = useMemo(() => new Map(classes.data.map((c) => [c.id, c])), [classes.data]);
-  const studentMap = useMemo(() => new Map(students.data.map((s) => [s.id, s])), [students.data]);
-  const enrollmentMap = useMemo(() => new Map(enrollments.data.map((e) => [e.id, e])), [enrollments.data]);
+  const studentMap = useMemo(() => {
+    const map = new Map();
+    for (const s of students.data) map.set(s.id, s);
+    for (const s of scopedAttendanceStudents.data) map.set(s.id, s);
+    for (const s of studentsReport.data) map.set(s.id, s);
+    return map;
+  }, [students.data, scopedAttendanceStudents.data, studentsReport.data]);
+  const enrollmentMap = useMemo(() => {
+    const map = new Map();
+    for (const e of enrollments.data) map.set(e.id, e);
+    for (const e of scopedEnrollments.data) map.set(e.id, e);
+    return map;
+  }, [enrollments.data, scopedEnrollments.data]);
 
-  const sessionLabel = useCallback((id) => sessionMap.get(id)?.name || (id ? `${id.slice(0, 8)}…` : '—'), [sessionMap]);
+  const sessionLabel = useCallback(
+    (id) => {
+      if (!id) return '—';
+      const s = sessionMap.get(id);
+      if (s?.name) return s.name;
+      return sessions.loading ? 'Loading…' : `${id.slice(0, 8)}…`;
+    },
+    [sessionMap, sessions.loading]
+  );
   const classLabel = useCallback(
     (id) => {
       if (!id) return '—';
       const c = classMap.get(id);
-      return c ? `${c.name}${c.section ? ` - ${c.section}` : ''}` : `${id.slice(0, 8)}…`;
+      if (c) return `${c.name}${c.section ? ` - ${c.section}` : ''}`;
+      return classes.loading ? 'Loading…' : `${id.slice(0, 8)}…`;
     },
-    [classMap]
+    [classMap, classes.loading]
   );
   const studentLabel = useCallback(
     (id) => {
       if (!id) return '—';
       const st = studentMap.get(id);
-      return st ? `${st.fullName} (${st.admissionNumber})` : `${id.slice(0, 8)}…`;
+      if (st) return `${st.fullName} (${st.admissionNumber})`;
+      return students.loading ? 'Loading…' : `${id.slice(0, 8)}…`;
     },
-    [studentMap]
+    [studentMap, students.loading]
   );
   const enrollmentLabel = useCallback(
     (enrollmentId) => {
+      if (!enrollmentId) return '—';
       const enr = enrollmentMap.get(enrollmentId);
       if (enr) {
         const st = studentMap.get(enr.studentId);
         if (st) return `${st.fullName} (${st.admissionNumber})`;
+        const cls = enr.classId ? classMap.get(enr.classId) : null;
+        if (cls) {
+          const clsName = `${cls.name}${cls.section ? ` - ${cls.section}` : ''}`;
+          return enr.rollNumber ? `${clsName} · Roll ${enr.rollNumber}` : clsName;
+        }
       }
-      return enrollmentId ? `${enrollmentId.slice(0, 8)}…` : '—';
+      if (enrollments.loading || scopedEnrollments.loading || students.loading || scopedAttendanceStudents.loading) {
+        return 'Loading…';
+      }
+      return `${enrollmentId.slice(0, 8)}…`;
     },
-    [enrollmentMap, studentMap]
+    [
+      enrollmentMap,
+      studentMap,
+      classMap,
+      enrollments.loading,
+      scopedEnrollments.loading,
+      students.loading,
+      scopedAttendanceStudents.loading,
+    ]
   );
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -277,16 +335,9 @@ export default function AdminReportsPage() {
             title="Reports & CSV Exports"
             description="Preview live institutional reports with filters and export formula-safe RFC 4180 CSV files."
             action={
-              <div className="flex flex-wrap gap-2">
-                {isSuperAdmin ? (
-                  <Link href="/admin/audit-logs" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                    Audit Logs
-                  </Link>
-                ) : null}
-                <a href={csvDownloadHref} className={buttonVariants({ variant: 'default', size: 'sm' })}>
-                  Export CSV
-                </a>
-              </div>
+              <a href={csvDownloadHref} className={buttonVariants({ variant: 'default', size: 'sm' })}>
+                Export CSV
+              </a>
             }
           />
 
@@ -381,6 +432,7 @@ export default function AdminReportsPage() {
                 pageSize={studentsReport.pageSize}
                 onPageChange={studentsReport.setPage}
                 loading={studentsReport.loading}
+                showPagination={false}
               />
             ) : null}
 
@@ -441,6 +493,7 @@ export default function AdminReportsPage() {
                 pageSize={attendanceReport.pageSize}
                 onPageChange={attendanceReport.setPage}
                 loading={attendanceReport.loading}
+                showPagination={false}
               />
             ) : null}
 
@@ -488,6 +541,7 @@ export default function AdminReportsPage() {
                 pageSize={examsReport.pageSize}
                 onPageChange={examsReport.setPage}
                 loading={examsReport.loading}
+                showPagination={false}
               />
             ) : null}
 
@@ -549,6 +603,7 @@ export default function AdminReportsPage() {
                 pageSize={collectionReport.pageSize}
                 onPageChange={collectionReport.setPage}
                 loading={collectionReport.loading}
+                showPagination={false}
               />
             ) : null}
 
@@ -607,6 +662,7 @@ export default function AdminReportsPage() {
                 pageSize={outstandingReport.pageSize}
                 onPageChange={outstandingReport.setPage}
                 loading={outstandingReport.loading}
+                showPagination={false}
               />
             ) : null}
 
@@ -624,151 +680,158 @@ export default function AdminReportsPage() {
               ) : activeList.data.length === 0 ? (
                 <div className="p-4">
                   <EmptyState
+                    variant="plain"
                     title="No matching records"
                     description="Adjust the filters above or export an empty header-only CSV."
                   />
                 </div>
               ) : (
-                <div className="w-full overflow-x-auto">
+                <>
                   {activeTab === 'students' ? (
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Admission #</th>
-                          <th className="px-4 py-3">Full Name</th>
-                          <th className="px-4 py-3">Class</th>
-                          <th className="px-4 py-3">Roll #</th>
-                          <th className="px-4 py-3">Contact Phone</th>
-                          <th className="px-4 py-3">Admission Date</th>
-                          <th className="px-4 py-3">Lifecycle</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Admission #</TableHead>
+                          <TableHead>Full Name</TableHead>
+                          <TableHead>Class</TableHead>
+                          <TableHead>Roll #</TableHead>
+                          <TableHead>Contact Phone</TableHead>
+                          <TableHead>Admission Date</TableHead>
+                          <TableHead>Lifecycle</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {studentsReport.data.map((st) => (
-                          <tr key={st.id}>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">{st.admissionNumber}</td>
-                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{st.fullName}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{classLabel(st.classId)}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{st.rollNumber || '—'}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{st.contactPhone || '—'}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{st.admissionDate || '—'}</td>
-                            <td className="px-4 py-3">
+                          <TableRow key={st.id}>
+                            <TableCell className="font-mono text-xs">{st.admissionNumber}</TableCell>
+                            <TableCell className="font-medium text-slate-900 dark:text-slate-100">{st.fullName}</TableCell>
+                            <TableCell>{classLabel(st.classId)}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">{st.rollNumber || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{st.contactPhone || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{st.admissionDate || '—'}</TableCell>
+                            <TableCell>
                               <Badge variant={st.lifecycleStatus === 'ACTIVE' ? 'success' : st.lifecycleStatus === 'LEFT' ? 'danger' : 'default'}>
                                 {st.lifecycleStatus}
                               </Badge>
-                            </td>
-                          </tr>
+                            </TableCell>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   ) : null}
 
                   {activeTab === 'attendance' ? (
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Student / Enrollment</th>
-                          <th className="px-4 py-3">Total</th>
-                          <th className="px-4 py-3">Present</th>
-                          <th className="px-4 py-3">Absent</th>
-                          <th className="px-4 py-3">Late</th>
-                          <th className="px-4 py-3">Leave</th>
-                          <th className="px-4 py-3">Attendance %</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Student / Enrollment</TableHead>
+                          <TableHead className="lg:text-right">Total</TableHead>
+                          <TableHead className="lg:text-right">Present</TableHead>
+                          <TableHead className="lg:text-right">Absent</TableHead>
+                          <TableHead className="lg:text-right">Late</TableHead>
+                          <TableHead className="lg:text-right">Leave</TableHead>
+                          <TableHead className="lg:text-right">Attendance %</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {attendanceReport.data.map((row) => (
-                          <tr key={row.enrollmentId}>
-                            <td className="px-4 py-3 text-slate-900 dark:text-slate-100">
+                          <TableRow key={row.enrollmentId}>
+                            <TableCell className="text-slate-900 dark:text-slate-100">
                               {enrollmentLabel(row.enrollmentId)}
-                            </td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{row.totalRecords}</td>
-                            <td className="px-4 py-3 text-emerald-700 dark:text-emerald-400">{row.presentCount}</td>
-                            <td className="px-4 py-3 text-rose-700 dark:text-rose-400">{row.absentCount}</td>
-                            <td className="px-4 py-3 text-amber-700 dark:text-amber-400">{row.lateCount}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{row.leaveCount}</td>
-                            <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">{row.attendancePercentage}%</td>
-                          </tr>
+                            </TableCell>
+                            <TableCell className="lg:text-right tabular-nums">{row.totalRecords}</TableCell>
+                            <TableCell className="lg:text-right tabular-nums">
+                              <span className="text-emerald-700 dark:text-emerald-400">{row.presentCount}</span>
+                            </TableCell>
+                            <TableCell className="lg:text-right tabular-nums">
+                              <span className="text-rose-700 dark:text-rose-400">{row.absentCount}</span>
+                            </TableCell>
+                            <TableCell className="lg:text-right tabular-nums">
+                              <span className="text-amber-700 dark:text-amber-400">{row.lateCount}</span>
+                            </TableCell>
+                            <TableCell className="lg:text-right tabular-nums">{row.leaveCount}</TableCell>
+                            <TableCell className="font-semibold text-slate-900 dark:text-slate-100 lg:text-right tabular-nums">{row.attendancePercentage}%</TableCell>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   ) : null}
 
                   {activeTab === 'examinations' ? (
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Exam Name</th>
-                          <th className="px-4 py-3">Type</th>
-                          <th className="px-4 py-3">Session</th>
-                          <th className="px-4 py-3">Start Date</th>
-                          <th className="px-4 py-3">End Date</th>
-                          <th className="px-4 py-3">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Exam Name</TableHead>
+                          <TableHead>Type</TableHead>
+                          <TableHead>Session</TableHead>
+                          <TableHead>Start Date</TableHead>
+                          <TableHead>End Date</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {examsReport.data.map((ex) => (
-                          <tr key={ex.id}>
-                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{ex.name}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{ex.examType}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{sessionLabel(ex.academicSessionId)}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{ex.startDate}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{ex.endDate}</td>
-                            <td className="px-4 py-3">
+                          <TableRow key={ex.id}>
+                            <TableCell className="font-medium text-slate-900 dark:text-slate-100">{ex.name}</TableCell>
+                            <TableCell>{ex.examType}</TableCell>
+                            <TableCell>{sessionLabel(ex.academicSessionId)}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{ex.startDate}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{ex.endDate}</TableCell>
+                            <TableCell>
                               <Badge variant={ex.isPublished ? 'success' : 'warning'}>
                                 {ex.isPublished ? 'PUBLISHED' : 'DRAFT'}
                               </Badge>
-                            </td>
-                          </tr>
+                            </TableCell>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   ) : null}
 
                   {activeTab === 'collection' ? (
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Student</th>
-                          <th className="px-4 py-3">Amount</th>
-                          <th className="px-4 py-3">Method</th>
-                          <th className="px-4 py-3">Reference</th>
-                          <th className="px-4 py-3">Payment Date</th>
-                          <th className="px-4 py-3">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Student</TableHead>
+                          <TableHead className="lg:text-right">Amount</TableHead>
+                          <TableHead>Method</TableHead>
+                          <TableHead>Reference</TableHead>
+                          <TableHead>Payment Date</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {collectionReport.data.map((p) => (
-                          <tr key={p.id}>
-                            <td className="px-4 py-3 text-slate-900 dark:text-slate-100">{studentLabel(p.studentId)}</td>
-                            <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">{formatINR(p.amountPaidPaise)}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{p.paymentMethod}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{p.transactionReference || '—'}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{p.paymentDate || '—'}</td>
-                            <td className="px-4 py-3">
+                          <TableRow key={p.id}>
+                            <TableCell className="text-slate-900 dark:text-slate-100">{studentLabel(p.studentId)}</TableCell>
+                            <TableCell className="font-semibold text-slate-900 dark:text-slate-100 lg:text-right tabular-nums">{formatINR(p.amountPaidPaise)}</TableCell>
+                            <TableCell>{p.paymentMethod}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{p.transactionReference || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{p.paymentDate || '—'}</TableCell>
+                            <TableCell>
                               <Badge variant={p.status === 'POSTED' ? 'success' : 'danger'}>{p.status}</Badge>
-                            </td>
-                          </tr>
+                            </TableCell>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   ) : null}
 
                   {activeTab === 'outstanding' ? (
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Invoice #</th>
-                          <th className="px-4 py-3">Student</th>
-                          <th className="px-4 py-3">Period / Type</th>
-                          <th className="px-4 py-3">Net Payable</th>
-                          <th className="px-4 py-3">Paid</th>
-                          <th className="px-4 py-3">Outstanding</th>
-                          <th className="px-4 py-3">Due Date</th>
-                          <th className="px-4 py-3">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Invoice #</TableHead>
+                          <TableHead>Student</TableHead>
+                          <TableHead>Period / Type</TableHead>
+                          <TableHead className="lg:text-right">Net Payable</TableHead>
+                          <TableHead className="lg:text-right">Paid</TableHead>
+                          <TableHead className="lg:text-right">Outstanding</TableHead>
+                          <TableHead>Due Date</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {outstandingReport.data.map((inv) => {
                           const netPayable = typeof inv.netPayablePaise === 'number' ? inv.netPayablePaise : inv.totalAmountPaise;
                           const paid = typeof inv.paidPaise === 'number' ? inv.paidPaise : 0;
@@ -783,31 +846,43 @@ export default function AdminReportsPage() {
                               ? inv.isOverdue
                               : outstanding > 0 && Boolean(inv.dueDate) && inv.dueDate < todayIso;
                           return (
-                            <tr key={inv.id}>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-900 dark:text-slate-100">{inv.invoiceNumber}</td>
-                              <td className="px-4 py-3 text-slate-900 dark:text-slate-100">{studentLabel(inv.studentId)}</td>
-                              <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+                            <TableRow key={inv.id}>
+                              <TableCell className="font-mono text-xs text-slate-900 dark:text-slate-100">{inv.invoiceNumber}</TableCell>
+                              <TableCell className="text-slate-900 dark:text-slate-100">{studentLabel(inv.studentId)}</TableCell>
+                              <TableCell className="text-xs text-slate-600 dark:text-slate-400">
                                 {String(inv.billingMonth).padStart(2, '0')}/{inv.billingYear} · {inv.invoiceType}
-                              </td>
-                              <td className="px-4 py-3 text-slate-900 dark:text-slate-100">{formatINR(netPayable)}</td>
-                              <td className="px-4 py-3 text-emerald-700 dark:text-emerald-400">{formatINR(paid)}</td>
-                              <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">{formatINR(outstanding)}</td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{inv.dueDate || '—'}</td>
-                              <td className="px-4 py-3">
+                              </TableCell>
+                              <TableCell className="text-slate-900 dark:text-slate-100 lg:text-right tabular-nums">{formatINR(netPayable)}</TableCell>
+                              <TableCell className="lg:text-right tabular-nums">
+                                <span className="text-emerald-700 dark:text-emerald-400">{formatINR(paid)}</span>
+                              </TableCell>
+                              <TableCell className="font-semibold text-slate-900 dark:text-slate-100 lg:text-right tabular-nums">{formatINR(outstanding)}</TableCell>
+                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{inv.dueDate || '—'}</TableCell>
+                              <TableCell>
                                 <div className="flex flex-wrap gap-1">
                                   <Badge variant={invoiceStatusVariant(inv.status)}>{inv.status}</Badge>
                                   {overdue ? <Badge variant="danger">OVERDUE</Badge> : null}
                                 </div>
-                              </td>
-                            </tr>
+                              </TableCell>
+                            </TableRow>
                           );
                         })}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   ) : null}
-                </div>
+                </>
               )}
             </CardContent>
+            <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <ListPagination
+                page={activeList.page}
+                totalPages={activeList.totalPages}
+                total={activeList.total}
+                pageSize={activeList.pageSize}
+                onPageChange={activeList.setPage}
+                loading={activeList.loading}
+              />
+            </div>
           </Card>
         </div>
       </PortalRoleGuard>

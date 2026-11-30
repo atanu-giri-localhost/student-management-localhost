@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -61,21 +62,21 @@ export default function StudentPerformancePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -119,7 +120,7 @@ export default function StudentPerformancePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader
           title="Performance"
           description="Daily academic performance evaluations and teacher feedback."
@@ -146,18 +147,19 @@ export default function StudentPerformancePage() {
                 <LoadingSkeleton rows={4} />
               ) : records.length === 0 ? (
                 <EmptyState
+                  variant="plain"
                   title="No performance records yet"
                   description="Evaluations will appear here once recorded by your teachers."
                 />
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
                   {records.map((item) => {
                     const rawDate = item.evaluationDate || item.recordedDate || item.createdAt;
                     const displayDate = rawDate ? String(rawDate).slice(0, 10) : '';
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800 lg:gap-3 lg:px-4 lg:py-3"
                       >
                         <div className="min-w-0">
                           <p className="truncate font-medium text-slate-900 dark:text-slate-100">

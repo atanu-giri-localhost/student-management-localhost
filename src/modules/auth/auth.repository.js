@@ -321,12 +321,12 @@ export async function revokeSessionById(db, sessionId, nowIso) {
 }
 
 /**
- * Atomically revoke all active sessions for a user and write an audit log statement.
+ * Atomically revoke all active sessions for a user.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
- * @param {{ targetUserId: string, nowIso: string, auditStatement: unknown }} params
+ * @param {{ targetUserId: string, nowIso: string }} params
  */
-export async function revokeAllSessionsForUserBatch(db, { targetUserId, nowIso, auditStatement }) {
+export async function revokeAllSessionsForUserBatch(db, { targetUserId, nowIso }) {
   return await db.batch([
     db
       .prepare(
@@ -336,7 +336,6 @@ export async function revokeAllSessionsForUserBatch(db, { targetUserId, nowIso, 
            AND revoked_at IS NULL`
       )
       .bind(nowIso, targetUserId),
-    auditStatement,
   ]);
 }
 
@@ -446,14 +445,14 @@ export async function resetPasswordAttemptsAndCreateSessionBatch(
 }
 
 /**
- * Atomically update a user's password hash, clear lockout counters, and persist an audit outbox row.
+ * Atomically update a user's password hash and clear lockout counters.
  *
  * @param {import('@cloudflare/workers-types').D1Database} identityDb
- * @param {{ userId: string, passwordHash: string, nowIso: string, auditStatement: unknown }} params
+ * @param {{ userId: string, passwordHash: string, nowIso: string }} params
  */
-export async function updateUserPasswordWithAuditBatch(
+export async function updateUserPasswordBatch(
   identityDb,
-  { userId, passwordHash, nowIso, auditStatement }
+  { userId, passwordHash, nowIso }
 ) {
   return await identityDb.batch([
     identityDb
@@ -466,6 +465,5 @@ export async function updateUserPasswordWithAuditBatch(
          WHERE id = ?`
       )
       .bind(passwordHash, nowIso, userId),
-    auditStatement,
   ]);
 }

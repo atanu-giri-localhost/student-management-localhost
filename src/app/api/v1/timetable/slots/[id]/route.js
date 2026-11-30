@@ -13,7 +13,6 @@ import {
   updateTimetableSlotService,
 } from '@/modules/timetable/timetable.service';
 import {
-  buildAuditMeta,
   handleTimetableError,
   parsePathParam,
   resolveTimetableDb,
@@ -67,8 +66,7 @@ export async function PATCH(request, context) {
       auth.workerEnv,
       auth.session,
       idParam.value,
-      body.data,
-      buildAuditMeta(request, requestId)
+      body.data
     );
     return jsonOk(updated, { requestId });
   } catch (err) {
@@ -98,8 +96,7 @@ export async function DELETE(request, context) {
       dbRes.db,
       auth.workerEnv,
       auth.session,
-      idParam.value,
-      buildAuditMeta(request, requestId)
+      idParam.value
     );
     return jsonOk(result, { requestId });
   } catch (err) {

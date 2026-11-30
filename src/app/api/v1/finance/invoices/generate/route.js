@@ -6,7 +6,7 @@ import { assertCanManageFinance } from '@/modules/finance/finance.permissions';
 import { generateBulkInvoicesSchema } from '@/modules/finance/finance.schemas';
 import { generateBulkInvoicesService } from '@/modules/finance/finance.service';
 import {
-  buildAuditMeta,
+
   handleFinanceError,
   resolveFinanceDb,
 } from '../../_lib';
@@ -34,7 +34,7 @@ export async function POST(request) {
       auth.workerEnv,
       auth.session,
       body.data,
-      buildAuditMeta(request, requestId)
+
     );
     return jsonOk(result, { status: result.generatedCount > 0 ? 201 : 200, requestId });
   } catch (err) {

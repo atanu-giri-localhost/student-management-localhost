@@ -9,7 +9,7 @@ import {
 } from '@/modules/finance/finance.schemas';
 import { voidAdjustmentService } from '@/modules/finance/finance.service';
 import {
-  buildAuditMeta,
+
   handleFinanceError,
   parsePathParam,
   resolveFinanceDb,
@@ -41,7 +41,7 @@ export async function POST(request, context) {
       auth.session,
       idParam.value,
       body.data.voidReason,
-      buildAuditMeta(request, requestId)
+
     );
     return jsonOk(voided, { requestId });
   } catch (err) {

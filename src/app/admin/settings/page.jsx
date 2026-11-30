@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -20,7 +21,7 @@ const POLICY_BASELINES = [
   {
     code: 'OD-01',
     title: 'Admin Role Separation',
-    summary: 'User/role management, session revocation, audit logs, payment reversals, and settings edits are restricted to Super Admin.',
+    summary: 'User/role management, session revocation, payment reversals, and settings edits are restricted to Super Admin.',
   },
   {
     code: 'OD-02',
@@ -35,7 +36,7 @@ const POLICY_BASELINES = [
   {
     code: 'OD-08',
     title: 'Dual Attendance & Locks',
-    summary: 'Daily and period registers remain segregated; post-24h edits require Admin override with immutable audit trail.',
+    summary: 'Daily and period registers remain segregated; post-24h edits require an Admin override.',
   },
   {
     code: 'OD-10 / OD-11',
@@ -45,7 +46,7 @@ const POLICY_BASELINES = [
   {
     code: 'OD-13 / OD-14',
     title: 'D1 Modularity & Backups',
-    summary: '8 domain D1 bindings with <=250 batch statement limits and daily D1 backup/Time Travel recovery targets.',
+    summary: '7 domain D1 bindings with <=250 batch statement limits and daily D1 backup/Time Travel recovery targets.',
   },
 ];
 
@@ -121,7 +122,7 @@ export default function AdminSettingsPage() {
       if (healthRes.status === 'fulfilled') {
         setHealth({
           ok: healthRes.value?.data?.status === 'ok',
-          bindings: healthRes.value?.data?.checkedBindings ?? 8,
+          bindings: healthRes.value?.data?.checkedBindings ?? 7,
           errorMsg: '',
         });
       } else {
@@ -173,21 +174,21 @@ export default function AdminSettingsPage() {
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={sessionError || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -210,13 +211,13 @@ export default function AdminSettingsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6">
+        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader
               title="Institute Settings & Diagnostics"
               description={
                 isSuperAdmin
-                  ? 'Configure institutional metadata, billing defaults, and inspect 8-D1 runtime diagnostics.'
+                  ? 'Configure institutional metadata, billing defaults, and inspect 7-D1 runtime diagnostics.'
                   : 'Read-only institute settings and runtime diagnostics (editing restricted to Super Admin).'
               }
               className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
@@ -232,150 +233,152 @@ export default function AdminSettingsPage() {
             <ErrorBanner title="Could not load settings" message={loadError} onRetry={loadSettings} />
           ) : (
             <>
-              <Card>
-                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <CardTitle>Institute Profile &amp; Billing Defaults</CardTitle>
-                      <CardDescription>
-                        {settings?.updatedAt
-                          ? `Last updated ${settings.updatedAt.slice(0, 19).replace('T', ' ')}`
-                          : 'Stored in DB_IDENTITY.institute_settings'}
-                      </CardDescription>
+              <div className="grid gap-3.5 sm:gap-6 lg:grid-cols-12 lg:items-start">
+                <Card className="lg:col-span-7">
+                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <CardTitle>Institute Profile &amp; Billing Defaults</CardTitle>
+                        <CardDescription>
+                          {settings?.updatedAt
+                            ? `Last updated ${settings.updatedAt.slice(0, 19).replace('T', ' ')}`
+                            : 'Organization details and monthly due-date defaults'}
+                        </CardDescription>
+                      </div>
+                      <Badge variant={isSuperAdmin ? 'info' : 'default'} className="w-fit shrink-0">
+                        {isSuperAdmin ? 'Super Admin Editable' : 'Read Only'}
+                      </Badge>
                     </div>
-                    <Badge variant={isSuperAdmin ? 'info' : 'default'}>
-                      {isSuperAdmin ? 'Super Admin Editable' : 'Read Only'}
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  {saveError ? (
-                    <div className="mb-4">
-                      <ErrorBanner title="Could not update settings" message={saveError} />
-                    </div>
-                  ) : null}
-                  {saveSuccess ? (
-                    <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-                      {saveSuccess}
-                    </p>
-                  ) : null}
-
-                  <form onSubmit={handleSave} className="space-y-4">
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="set-name">Institute Name</Label>
-                        <Input
-                          id="set-name"
-                          value={form.instituteName}
-                          onChange={(e) => setField('instituteName', e.target.value)}
-                          disabled={!isSuperAdmin}
-                          required
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="set-tagline">Tagline</Label>
-                        <Input
-                          id="set-tagline"
-                          value={form.tagline}
-                          onChange={(e) => setField('tagline', e.target.value)}
-                          disabled={!isSuperAdmin}
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="set-due-day">Default Monthly Due Day (1–28)</Label>
-                        <Input
-                          id="set-due-day"
-                          type="number"
-                          min={1}
-                          max={28}
-                          value={form.defaultDueDayOfMonth}
-                          onChange={(e) => setField('defaultDueDayOfMonth', e.target.value)}
-                          disabled={!isSuperAdmin}
-                          required
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="set-phone">Support Phone</Label>
-                        <Input
-                          id="set-phone"
-                          value={form.supportPhone}
-                          onChange={(e) => setField('supportPhone', e.target.value)}
-                          disabled={!isSuperAdmin}
-                          placeholder="+91…"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="set-email">Support Email</Label>
-                        <Input
-                          id="set-email"
-                          type="email"
-                          value={form.supportEmail}
-                          onChange={(e) => setField('supportEmail', e.target.value)}
-                          disabled={!isSuperAdmin}
-                        />
-                      </div>
-                      <div className="space-y-1.5 sm:col-span-2">
-                        <Label htmlFor="set-address">Institute Address</Label>
-                        <Input
-                          id="set-address"
-                          value={form.address}
-                          onChange={(e) => setField('address', e.target.value)}
-                          disabled={!isSuperAdmin}
-                        />
-                      </div>
-                    </div>
-
-                    {isSuperAdmin ? (
-                      <div className="flex justify-end pt-2">
-                        <Button type="submit" disabled={saving}>
-                          {saving ? 'Saving…' : 'Save Settings'}
-                        </Button>
+                  </CardHeader>
+                  <CardContent>
+                    {saveError ? (
+                      <div className="mb-4">
+                        <ErrorBanner title="Could not update settings" message={saveError} />
                       </div>
                     ) : null}
-                  </form>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                  <CardTitle>Live 8-D1 Health &amp; Runtime Diagnostics</CardTitle>
-                  <CardDescription>Worker bindings and non-secret runtime environment status.</CardDescription>
-                </CardHeader>
-                <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-                  <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">8-D1 Readiness</p>
-                    <Badge variant={health.ok ? 'success' : 'danger'} className="mt-1.5">
-                      {health.ok ? `Connected (${health.bindings} D1s)` : 'Degraded'}
-                    </Badge>
-                    {health.errorMsg ? (
-                      <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{health.errorMsg}</p>
+                    {saveSuccess ? (
+                      <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                        {saveSuccess}
+                      </p>
                     ) : null}
-                  </div>
-                  <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">WhatsApp Provider</p>
-                    <p className="mt-1.5 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      {diagnostics?.whatsappProvider || '—'}
-                    </p>
-                    <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                      {diagnostics?.ogensyncBaseUrl || '—'}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Default Session</p>
-                    <p className="mt-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
-                      {diagnostics?.defaultAcademicSession?.name ||
-                        diagnostics?.defaultAcademicSession ||
-                        'Not configured'}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Environment</p>
-                    <p className="mt-1.5 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      {diagnostics?.environment || 'development'}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
+
+                    <form onSubmit={handleSave} className="space-y-4">
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="set-name">Institute Name</Label>
+                          <Input
+                            id="set-name"
+                            value={form.instituteName}
+                            onChange={(e) => setField('instituteName', e.target.value)}
+                            disabled={!isSuperAdmin}
+                            required
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="set-tagline">Tagline</Label>
+                          <Input
+                            id="set-tagline"
+                            value={form.tagline}
+                            onChange={(e) => setField('tagline', e.target.value)}
+                            disabled={!isSuperAdmin}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="set-due-day">Default Monthly Due Day (1–28)</Label>
+                          <Input
+                            id="set-due-day"
+                            type="number"
+                            min={1}
+                            max={28}
+                            value={form.defaultDueDayOfMonth}
+                            onChange={(e) => setField('defaultDueDayOfMonth', e.target.value)}
+                            disabled={!isSuperAdmin}
+                            required
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="set-phone">Support Phone</Label>
+                          <Input
+                            id="set-phone"
+                            value={form.supportPhone}
+                            onChange={(e) => setField('supportPhone', e.target.value)}
+                            disabled={!isSuperAdmin}
+                            placeholder="+91…"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="set-email">Support Email</Label>
+                          <Input
+                            id="set-email"
+                            type="email"
+                            value={form.supportEmail}
+                            onChange={(e) => setField('supportEmail', e.target.value)}
+                            disabled={!isSuperAdmin}
+                          />
+                        </div>
+                        <div className="space-y-1.5 sm:col-span-2">
+                          <Label htmlFor="set-address">Institute Address</Label>
+                          <Input
+                            id="set-address"
+                            value={form.address}
+                            onChange={(e) => setField('address', e.target.value)}
+                            disabled={!isSuperAdmin}
+                          />
+                        </div>
+                      </div>
+
+                      {isSuperAdmin ? (
+                        <div className="flex justify-end pt-2">
+                          <Button type="submit" disabled={saving}>
+                            {saving ? 'Saving…' : 'Save Settings'}
+                          </Button>
+                        </div>
+                      ) : null}
+                    </form>
+                  </CardContent>
+                </Card>
+
+                <Card className="lg:col-span-5">
+                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+                    <CardTitle>Live 7-D1 Health &amp; Runtime Diagnostics</CardTitle>
+                    <CardDescription>Worker bindings and non-secret runtime environment status.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4 lg:grid-cols-2 lg:gap-3">
+                    <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">7-D1 Readiness</p>
+                      <Badge variant={health.ok ? 'success' : 'danger'} className="mt-1.5">
+                        {health.ok ? `Connected (${health.bindings} D1s)` : 'Degraded'}
+                      </Badge>
+                      {health.errorMsg ? (
+                        <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{health.errorMsg}</p>
+                      ) : null}
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">WhatsApp Provider</p>
+                      <p className="mt-1.5 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        {diagnostics?.whatsappProvider || '—'}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        {diagnostics?.ogensyncBaseUrl || '—'}
+                      </p>
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Default Session</p>
+                      <p className="mt-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                        {diagnostics?.defaultAcademicSession?.name ||
+                          diagnostics?.defaultAcademicSession ||
+                          'Not configured'}
+                      </p>
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Environment</p>
+                      <p className="mt-1.5 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        {diagnostics?.environment || 'development'}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
 
               <Card>
                 <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
@@ -387,7 +390,7 @@ export default function AdminSettingsPage() {
                     <div key={item.code} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{item.title}</span>
-                        <Badge variant="info">{item.code}</Badge>
+                        <span className="w-fit shrink-0 font-mono text-xs text-slate-500 dark:text-slate-400">{item.code}</span>
                       </div>
                       <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                         {item.summary}

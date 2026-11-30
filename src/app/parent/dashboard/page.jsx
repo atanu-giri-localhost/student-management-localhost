@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -59,21 +59,21 @@ export default function ParentDashboardPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -117,7 +117,7 @@ export default function ParentDashboardPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader className="hidden sm:flex"
           title="Parent Dashboard"
           description="View your verified linked children’s attendance, performance, exam results, timetable, and fee status."
@@ -125,34 +125,19 @@ export default function ParentDashboardPage() {
 
         {dataError ? <ErrorBanner title="Unable to load children" message={dataError} /> : null}
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
-          <StatCard
-            title="Phone"
-            value={sessionData.user.phoneNormalized}
-            subtitle="Verified via WhatsApp OTP"
-          />
-          <StatCard
-            title="Linked Children"
-            value={dataLoading ? '...' : String(children.length)}
-            subtitle="Verified guardian links"
-          />
-          <StatCard
-            title="Role"
-            value="Parent"
-            subtitle="Read-only guardian access"
-          />
-        </div>
-
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-            <CardTitle>Verified Children</CardTitle>
-            <CardDescription>Loaded from GET /api/v1/parents/my-children</CardDescription>
+            <CardTitle>
+              {!dataLoading && !dataError ? `Verified Children (${children.length})` : 'Verified Children'}
+            </CardTitle>
+            <CardDescription>Linked student profiles with verified guardian access.</CardDescription>
           </CardHeader>
           <CardContent>
             {dataLoading ? (
               <LoadingSkeleton rows={2} />
             ) : children.length === 0 ? (
               <EmptyState
+                variant="plain"
                 title="No verified children linked"
                 description="Contact the coaching administration to link and verify your child's profile."
               />

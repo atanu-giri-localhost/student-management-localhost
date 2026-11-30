@@ -185,3 +185,50 @@ export const attendanceSummaryQuerySchema = paginationSchema
     toDate: isoDateSchema.optional(),
   })
   .refine(hasValidDateRange, DATE_RANGE_ERROR);
+
+/**
+ * Single teacher attendance entry in an admin mark/update payload.
+ */
+export const teacherAttendanceRecordInputSchema = z
+  .object({
+    teacherProfileId: uuidSchema,
+    status: attendanceStatusSchema,
+    remarks: nullableRemarksSchema,
+  })
+  .strict();
+
+function validateUniqueTeacherProfiles(records, ctx) {
+  const seen = new Set();
+  for (let i = 0; i < records.length; i += 1) {
+    const id = records[i].teacherProfileId;
+    if (seen.has(id)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Duplicate teacherProfileId in teacher attendance payload.',
+        path: ['records', i, 'teacherProfileId'],
+      });
+    }
+    seen.add(id);
+  }
+}
+
+export const listTeacherAttendanceQuerySchema = paginationSchema
+  .extend({
+    teacherProfileId: uuidSchema.optional(),
+    fromDate: isoDateSchema.optional(),
+    toDate: isoDateSchema.optional(),
+  })
+  .refine(hasValidDateRange, DATE_RANGE_ERROR);
+
+export const markTeacherAttendanceSchema = z
+  .object({
+    attendanceDate: isoDateSchema,
+    records: z
+      .array(teacherAttendanceRecordInputSchema)
+      .min(1, 'At least one teacher attendance record is required.')
+      .max(100, 'Cannot submit more than 100 teacher attendance records per request.'),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    validateUniqueTeacherProfiles(val.records, ctx);
+  });

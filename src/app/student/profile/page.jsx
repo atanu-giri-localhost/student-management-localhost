@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -59,21 +60,21 @@ export default function StudentProfilePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -117,7 +118,7 @@ export default function StudentProfilePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader
           className="hidden sm:flex"
           title="Student Profile"
@@ -139,8 +140,8 @@ export default function StudentProfilePage() {
             description="No student record details were returned."
           />
         ) : (
-          <>
-            <Card className="p-3.5 sm:p-5">
+          <div className="space-y-3.5 sm:space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+            <Card className="p-3.5 sm:p-5 lg:p-6">
               <div className="flex items-center gap-3 sm:gap-4">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-sm font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300 sm:h-12 sm:w-12 sm:text-base">
                   {(profile.fullName || 'S')
@@ -181,7 +182,7 @@ export default function StudentProfilePage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
-                <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-800 sm:grid sm:grid-cols-2 sm:gap-4 sm:divide-y-0">
+                <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-800 sm:grid sm:grid-cols-2 sm:gap-4 lg:gap-5 sm:divide-y-0">
                   <div className="flex items-center justify-between gap-3 py-2 sm:block sm:py-0">
                     <dt className="text-slate-500 dark:text-slate-400">DOB</dt>
                     <dd className="text-right font-medium text-slate-900 dark:text-slate-100 sm:mt-0.5 sm:text-left">
@@ -209,7 +210,7 @@ export default function StudentProfilePage() {
                 </dl>
               </CardContent>
             </Card>
-          </>
+          </div>
         )}
       </div>
     </PortalShell>

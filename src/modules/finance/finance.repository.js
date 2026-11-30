@@ -45,16 +45,16 @@ export async function findFeeComponentById(dbFinance, id) {
   return r ? { id: r.id, code: r.code, name: r.name, description: r.description ?? null } : null;
 }
 
-export async function createFeeComponentBatch(dbFinance, { component, auditStatement }) {
+export async function createFeeComponentBatch(dbFinance, { component }) {
   return await dbFinance.batch([
     dbFinance
       .prepare('INSERT INTO fee_components (id, code, name, description) VALUES (?, ?, ?, ?)')
       .bind(component.id, component.code, component.name, component.description ?? null),
-    auditStatement,
+
   ]);
 }
 
-export async function updateFeeComponentBatch(dbFinance, { id, fields, auditStatement }) {
+export async function updateFeeComponentBatch(dbFinance, { id, fields }) {
   const sets = [];
   const params = [];
   if (fields.name !== undefined) {
@@ -68,7 +68,7 @@ export async function updateFeeComponentBatch(dbFinance, { id, fields, auditStat
   params.push(id);
   return await dbFinance.batch([
     dbFinance.prepare(`UPDATE fee_components SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
-    auditStatement,
+
   ]);
 }
 
@@ -137,7 +137,7 @@ export async function findFeeStructureById(dbFinance, id) {
   };
 }
 
-export async function createFeeStructureBatch(dbFinance, { structure, auditStatement }) {
+export async function createFeeStructureBatch(dbFinance, { structure }) {
   return await dbFinance.batch([
     dbFinance
       .prepare(
@@ -152,11 +152,11 @@ export async function createFeeStructureBatch(dbFinance, { structure, auditState
         structure.defaultAmountPaise,
         structure.effectiveFrom
       ),
-    auditStatement,
+
   ]);
 }
 
-export async function updateFeeStructureBatch(dbFinance, { id, fields, auditStatement }) {
+export async function updateFeeStructureBatch(dbFinance, { id, fields }) {
   const sets = [];
   const params = [];
   if (fields.defaultAmountPaise !== undefined) {
@@ -170,7 +170,7 @@ export async function updateFeeStructureBatch(dbFinance, { id, fields, auditStat
   params.push(id);
   return await dbFinance.batch([
     dbFinance.prepare(`UPDATE fee_structures SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
-    auditStatement,
+
   ]);
 }
 
@@ -248,7 +248,7 @@ export async function findStudentFeeAssignmentById(dbFinance, id, dbStudents = n
   };
 }
 
-export async function createStudentFeeAssignmentBatch(dbFinance, { assignment, auditStatement }) {
+export async function createStudentFeeAssignmentBatch(dbFinance, { assignment }) {
   return await dbFinance.batch([
     dbFinance
       .prepare(
@@ -263,11 +263,11 @@ export async function createStudentFeeAssignmentBatch(dbFinance, { assignment, a
         assignment.reason ?? null,
         assignment.effectiveFrom
       ),
-    auditStatement,
+
   ]);
 }
 
-export async function updateStudentFeeAssignmentBatch(dbFinance, { id, fields, auditStatement }) {
+export async function updateStudentFeeAssignmentBatch(dbFinance, { id, fields }) {
   const sets = [];
   const params = [];
   if (fields.customAmountPaise !== undefined) {
@@ -285,7 +285,7 @@ export async function updateStudentFeeAssignmentBatch(dbFinance, { id, fields, a
   params.push(id);
   return await dbFinance.batch([
     dbFinance.prepare(`UPDATE student_fee_assignments SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
-    auditStatement,
+
   ]);
 }
 
@@ -473,7 +473,7 @@ export async function findExistingBilledStudentIds(
   return billed;
 }
 
-export function buildCreateInvoiceStatements(dbFinance, { invoice, items, auditStatement }) {
+export function buildCreateInvoiceStatements(dbFinance, { invoice, items }) {
   return [
     dbFinance
       .prepare(
@@ -502,7 +502,7 @@ export function buildCreateInvoiceStatements(dbFinance, { invoice, items, auditS
         )
         .bind(item.id, invoice.id, item.feeComponentId, item.description, item.amountPaise)
     ),
-    auditStatement,
+
   ];
 }
 
@@ -707,8 +707,8 @@ export async function listInvoicesPaginated(dbFinance, filters) {
   };
 }
 
-export async function createInvoiceBatch(dbFinance, { invoice, items, auditStatement }) {
-  const statements = buildCreateInvoiceStatements(dbFinance, { invoice, items, auditStatement });
+export async function createInvoiceBatch(dbFinance, { invoice, items }) {
+  const statements = buildCreateInvoiceStatements(dbFinance, { invoice, items });
   return await dbFinance.batch(statements);
 }
 
@@ -892,7 +892,7 @@ export async function listPaymentsPaginated(
 
 export async function createPaymentBatch(
   dbFinance,
-  { payment, allocations, receipt, invoiceStatusUpdates, auditStatement }
+  { payment, allocations, receipt, invoiceStatusUpdates }
 ) {
   const statements = [
     dbFinance
@@ -934,7 +934,7 @@ export async function createPaymentBatch(
     ...invoiceStatusUpdates.map((u) =>
       dbFinance.prepare('UPDATE invoices SET status = ? WHERE id = ?').bind(u.status, u.invoiceId)
     ),
-    auditStatement,
+
   ];
   return await dbFinance.batch(statements);
 }
@@ -978,7 +978,7 @@ export async function listAllocationsPaginated(dbFinance, { paymentId, invoiceId
   };
 }
 
-export async function createAllocationBatch(dbFinance, { allocation, invoiceStatusUpdate, auditStatement }) {
+export async function createAllocationBatch(dbFinance, { allocation, invoiceStatusUpdate }) {
   return await dbFinance.batch([
     dbFinance
       .prepare(
@@ -994,7 +994,7 @@ export async function createAllocationBatch(dbFinance, { allocation, invoiceStat
     dbFinance
       .prepare('UPDATE invoices SET status = ? WHERE id = ?')
       .bind(invoiceStatusUpdate.status, invoiceStatusUpdate.invoiceId),
-    auditStatement,
+
   ]);
 }
 
@@ -1077,7 +1077,7 @@ export async function listAdjustmentsPaginated(dbFinance, { studentId, invoiceId
   };
 }
 
-export async function createAdjustmentBatch(dbFinance, { adjustment, invoiceStatusUpdate, auditStatement }) {
+export async function createAdjustmentBatch(dbFinance, { adjustment, invoiceStatusUpdate }) {
   return await dbFinance.batch([
     dbFinance
       .prepare(
@@ -1105,13 +1105,13 @@ export async function createAdjustmentBatch(dbFinance, { adjustment, invoiceStat
     dbFinance
       .prepare('UPDATE invoices SET status = ? WHERE id = ?')
       .bind(invoiceStatusUpdate.status, invoiceStatusUpdate.invoiceId),
-    auditStatement,
+
   ]);
 }
 
 export async function voidAdjustmentBatch(
   dbFinance,
-  { id, voidedByUserId, voidedAt, voidReason, invoiceStatusUpdate, auditStatement }
+  { id, voidedByUserId, voidedAt, voidReason, invoiceStatusUpdate }
 ) {
   return await dbFinance.batch([
     dbFinance
@@ -1124,7 +1124,7 @@ export async function voidAdjustmentBatch(
     dbFinance
       .prepare('UPDATE invoices SET status = ? WHERE id = ?')
       .bind(invoiceStatusUpdate.status, invoiceStatusUpdate.invoiceId),
-    auditStatement,
+
   ]);
 }
 
@@ -1179,7 +1179,7 @@ export async function listReversalsPaginated(dbFinance, { paymentId, limit, offs
 
 export async function reversePaymentBatch(
   dbFinance,
-  { reversal, invoiceStatusUpdates, auditStatement }
+  { reversal, invoiceStatusUpdates }
 ) {
   return await dbFinance.batch([
     dbFinance
@@ -1208,7 +1208,7 @@ export async function reversePaymentBatch(
     ...invoiceStatusUpdates.map((u) =>
       dbFinance.prepare('UPDATE invoices SET status = ? WHERE id = ?').bind(u.status, u.invoiceId)
     ),
-    auditStatement,
+
   ]);
 }
 

@@ -25,6 +25,8 @@ export async function GET(request) {
     pageSize: url.searchParams.get('pageSize') ?? undefined,
     search: url.searchParams.get('search') ?? undefined,
     lifecycleStatus: url.searchParams.get('lifecycleStatus') ?? undefined,
+    gender: url.searchParams.get('gender') ?? undefined,
+    bloodGroup: url.searchParams.get('bloodGroup') ?? undefined,
     classId: url.searchParams.get('classId') ?? undefined,
     academicSessionId: url.searchParams.get('academicSessionId') ?? undefined,
     rollNumber: url.searchParams.get('rollNumber') ?? undefined,

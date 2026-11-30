@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -219,21 +220,21 @@ export default function AdminNewStudentPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -259,7 +260,7 @@ export default function AdminNewStudentPage() {
           restrictedMessage="Student management is restricted to institute administrators."
         />
       ) : (
-        <div className="space-y-3.5 sm:space-y-6">
+        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
             <SectionHeader
               title="Register Student"
@@ -271,7 +272,8 @@ export default function AdminNewStudentPage() {
             </Link>
           </div>
 
-          <Card>
+          <div>
+            <Card>
             <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>Student Details</CardTitle>
               <CardDescription>Fields marked required must be completed. Upload photos/documents on the student detail page after saving.</CardDescription>
@@ -502,6 +504,7 @@ export default function AdminNewStudentPage() {
               </form>
             </CardContent>
           </Card>
+          </div>
         </div>
       )}
     </PortalShell>

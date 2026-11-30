@@ -9,12 +9,15 @@ import {
 
 export const STUDENT_LIFECYCLE_STATUSES = ['ACTIVE', 'INACTIVE', 'ALUMNI', 'LEFT'];
 export const STUDENT_GENDERS = ['Male', 'Female', 'Other'];
+export const STUDENT_BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Other'];
 
 export const studentIdSchema = uuidSchema;
 
 export const listStudentsQuerySchema = paginationSchema.extend({
   search: z.string().trim().max(100).optional(),
   lifecycleStatus: z.enum(STUDENT_LIFECYCLE_STATUSES).optional(),
+  gender: z.enum(STUDENT_GENDERS).optional(),
+  bloodGroup: z.string().trim().max(10).optional(),
   classId: uuidSchema.optional(),
   academicSessionId: uuidSchema.optional(),
   rollNumber: z.string().trim().max(20).optional(),

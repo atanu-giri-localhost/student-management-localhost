@@ -487,7 +487,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
     expect(correctionBody.data.previousStatus).toBe('PRESENT');
     expect(correctionBody.data.newStatus).toBe('LEAVE');
 
-    // Verify attendance_corrections, updated record, and DB_ATTENDANCE.audit_outbox
+    // Verify attendance_corrections and updated record
     const persistedRecord = await dbAttendance
       .prepare('SELECT status FROM daily_attendance_records WHERE id = ?')
       .bind(seededRecordId)
@@ -500,14 +500,6 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
       .first();
     expect(persistedCorrection.previous_status).toBe('PRESENT');
     expect(persistedCorrection.new_status).toBe('LEAVE');
-
-    const outboxRow = await dbAttendance
-      .prepare(
-        `SELECT action, entity_type FROM audit_outbox WHERE entity_id = ? AND action = 'CORRECTION'`
-      )
-      .bind(correctionBody.data.id)
-      .first();
-    expect(outboxRow).toEqual({ action: 'CORRECTION', entity_type: 'ATTENDANCE_CORRECTION' });
 
     // SUPER_ADMIN can list corrections
     const listCorrectionsRes = await listCorrectionsRoute(

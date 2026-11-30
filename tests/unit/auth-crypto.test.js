@@ -8,9 +8,8 @@ import {
   timingSafeEqualHex,
   verifyPassword,
 } from '@/lib/auth/crypto';
-import { redactAuditPayload } from '@/modules/audit/audit.service';
 
-describe('Web Crypto OTP, session hashing, and audit redaction', () => {
+describe('Web Crypto OTP, session hashing, and password hashing', () => {
   it('generates zero-padded 6-digit numeric OTP codes', () => {
     for (let i = 0; i < 40; i++) {
       const code = generateOtpCode();
@@ -44,21 +43,7 @@ describe('Web Crypto OTP, session hashing, and audit redaction', () => {
     expect(await hashSessionToken(tokenA)).toBe(hashA);
   });
 
-  it('redacts sensitive auth and credential fields from audit snapshots', () => {
-    const redacted = redactAuditPayload({
-      phoneNormalized: '+919876543210',
-      otpCode: '123456',
-      tokenHash: 'abcd',
-      nested: { WHATSAPP_API_KEY: 'trn_live_secret', role: 'TEACHER' },
-    });
 
-    expect(redacted).toEqual({
-      phoneNormalized: '+919876543210',
-      otpCode: '[REDACTED]',
-      tokenHash: '[REDACTED]',
-      nested: { WHATSAPP_API_KEY: '[REDACTED]', role: 'TEACHER' },
-    });
-  });
 
   it('hashes and verifies student passwords using PBKDF2-SHA-256', async () => {
     const hashA = await hashPassword('2011-05-14');

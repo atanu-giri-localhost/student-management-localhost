@@ -12,7 +12,6 @@ import {
   listTimetableSlotsService,
 } from '@/modules/timetable/timetable.service';
 import {
-  buildAuditMeta,
   handleTimetableError,
   parseQueryParams,
   resolveTimetableDb,
@@ -66,8 +65,7 @@ export async function POST(request) {
       dbRes.db,
       auth.workerEnv,
       auth.session,
-      body.data,
-      buildAuditMeta(request, requestId)
+      body.data
     );
     return jsonOk(created, { status: 201, requestId });
   } catch (err) {

@@ -4,7 +4,7 @@ import { createMultiD1Proxy, DOMAIN_D1_SPECS } from '../helpers/multi-d1-proxy';
 
 let ctx;
 
-describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
+describe('7-D1 migrations, table ownership, constraints, and seeds', () => {
   beforeAll(async () => {
     ctx = await createMultiD1Proxy({ applyMigrations: true, applySeeds: true, fresh: true });
   }, 120000);
@@ -15,7 +15,7 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
     }
   });
 
-  it('initializes all 8 D1 databases with exact table counts (46 tables total)', async () => {
+  it('initializes all 7 D1 databases with exact table counts (45 tables total)', async () => {
     let totalTables = 0;
     for (const spec of DOMAIN_D1_SPECS) {
       const db = ctx.dbs[spec.binding];
@@ -27,7 +27,7 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
       expect(row?.count).toBe(spec.tables);
       totalTables += row?.count ?? 0;
     }
-    expect(totalTables).toBe(46);
+    expect(totalTables).toBe(45);
 
     const settingsRow = await ctx.dbs[D1_BINDINGS.IDENTITY]
       .prepare('SELECT id, institute_name, default_due_day_of_month FROM institute_settings WHERE id = ?')

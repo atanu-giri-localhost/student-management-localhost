@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { StatCard } from '@/components/data-display/stat-card';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -72,21 +74,21 @@ export default function StudentDashboardPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -132,7 +134,7 @@ export default function StudentDashboardPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader
           className="hidden sm:flex"
           title="Student Dashboard"
@@ -148,7 +150,7 @@ export default function StudentDashboardPage() {
           />
         ) : (
           <>
-            <div className="grid grid-cols-3 gap-2 sm:gap-4">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 lg:hidden">
               <Card className="p-2.5 sm:p-4">
                 <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:text-xs">
                   Attendance
@@ -184,7 +186,25 @@ export default function StudentDashboardPage() {
               </Card>
             </div>
 
-            <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-2">
+            <div className="hidden lg:grid lg:grid-cols-3 lg:gap-4">
+              <StatCard
+                title="Attendance"
+                value={dataLoading ? '...' : `${presentCount}/${attendanceRecords.length}`}
+                subtitle="Recent present entries"
+              />
+              <StatCard
+                title="Exams"
+                value={dataLoading ? '...' : String(examResults.length)}
+                subtitle="Available result sheets"
+              />
+              <StatCard
+                title="Timetable"
+                value={dataLoading ? '...' : String(timetableSlots.length)}
+                subtitle="Scheduled class periods"
+              />
+            </div>
+
+            <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-2 lg:gap-6">
               <Card>
                 <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                   <CardTitle>Recent Attendance</CardTitle>
@@ -197,6 +217,7 @@ export default function StudentDashboardPage() {
                     <LoadingSkeleton rows={3} />
                   ) : attendanceRecords.length === 0 ? (
                     <EmptyState
+                      variant="plain"
                       title="No attendance records yet"
                       description="Attendance entries will appear once your class register is marked."
                     />
@@ -225,7 +246,7 @@ export default function StudentDashboardPage() {
                   <CardTitle>Portal Sections</CardTitle>
                   <CardDescription>Navigate to detailed academic views</CardDescription>
                 </CardHeader>
-                <CardContent className="grid grid-cols-2 gap-2">
+                <CardContent className="grid grid-cols-2 gap-2.5">
                   {[
                     { label: 'Profile', href: '/student/profile' },
                     { label: 'Attendance', href: '/student/attendance' },
@@ -236,7 +257,7 @@ export default function StudentDashboardPage() {
                     <Link
                       key={item.href}
                       href={item.href}
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-700 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
                     >
                       {item.label}
                     </Link>

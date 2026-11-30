@@ -4,7 +4,7 @@ import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 /**
  * Health check Route Handler (`GET /api/v1/health`).
  * - `?scope=live`: Lightweight Worker liveness check (no D1 queries).
- * - Default: Readiness check executing `SELECT 1 AS ok` in parallel across all 8 D1 bindings.
+ * - Default: Readiness check executing `SELECT 1 AS ok` in parallel across all 7 D1 bindings.
  * Never exposes database IDs, raw SQL errors, or internal stack traces.
  *
  * @param {Request} request

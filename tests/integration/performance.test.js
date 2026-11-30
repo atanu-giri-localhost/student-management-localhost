@@ -51,7 +51,7 @@ let testEnv;
 let dbIdentity;
 let dbAcademics;
 let dbPerformance;
-let dbAudit;
+
 let workerEnvSpy;
 
 const SUPER_ADMIN_TOKEN = 'b7_superadmin_token_123456';
@@ -110,7 +110,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     dbIdentity = ctx.dbs[D1_BINDINGS.IDENTITY];
     dbAcademics = ctx.dbs[D1_BINDINGS.ACADEMICS];
     dbPerformance = ctx.dbs[D1_BINDINGS.PERFORMANCE];
-    dbAudit = ctx.dbs[D1_BINDINGS.AUDIT];
+
 
     workerEnvSpy = vi.spyOn(bindings, 'resolveWorkerEnv').mockResolvedValue(testEnv);
 
@@ -152,7 +152,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     }
   }, 30_000);
 
-  it('supports examinations CRUD, DB_ACADEMICS session validation, and best-effort DB_AUDIT logging', async () => {
+  it('supports examinations CRUD and DB_ACADEMICS session validation', async () => {
     // Reject nonexistent academic session
     const badSessionRes = await createExaminationRoute(
       makeRequest('http://localhost:3000/api/v1/examinations', {
@@ -189,15 +189,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     const examId = createdBody.data.id;
     expect(createdBody.data.isPublished).toBe(false);
 
-    // Verify DB_AUDIT.audit_logs best-effort record
-    const auditRow = await dbAudit
-      .prepare(
-        `SELECT action, entity_type, entity_id FROM audit_logs WHERE entity_type = 'examinations' AND entity_id = ?`
-      )
-      .bind(examId)
-      .first();
-    expect(auditRow).toBeTruthy();
-    expect(auditRow.action).toBe('CREATE');
+
 
     // Retrieve examination
     const getRes = await getExaminationRoute(

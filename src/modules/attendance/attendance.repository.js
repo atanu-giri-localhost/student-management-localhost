@@ -1,6 +1,6 @@
 /**
  * Direct Cloudflare D1 (`DB_ATTENDANCE`) repository for daily registers,
- * period registers, attendance corrections, and `audit_outbox`.
+ * period registers, and attendance corrections.
  */
 
 const ENROLLMENT_CHUNK_SIZE = 90;
@@ -247,12 +247,12 @@ export async function findDailyRecordById(dbAttendance, recordId) {
 }
 
 /**
- * Atomically insert a daily attendance register and its `DB_ATTENDANCE.audit_outbox` event.
+ * Atomically insert a daily attendance register.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
- * @param {{ register: Record<string, unknown>, auditStatement: unknown }} payload
+ * @param {{ register: Record<string, unknown> }} payload
  */
-export async function createDailyRegisterBatch(dbAttendance, { register, auditStatement }) {
+export async function createDailyRegisterBatch(dbAttendance, { register }) {
   return await dbAttendance.batch([
     dbAttendance
       .prepare(
@@ -270,23 +270,21 @@ export async function createDailyRegisterBatch(dbAttendance, { register, auditSt
         register.isLocked ? 1 : 0,
         register.createdAt
       ),
-    auditStatement,
   ]);
 }
 
 /**
- * Atomically upsert daily attendance records and write `DB_ATTENDANCE.audit_outbox`.
+ * Atomically upsert daily attendance records.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
  * @param {{
  *   attendanceDayId: string,
  *   records: Array<{ id: string, enrollmentId: string, status: string, remarks: string | null, createdAt: string }>,
- *   auditStatement: unknown,
  * }} payload
  */
 export async function markDailyRecordsBatch(
   dbAttendance,
-  { attendanceDayId, records, auditStatement }
+  { attendanceDayId, records }
 ) {
   const statements = records.map((record) =>
     dbAttendance
@@ -308,7 +306,6 @@ export async function markDailyRecordsBatch(
       )
   );
 
-  statements.push(auditStatement);
   return await dbAttendance.batch(statements);
 }
 
@@ -487,12 +484,12 @@ export async function findPeriodRecordById(dbAttendance, recordId) {
 }
 
 /**
- * Atomically insert a period attendance register and its `DB_ATTENDANCE.audit_outbox` event.
+ * Atomically insert a period attendance register.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
- * @param {{ register: Record<string, unknown>, auditStatement: unknown }} payload
+ * @param {{ register: Record<string, unknown> }} payload
  */
-export async function createPeriodRegisterBatch(dbAttendance, { register, auditStatement }) {
+export async function createPeriodRegisterBatch(dbAttendance, { register }) {
   return await dbAttendance.batch([
     dbAttendance
       .prepare(
@@ -512,23 +509,21 @@ export async function createPeriodRegisterBatch(dbAttendance, { register, auditS
         register.isLocked ? 1 : 0,
         register.createdAt
       ),
-    auditStatement,
   ]);
 }
 
 /**
- * Atomically upsert period attendance records and write `DB_ATTENDANCE.audit_outbox`.
+ * Atomically upsert period attendance records.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
  * @param {{
  *   registerId: string,
  *   records: Array<{ id: string, enrollmentId: string, status: string, remarks: string | null, createdAt: string }>,
- *   auditStatement: unknown,
  * }} payload
  */
 export async function markPeriodRecordsBatch(
   dbAttendance,
-  { registerId, records, auditStatement }
+  { registerId, records }
 ) {
   const statements = records.map((record) =>
     dbAttendance
@@ -550,7 +545,6 @@ export async function markPeriodRecordsBatch(
       )
   );
 
-  statements.push(auditStatement);
   return await dbAttendance.batch(statements);
 }
 
@@ -559,8 +553,8 @@ export async function markPeriodRecordsBatch(
 // ---------------------------------------------------------------------------
 
 /**
- * Atomically update the target daily or period attendance record, insert an
- * `attendance_corrections` row, and insert an `audit_outbox` (`CORRECTION`) row.
+ * Atomically update the target daily or period attendance record and insert an
+ * `attendance_corrections` row.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
  * @param {{
@@ -577,12 +571,11 @@ export async function markPeriodRecordsBatch(
  *     requestId: string | null,
  *     createdAt: string,
  *   },
- *   auditStatement: unknown,
  * }} payload
  */
 export async function createAttendanceCorrectionBatch(
   dbAttendance,
-  { correction, auditStatement }
+  { correction }
 ) {
   const updateRecordStmt =
     correction.registerType === 'DAILY'
@@ -623,7 +616,7 @@ export async function createAttendanceCorrectionBatch(
       correction.createdAt
     );
 
-  return await dbAttendance.batch([updateRecordStmt, insertCorrectionStmt, auditStatement]);
+  return await dbAttendance.batch([updateRecordStmt, insertCorrectionStmt]);
 }
 
 /**
@@ -932,37 +925,140 @@ export async function summarizeAttendancePaginated(dbAttendance, filters) {
 }
 
 /**
- * Lock or unlock a daily attendance register together with an `audit_outbox` entry.
+ * Lock or unlock a daily attendance register.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
- * @param {{ registerId: string, isLockedInt: number, auditStatement: import('@cloudflare/workers-types').D1PreparedStatement }} params
+ * @param {{ registerId: string, isLockedInt: number }} params
  */
 export async function updateDailyRegisterLockBatch(
   dbAttendance,
-  { registerId, isLockedInt, auditStatement }
+  { registerId, isLockedInt }
 ) {
   return await dbAttendance.batch([
     dbAttendance
       .prepare('UPDATE attendance_days SET is_locked = ? WHERE id = ?')
       .bind(isLockedInt, registerId),
-    auditStatement,
   ]);
 }
 
 /**
- * Lock or unlock a period attendance register together with an `audit_outbox` entry.
+ * Lock or unlock a period attendance register.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
- * @param {{ registerId: string, isLockedInt: number, auditStatement: import('@cloudflare/workers-types').D1PreparedStatement }} params
+ * @param {{ registerId: string, isLockedInt: number }} params
  */
 export async function updatePeriodRegisterLockBatch(
   dbAttendance,
-  { registerId, isLockedInt, auditStatement }
+  { registerId, isLockedInt }
 ) {
   return await dbAttendance.batch([
     dbAttendance
       .prepare('UPDATE period_attendance_registers SET is_locked = ? WHERE id = ?')
       .bind(isLockedInt, registerId),
-    auditStatement,
   ]);
+}
+
+function mapTeacherAttendanceRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    teacherProfileId: row.teacher_profile_id,
+    attendanceDate: row.attendance_date,
+    status: row.status,
+    remarks: row.remarks ?? null,
+    markedByUserId: row.marked_by_user_id ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/**
+ * List teacher attendance rows with bounded pagination and optional filters.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
+ * @param {{ teacherProfileId?: string, fromDate?: string, toDate?: string, limit: number, offset: number }} filters
+ */
+export async function listTeacherAttendancePaginated(dbAttendance, filters) {
+  const where = [];
+  const params = [];
+
+  if (filters.teacherProfileId) {
+    where.push('teacher_profile_id = ?');
+    params.push(filters.teacherProfileId);
+  }
+  if (filters.fromDate) {
+    where.push('attendance_date >= ?');
+    params.push(filters.fromDate);
+  }
+  if (filters.toDate) {
+    where.push('attendance_date <= ?');
+    params.push(filters.toDate);
+  }
+
+  const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+  const [countRes, rowsRes] = await dbAttendance.batch([
+    dbAttendance
+      .prepare(`SELECT COUNT(*) AS total FROM teacher_attendance_records ${clause}`)
+      .bind(...params),
+    dbAttendance
+      .prepare(
+        `SELECT id, teacher_profile_id, attendance_date, status, remarks,
+                marked_by_user_id, created_at, updated_at
+         FROM teacher_attendance_records
+         ${clause}
+         ORDER BY attendance_date DESC, teacher_profile_id ASC
+         LIMIT ? OFFSET ?`
+      )
+      .bind(...params, filters.limit, filters.offset),
+  ]);
+
+  return {
+    total: Number(countRes.results[0]?.total ?? 0),
+    records: (rowsRes.results || []).map(mapTeacherAttendanceRow),
+  };
+}
+
+/**
+ * Atomically upsert teacher attendance rows.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
+ * @param {{
+ *   records: Array<{
+ *     id: string,
+ *     teacherProfileId: string,
+ *     attendanceDate: string,
+ *     status: string,
+ *     remarks: string | null,
+ *     markedByUserId: string,
+ *     createdAt: string,
+ *   }>,
+ * }} payload
+ */
+export async function upsertTeacherAttendanceBatch(dbAttendance, { records }) {
+  const statements = records.map((record) =>
+    dbAttendance
+      .prepare(
+        `INSERT INTO teacher_attendance_records (
+           id, teacher_profile_id, attendance_date, status, remarks,
+           marked_by_user_id, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(teacher_profile_id, attendance_date) DO UPDATE SET
+           status = excluded.status,
+           remarks = excluded.remarks,
+           marked_by_user_id = excluded.marked_by_user_id,
+           updated_at = excluded.updated_at`
+      )
+      .bind(
+        record.id,
+        record.teacherProfileId,
+        record.attendanceDate,
+        record.status,
+        record.remarks ?? null,
+        record.markedByUserId,
+        record.createdAt,
+        record.createdAt
+      )
+  );
+
+  return await dbAttendance.batch(statements);
 }

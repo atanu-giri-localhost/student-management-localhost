@@ -1,17 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChildSwitcher } from '@/components/parent/child-switcher';
 import { useSession } from '@/lib/auth/use-session';
 import { useParentChildren, childId } from '@/lib/auth/use-parent-children';
@@ -36,10 +38,40 @@ export default function ParentExamResultsPage() {
   const [selectedId, setSelectedId] = useState('');
   const [results, setResults] = useState([]);
   const [examId, setExamId] = useState('');
+  const [subjectsCatalog, setSubjectsCatalog] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
   const effectiveId = selectedId || (children.length > 0 ? childId(children[0]) : '');
+
+  useEffect(() => {
+    if (!isAuthorized) return;
+    let cancelled = false;
+    async function loadSubjects() {
+      try {
+        const res = await apiFetch('/api/v1/subjects?pageSize=100');
+        if (!cancelled && Array.isArray(res?.data)) {
+          setSubjectsCatalog(res.data);
+        }
+      } catch {
+        // Subject lookup is non-blocking; falls back to s.subjectName or s.subjectId.
+      }
+    }
+    loadSubjects();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthorized]);
+
+  const subjectMap = useMemo(() => {
+    const map = new Map();
+    for (const subj of subjectsCatalog) {
+      if (subj?.id) {
+        map.set(subj.id, subj.name || subj.code || subj.id);
+      }
+    }
+    return map;
+  }, [subjectsCatalog]);
 
   useEffect(() => {
     if (!isAuthorized || !effectiveId) return;
@@ -68,17 +100,17 @@ export default function ParentExamResultsPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -125,7 +157,7 @@ export default function ParentExamResultsPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader className="hidden sm:flex" title="Exam Results" description="Subject-wise published examination results for your children." />
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
@@ -139,7 +171,7 @@ export default function ParentExamResultsPage() {
             {childrenLoading ? (
               <LoadingSkeleton rows={2} />
             ) : children.length === 0 ? (
-              <EmptyState title="No verified children" description="Contact the administration to link and verify your child's profile." />
+              <EmptyState variant="plain" title="No verified children" description="Contact the administration to link and verify your child's profile." />
             ) : (
               <>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -162,7 +194,7 @@ export default function ParentExamResultsPage() {
                 ) : dataLoading ? (
                   <LoadingSkeleton rows={4} />
                 ) : !active ? (
-                  <EmptyState title="No published results" description="Results will appear once examinations are published." />
+                  <EmptyState variant="plain" title="No published results" description="Results will appear once examinations are published." />
                 ) : (
                   <div className="space-y-4">
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
@@ -171,28 +203,43 @@ export default function ParentExamResultsPage() {
                       <StatCard title="Grade" value={active.grade?.gradeLabel || active.grade?.label || '—'} subtitle="Overall" />
                       <StatCard title="Result" value={active.overallPassed ? 'PASS' : active.incomplete ? 'INCOMPLETE' : 'FAIL'} subtitle={active.absentCount ? `${active.absentCount} absent` : 'Published'} />
                     </div>
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-full border-collapse text-left text-sm">
-                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                          <tr>
-                            <th className="px-4 py-3">Subject</th>
-                            <th className="px-4 py-3">Marks</th>
-                            <th className="px-4 py-3">Max</th>
-                            <th className="px-4 py-3">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                          {subjects.map((s) => (
-                            <tr key={s.examSubjectId} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{s.subjectId}</td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{s.marksObtained ?? '—'}</td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{s.maxMarks}</td>
-                              <td className="px-4 py-3"><Badge variant={SUBJECT_STATUS_VARIANT[s.status] || 'default'}>{s.status}</Badge></td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <Table variant="default">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Subject</TableHead>
+                          <TableHead className="text-right tabular-nums">Marks</TableHead>
+                          <TableHead className="text-right tabular-nums">Max</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {subjects.map((s) => {
+                          const resolvedSubjectName = s.subjectName || subjectMap.get(s.subjectId);
+                          return (
+                            <TableRow key={s.examSubjectId}>
+                              <TableCell
+                                className={
+                                  resolvedSubjectName
+                                    ? 'font-medium text-slate-900 dark:text-slate-100'
+                                    : 'font-mono text-xs text-slate-600 dark:text-slate-400'
+                                }
+                              >
+                                {resolvedSubjectName || s.subjectId || '—'}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {s.marksObtained ?? '—'}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {s.maxMarks}
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={SUBJECT_STATUS_VARIANT[s.status] || 'default'}>{s.status}</Badge>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
                   </div>
                 )}
               </>

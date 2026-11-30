@@ -5,7 +5,8 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
-import { ListControls } from '@/components/layout/list-controls';
+import { ListControls, ListPagination } from '@/components/layout/list-controls';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -16,6 +17,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToastBanner, useToastState } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
@@ -300,17 +302,17 @@ export default function AdminAcademicsPage() {
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -343,7 +345,7 @@ export default function AdminAcademicsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6">
+        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
           <SectionHeader className="hidden sm:flex"
             title="Academics"
             description="Configure academic sessions, classes, master subjects, and session-scoped class curriculum."
@@ -417,6 +419,7 @@ export default function AdminAcademicsPage() {
                 pageSize={sessions.pageSize}
                 onPageChange={sessions.setPage}
                 loading={sessions.loading}
+                showPagination={false}
               />
               <CardContent className="space-y-3 px-3.5 py-3 sm:px-5 sm:py-4">
                 {sessions.loading ? (
@@ -424,7 +427,7 @@ export default function AdminAcademicsPage() {
                 ) : sessions.errorMsg ? (
                   <ErrorBanner title="Could not load sessions" message={sessions.errorMsg} onRetry={sessions.reload} />
                 ) : sessions.data.length === 0 ? (
-                  <EmptyState title="No sessions" description="Create your first academic session to begin admissions." />
+                  <EmptyState variant="plain" title="No sessions" description="Create your first academic session to begin admissions." />
                 ) : (
                   sessions.data.map((s) => (
                     <div
@@ -465,6 +468,16 @@ export default function AdminAcademicsPage() {
                   ))
                 )}
               </CardContent>
+              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <ListPagination
+                  page={sessions.page}
+                  totalPages={sessions.totalPages}
+                  total={sessions.total}
+                  pageSize={sessions.pageSize}
+                  onPageChange={sessions.setPage}
+                  loading={sessions.loading}
+                />
+              </div>
             </Card>
           ) : null}
 
@@ -501,6 +514,7 @@ export default function AdminAcademicsPage() {
                 pageSize={classes.pageSize}
                 onPageChange={classes.setPage}
                 loading={classes.loading}
+                showPagination={false}
               />
               <CardContent className="p-0">
                 {classes.loading ? (
@@ -508,52 +522,60 @@ export default function AdminAcademicsPage() {
                 ) : classes.errorMsg ? (
                   <div className="p-4"><ErrorBanner title="Could not load classes" message={classes.errorMsg} onRetry={classes.reload} /></div>
                 ) : classes.data.length === 0 ? (
-                  <div className="p-4"><EmptyState title="No classes" description="Create classes and sections for student enrollments." /></div>
+                  <div className="p-4"><EmptyState variant="plain" title="No classes" description="Create classes and sections for student enrollments." /></div>
                 ) : (
-                  <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Class</th>
-                          <th className="px-4 py-3">Grade</th>
-                          <th className="px-4 py-3">Section</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                        {classes.data.map((c) => (
-                          <tr key={c.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{c.name}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{c.gradeLevel}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{c.section || '—'}</td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="inline-flex items-center gap-2">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    setSelectedCurriculumClassId(c.id);
-                                    setActiveTab('curriculum');
-                                  }}
-                                >
-                                  Curriculum
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => setClassDialog({ mode: 'edit', item: c })}
-                                >
-                                  Edit
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table variant="plain">
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                        <TableHead>Class</TableHead>
+                        <TableHead>Grade</TableHead>
+                        <TableHead>Section</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {classes.data.map((c) => (
+                        <TableRow key={c.id}>
+                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{c.name}</TableCell>
+                          <TableCell className="tabular-nums">{c.gradeLevel}</TableCell>
+                          <TableCell>{c.section || '—'}</TableCell>
+                          <TableCell className="text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedCurriculumClassId(c.id);
+                                  setActiveTab('curriculum');
+                                }}
+                              >
+                                Curriculum
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setClassDialog({ mode: 'edit', item: c })}
+                              >
+                                Edit
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
+              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <ListPagination
+                  page={classes.page}
+                  totalPages={classes.totalPages}
+                  total={classes.total}
+                  pageSize={classes.pageSize}
+                  onPageChange={classes.setPage}
+                  loading={classes.loading}
+                />
+              </div>
             </Card>
           ) : null}
 
@@ -578,6 +600,7 @@ export default function AdminAcademicsPage() {
                 pageSize={subjects.pageSize}
                 onPageChange={subjects.setPage}
                 loading={subjects.loading}
+                showPagination={false}
               />
               <CardContent className="p-0">
                 {subjects.loading ? (
@@ -585,38 +608,46 @@ export default function AdminAcademicsPage() {
                 ) : subjects.errorMsg ? (
                   <div className="p-4"><ErrorBanner title="Could not load subjects" message={subjects.errorMsg} onRetry={subjects.reload} /></div>
                 ) : subjects.data.length === 0 ? (
-                  <div className="p-4"><EmptyState title="No subjects" description="Create master subjects to map them to classes." /></div>
+                  <div className="p-4"><EmptyState variant="plain" title="No subjects" description="Create master subjects to map them to classes." /></div>
                 ) : (
-                  <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Code</th>
-                          <th className="px-4 py-3">Name</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                        {subjects.data.map((sub) => (
-                          <tr key={sub.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{sub.code}</td>
-                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{sub.name}</td>
-                            <td className="px-4 py-3 text-right">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setSubjectDialog({ mode: 'edit', item: sub })}
-                              >
-                                Edit
-                              </Button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table variant="plain">
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                        <TableHead>Code</TableHead>
+                        <TableHead>Name</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {subjects.data.map((sub) => (
+                        <TableRow key={sub.id}>
+                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{sub.code}</TableCell>
+                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{sub.name}</TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setSubjectDialog({ mode: 'edit', item: sub })}
+                            >
+                              Edit
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
+              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <ListPagination
+                  page={subjects.page}
+                  totalPages={subjects.totalPages}
+                  total={subjects.total}
+                  pageSize={subjects.pageSize}
+                  onPageChange={subjects.setPage}
+                  loading={subjects.loading}
+                />
+              </div>
             </Card>
           ) : null}
 
@@ -740,6 +771,7 @@ export default function AdminAcademicsPage() {
 
                 {!effectiveCurriculumClassId || !effectiveCurriculumSessionId ? (
                   <EmptyState
+                    variant="plain"
                     title="Select session and class"
                     description="Create at least one academic session and class first to configure curriculum subjects."
                   />
@@ -753,22 +785,23 @@ export default function AdminAcademicsPage() {
                   />
                 ) : classSubjects.data.length === 0 ? (
                   <EmptyState
+                    variant="plain"
                     title="No subjects mapped"
                     description="Assign master subjects above to enable period attendance, exams, and timetable slots for this class."
                   />
                 ) : (
-                  <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Code</th>
-                          <th className="px-4 py-3">Subject</th>
-                          <th className="px-4 py-3">Session</th>
-                          <th className="px-4 py-3">Assigned Teacher</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                  <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                          <TableHead>Code</TableHead>
+                          <TableHead>Subject</TableHead>
+                          <TableHead>Session</TableHead>
+                          <TableHead>Assigned Teacher</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {classSubjects.data.map((m) => {
                           const subjectAssignments = assignmentsBySubjectId.get(m.subjectId) || [];
                           const primaryAssignment = subjectAssignments[0] || null;
@@ -778,17 +811,17 @@ export default function AdminAcademicsPage() {
                           const busy = teacherBusySubject === m.subjectId;
 
                           return (
-                            <tr key={m.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
+                            <TableRow key={m.id}>
+                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
                                 {m.subjectCode || '—'}
-                              </td>
-                              <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
+                              </TableCell>
+                              <TableCell className="font-medium text-slate-900 dark:text-slate-100">
                                 {m.subjectName || m.subjectId}
-                              </td>
-                              <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
+                              </TableCell>
+                              <TableCell className="text-slate-600 dark:text-slate-400">
                                 {m.academicSessionName || m.academicSessionId}
-                              </td>
-                              <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
+                              </TableCell>
+                              <TableCell className="text-slate-600 dark:text-slate-400">
                                 {primaryAssignment && !isEditingTeacher ? (
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     {subjectAssignments.length > 1 ? (
@@ -888,8 +921,8 @@ export default function AdminAcademicsPage() {
                                     ) : null}
                                   </div>
                                 )}
-                              </td>
-                              <td className="px-4 py-3 text-right">
+                              </TableCell>
+                              <TableCell className="text-right">
                                 <Button
                                   variant="destructive"
                                   size="sm"
@@ -898,12 +931,12 @@ export default function AdminAcademicsPage() {
                                 >
                                   {removingKey === m.id ? 'Removing…' : 'Remove'}
                                 </Button>
-                              </td>
-                            </tr>
+                              </TableCell>
+                            </TableRow>
                           );
                         })}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   </div>
                 )}
               </CardContent>

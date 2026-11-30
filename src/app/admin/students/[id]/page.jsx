@@ -8,6 +8,7 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
 import { EntityFilesPanel } from '@/components/files/entity-files-panel';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -18,6 +19,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { useSession } from '@/lib/auth/use-session';
@@ -164,21 +166,21 @@ export default function AdminStudentDetailPage() {
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={sessionError || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -340,38 +342,63 @@ export default function AdminStudentDetailPage() {
                 <StatCard title="Enrollments" value={String(student.enrollments?.length || 0)} subtitle="All sessions" />
               </div>
 
-              <Card>
-                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
-                  <div className="flex items-center gap-4">
-                    {student.photoFileId && !photoBroken ? (
-                      <img
-                        src={`/api/v1/files/${student.photoFileId}`}
-                        alt={`${student.fullName} profile`}
-                        onError={() => setPhotoBroken(true)}
-                        className="h-14 w-14 shrink-0 rounded-full border border-slate-200 object-cover dark:border-slate-700"
-                      />
-                    ) : null}
-                    <div>
-                      <CardTitle className="flex flex-wrap items-center gap-2">
-                        {student.fullName}
-                        <Badge variant={statusVariant(student.lifecycleStatus)}>{student.lifecycleStatus}</Badge>
-                      </CardTitle>
-                      <CardDescription>Permanent student profile.</CardDescription>
+              <div className="grid gap-3.5 sm:gap-6 lg:grid-cols-2 lg:items-start">
+                <Card>
+                  <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
+                    <div className="flex items-center gap-4">
+                      {student.photoFileId && !photoBroken ? (
+                        <img
+                          src={`/api/v1/files/${student.photoFileId}`}
+                          alt={`${student.fullName} profile`}
+                          onError={() => setPhotoBroken(true)}
+                          className="h-14 w-14 shrink-0 rounded-full border border-slate-200 object-cover dark:border-slate-700"
+                        />
+                      ) : null}
+                      <div>
+                        <CardTitle className="flex flex-wrap items-center gap-2">
+                          {student.fullName}
+                          <Badge variant={statusVariant(student.lifecycleStatus)}>{student.lifecycleStatus}</Badge>
+                        </CardTitle>
+                        <CardDescription>Permanent student profile.</CardDescription>
+                      </div>
                     </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4 lg:grid-cols-3">
-                  <Field label="Date of Birth" value={student.dateOfBirth} />
-                  <Field label="Gender" value={student.gender} />
-                  <Field label="Blood Group" value={student.bloodGroup} />
-                  <Field label="Contact Phone" value={student.contactPhone} mono />
-                  <Field label="Admission Date" value={student.admissionDate} mono />
-                  <Field label="Emergency Contact" value={student.emergencyContactName} sub={student.emergencyContactPhone} />
-                  <Field label="Linked User ID" value={student.userId} mono />
-                  <Field label="Photo File ID" value={student.photoFileId} mono />
-                  <Field label="Residential Address" value={student.residentialAddress} className="sm:col-span-2 lg:col-span-3" />
-                </CardContent>
-              </Card>
+                  </CardHeader>
+                  <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4 lg:grid-cols-2">
+                    <Field label="Date of Birth" value={student.dateOfBirth} />
+                    <Field label="Gender" value={student.gender} />
+                    <Field label="Blood Group" value={student.bloodGroup} />
+                    <Field label="Contact Phone" value={student.contactPhone} mono />
+                    <Field label="Admission Date" value={student.admissionDate} mono />
+                    <Field label="Emergency Contact" value={student.emergencyContactName} sub={student.emergencyContactPhone} />
+                    <Field label="Linked User ID" value={student.userId} mono />
+                    <Field label="Photo File ID" value={student.photoFileId} mono />
+                    <Field label="Residential Address" value={student.residentialAddress} className="sm:col-span-2 lg:col-span-2" />
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Lifecycle &amp; Archival</CardTitle>
+                    <CardDescription>
+                      Change lifecycle status (ACTIVE, INACTIVE, ALUMNI, LEFT) without deleting academic or finance history.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end lg:flex-wrap">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="lifecycle">Status</Label>
+                      <Select id="lifecycle" value={lifecycle} onChange={(e) => setLifecycle(e.target.value)} className="h-9 w-full sm:w-48">
+                        {LIFECYCLE_STATUSES.map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </Select>
+                    </div>
+                    <Button onClick={handleLifecycleSave} disabled={saving || !lifecycle || lifecycle === student.lifecycleStatus}>
+                      {saving ? 'Saving…' : 'Update Status'}
+                    </Button>
+                    {saveError ? <p className="text-sm text-rose-600 dark:text-rose-400">{saveError}</p> : null}
+                  </CardContent>
+                </Card>
+              </div>
 
               <EntityFilesPanel
                 ownerEntityType="STUDENT"
@@ -382,29 +409,6 @@ export default function AdminStudentDetailPage() {
                 allowDelete
                 onPhotoUpdated={handlePhotoUpdated}
               />
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Lifecycle &amp; Archival</CardTitle>
-                  <CardDescription>
-                    Change lifecycle status (ACTIVE, INACTIVE, ALUMNI, LEFT) without deleting academic or finance history.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="lifecycle">Status</Label>
-                    <Select id="lifecycle" value={lifecycle} onChange={(e) => setLifecycle(e.target.value)} className="h-9 w-full sm:w-48">
-                      {LIFECYCLE_STATUSES.map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </Select>
-                  </div>
-                  <Button onClick={handleLifecycleSave} disabled={saving || !lifecycle || lifecycle === student.lifecycleStatus}>
-                    {saving ? 'Saving…' : 'Update Status'}
-                  </Button>
-                  {saveError ? <p className="text-sm text-rose-600 dark:text-rose-400">{saveError}</p> : null}
-                </CardContent>
-              </Card>
 
               <Card>
                 <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -419,51 +423,49 @@ export default function AdminStudentDetailPage() {
                 <CardContent className="p-0">
                   {!student.enrollments || student.enrollments.length === 0 ? (
                     <div className="p-4">
-                      <EmptyState title="No enrollments" description="Use Enroll in Session to place this student in a class." />
+                      <EmptyState variant="plain" title="No enrollments" description="Use Enroll in Session to place this student in a class." />
                     </div>
                   ) : (
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-full border-collapse text-left text-sm">
-                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                          <tr>
-                            <th className="px-4 py-3">Academic Session</th>
-                            <th className="px-4 py-3">Class</th>
-                            <th className="px-4 py-3">Roll</th>
-                            <th className="px-4 py-3">Start</th>
-                            <th className="px-4 py-3">End</th>
-                            <th className="px-4 py-3">Status</th>
-                            <th className="px-4 py-3 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                          {student.enrollments.map((e) => (
-                            <tr key={e.id}>
-                              <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-200">
-                                {sessionLabel(e.academicSessionId)}
-                              </td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{classLabel(e.classId)}</td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{e.rollNumber || '—'}</td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{e.startDate || '—'}</td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{e.endDate || '—'}</td>
-                              <td className="px-4 py-3">
-                                <Badge variant={e.enrollmentStatus === 'ACTIVE' ? 'success' : 'default'}>
-                                  {e.enrollmentStatus}
-                                </Badge>
-                              </td>
-                              <td className="px-4 py-3 text-right">
-                                {e.enrollmentStatus === 'ACTIVE' ? (
-                                  <Button variant="outline" size="sm" onClick={() => setPromoteTarget(e)}>
-                                    Promote / Repeat
-                                  </Button>
-                                ) : (
-                                  <span className="text-xs text-slate-400">Closed</span>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Academic Session</TableHead>
+                          <TableHead>Class</TableHead>
+                          <TableHead>Roll</TableHead>
+                          <TableHead>Start</TableHead>
+                          <TableHead>End</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {student.enrollments.map((e) => (
+                          <TableRow key={e.id}>
+                            <TableCell className="font-medium text-slate-800 dark:text-slate-200">
+                              {sessionLabel(e.academicSessionId)}
+                            </TableCell>
+                            <TableCell>{classLabel(e.classId)}</TableCell>
+                            <TableCell>{e.rollNumber || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{e.startDate || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{e.endDate || '—'}</TableCell>
+                            <TableCell>
+                              <Badge variant={e.enrollmentStatus === 'ACTIVE' ? 'success' : 'default'}>
+                                {e.enrollmentStatus}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              {e.enrollmentStatus === 'ACTIVE' ? (
+                                <Button variant="outline" size="sm" onClick={() => setPromoteTarget(e)}>
+                                  Promote / Repeat
+                                </Button>
+                              ) : (
+                                <span className="text-xs text-slate-400">Closed</span>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   )}
                 </CardContent>
               </Card>
@@ -486,76 +488,74 @@ export default function AdminStudentDetailPage() {
                   ) : null}
                   {!student.guardians || student.guardians.length === 0 ? (
                     <div className="p-4">
-                      <EmptyState title="No guardians linked" description="Click Link Guardian to connect a parent profile." />
+                      <EmptyState variant="plain" title="No guardians linked" description="Click Link Guardian to connect a parent profile." />
                     </div>
                   ) : (
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-full border-collapse text-left text-sm">
-                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                          <tr>
-                            <th className="px-4 py-3">Name</th>
-                            <th className="px-4 py-3">Phone</th>
-                            <th className="px-4 py-3">Relationship</th>
-                            <th className="px-4 py-3">Primary</th>
-                            <th className="px-4 py-3">Verification</th>
-                            <th className="px-4 py-3 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                          {student.guardians.map((g) => {
-                            const busy = guardianBusyId === g.linkId;
-                            const isVerified = g.verificationStatus === 'VERIFIED';
-                            return (
-                              <tr key={g.linkId}>
-                                <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{g.fullName || '—'}</td>
-                                <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{g.phoneNormalized || '—'}</td>
-                                <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{g.relationshipType || '—'}</td>
-                                <td className="px-4 py-3">
-                                  <Badge variant={g.isPrimary ? 'info' : 'default'}>{g.isPrimary ? 'Primary' : 'Secondary'}</Badge>
-                                </td>
-                                <td className="px-4 py-3">
-                                  <Badge variant={isVerified ? 'success' : 'warning'}>{g.verificationStatus}</Badge>
-                                </td>
-                                <td className="px-4 py-3 text-right">
-                                  <div className="flex flex-wrap justify-end gap-1.5">
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={busy}
-                                      onClick={() =>
-                                        handleUpdateGuardianLink(g, {
-                                          verificationStatus: isVerified ? 'PENDING' : 'VERIFIED',
-                                        })
-                                      }
-                                    >
-                                      {isVerified ? 'Set Pending' : 'Verify'}
-                                    </Button>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={busy}
-                                      onClick={() =>
-                                        handleUpdateGuardianLink(g, { isPrimary: !g.isPrimary })
-                                      }
-                                    >
-                                      {g.isPrimary ? 'Unset Primary' : 'Make Primary'}
-                                    </Button>
-                                    <Button
-                                      variant="destructive"
-                                      size="sm"
-                                      disabled={busy}
-                                      onClick={() => handleUnlinkGuardian(g)}
-                                    >
-                                      Unlink
-                                    </Button>
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Name</TableHead>
+                          <TableHead>Phone</TableHead>
+                          <TableHead>Relationship</TableHead>
+                          <TableHead>Primary</TableHead>
+                          <TableHead>Verification</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {student.guardians.map((g) => {
+                          const busy = guardianBusyId === g.linkId;
+                          const isVerified = g.verificationStatus === 'VERIFIED';
+                          return (
+                            <TableRow key={g.linkId}>
+                              <TableCell className="font-medium text-slate-900 dark:text-slate-100">{g.fullName || '—'}</TableCell>
+                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{g.phoneNormalized || '—'}</TableCell>
+                              <TableCell>{g.relationshipType || '—'}</TableCell>
+                              <TableCell className={g.isPrimary ? 'font-medium text-slate-900 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}>
+                                {g.isPrimary ? 'Primary' : 'Secondary'}
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={isVerified ? 'success' : 'warning'}>{g.verificationStatus}</Badge>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <div className="flex flex-wrap justify-end gap-1.5">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      handleUpdateGuardianLink(g, {
+                                        verificationStatus: isVerified ? 'PENDING' : 'VERIFIED',
+                                      })
+                                    }
+                                  >
+                                    {isVerified ? 'Set Pending' : 'Verify'}
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      handleUpdateGuardianLink(g, { isPrimary: !g.isPrimary })
+                                    }
+                                  >
+                                    {g.isPrimary ? 'Unset Primary' : 'Make Primary'}
+                                  </Button>
+                                  <Button
+                                    variant="destructive"
+                                    size="sm"
+                                    disabled={busy}
+                                    onClick={() => handleUnlinkGuardian(g)}
+                                  >
+                                    Unlink
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
                   )}
                 </CardContent>
               </Card>

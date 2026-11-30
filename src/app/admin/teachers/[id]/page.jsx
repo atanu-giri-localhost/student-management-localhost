@@ -8,6 +8,7 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
 import { EntityFilesPanel } from '@/components/files/entity-files-panel';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -18,6 +19,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToastBanner, useToastState } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
@@ -141,17 +143,17 @@ export default function AdminTeacherDetailPage() {
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -196,7 +198,11 @@ export default function AdminTeacherDetailPage() {
       >
         <div className="space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <SectionHeader title="Teacher Detail" description="Profile, R2 photo/documents, and session-scoped class assignments." />
+            <SectionHeader
+              title="Teacher Detail"
+              description="Profile, R2 photo/documents, and session-scoped class assignments."
+              className="lg:mb-0 lg:border-b-0 lg:pb-0"
+            />
             <div className="flex shrink-0 items-center gap-3">
               {canManage && teacher ? (
                 <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit Profile</Button>
@@ -297,50 +303,47 @@ export default function AdminTeacherDetailPage() {
                   {filteredAssignments.length === 0 ? (
                     <div className="p-4">
                       <EmptyState
+                        variant="plain"
                         title="No assignments"
                         description="Use Assign Class & Subject above to map this teacher to classes and subjects."
                       />
                     </div>
                   ) : (
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-full border-collapse text-left text-sm">
-                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                          <tr>
-                            <th className="px-4 py-3">Session</th>
-                            <th className="px-4 py-3">Class</th>
-                            <th className="px-4 py-3">Subject</th>
-                            <th className="px-4 py-3">Responsibility</th>
-                            <th className="px-4 py-3 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                          {filteredAssignments.map((a) => (
-                            <tr key={a.id}>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{sessionLabel(a.academicSessionId)}</td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{classLabel(a.classId)}</td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{subjectLabel(a.subjectId)}</td>
-                              <td className="px-4 py-3">
-                                <Badge variant={a.responsibilityCategory === 'CLASS_TEACHER' ? 'success' : 'info'}>
-                                  {a.responsibilityCategory}
-                                </Badge>
-                              </td>
-                              <td className="px-4 py-3 text-right">
-                                {canManage ? (
-                                  <Button
-                                    variant="destructive"
-                                    size="sm"
-                                    disabled={removingId === a.id}
-                                    onClick={() => handleRemoveAssignment(a.id)}
-                                  >
-                                    {removingId === a.id ? 'Removing…' : 'Remove'}
-                                  </Button>
-                                ) : null}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Session</TableHead>
+                          <TableHead>Class</TableHead>
+                          <TableHead>Subject</TableHead>
+                          <TableHead>Responsibility</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredAssignments.map((a) => (
+                          <TableRow key={a.id}>
+                            <TableCell>{sessionLabel(a.academicSessionId)}</TableCell>
+                            <TableCell>{classLabel(a.classId)}</TableCell>
+                            <TableCell>{subjectLabel(a.subjectId)}</TableCell>
+                            <TableCell className={a.responsibilityCategory === 'CLASS_TEACHER' ? 'font-medium text-slate-800 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'}>
+                              {a.responsibilityCategory}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              {canManage ? (
+                                <Button
+                                  variant="destructive"
+                                  size="sm"
+                                  disabled={removingId === a.id}
+                                  onClick={() => handleRemoveAssignment(a.id)}
+                                >
+                                  {removingId === a.id ? 'Removing…' : 'Remove'}
+                                </Button>
+                              ) : null}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   )}
                 </CardContent>
               </Card>

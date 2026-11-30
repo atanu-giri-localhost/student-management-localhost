@@ -6,10 +6,12 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChildSwitcher } from '@/components/parent/child-switcher';
 import { useSession } from '@/lib/auth/use-session';
 import { useParentChildren, childId } from '@/lib/auth/use-parent-children';
@@ -65,17 +67,17 @@ export default function ParentAttendancePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -119,15 +121,14 @@ export default function ParentAttendancePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader className="hidden sm:flex" title="Attendance" description="Attendance records for your verified children." />
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
 
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-2">
           <StatCard title="Records" value={dataLoading ? '…' : String(total)} subtitle="Loaded total" />
           <StatCard title="Shown" value={dataLoading ? '…' : String(records.length)} subtitle="Latest 100" />
-          <StatCard title="Source" value="D1" subtitle="DB_ATTENDANCE" />
         </div>
 
         <Card>
@@ -139,7 +140,7 @@ export default function ParentAttendancePage() {
             {childrenLoading ? (
               <LoadingSkeleton rows={2} />
             ) : children.length === 0 ? (
-              <EmptyState title="No verified children" description="Contact the administration to link and verify your child's profile." />
+              <EmptyState variant="plain" title="No verified children" description="Contact the administration to link and verify your child's profile." />
             ) : (
               <>
                 <ChildSwitcher items={children} value={effectiveId} onChange={setSelectedId} />
@@ -148,28 +149,30 @@ export default function ParentAttendancePage() {
                 ) : dataLoading ? (
                   <LoadingSkeleton rows={4} />
                 ) : records.length === 0 ? (
-                  <EmptyState title="No attendance records" description="Attendance will appear once your child's classes are marked." />
+                  <EmptyState variant="plain" title="No attendance records" description="Attendance will appear once your child's classes are marked." />
                 ) : (
-                  <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Date</th>
-                          <th className="px-4 py-3">Type</th>
-                          <th className="px-4 py-3">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                        {records.map((rec) => (
-                          <tr key={rec.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{rec.attendanceDate || rec.date || '—'}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{rec.registerType || 'DAILY'}</td>
-                            <td className="px-4 py-3"><Badge variant={STATUS_VARIANT[rec.status] || 'default'}>{rec.status || '—'}</Badge></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table variant="default">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {records.map((rec) => (
+                        <TableRow key={rec.id}>
+                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                            {rec.attendanceDate || rec.date || '—'}
+                          </TableCell>
+                          <TableCell>{rec.registerType || 'DAILY'}</TableCell>
+                          <TableCell>
+                            <Badge variant={STATUS_VARIANT[rec.status] || 'default'}>{rec.status || '—'}</Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </>
             )}

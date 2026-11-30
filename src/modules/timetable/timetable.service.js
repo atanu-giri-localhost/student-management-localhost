@@ -1,6 +1,5 @@
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso, todayIsoDate } from '@/lib/dates/format';
-import { recordBestEffortAudit } from '@/modules/audit/audit.service';
 import {
   countSlotsReferencingRoom,
   createAcademicCalendarEntry,
@@ -399,12 +398,11 @@ export async function getRoomByIdService(dbTimetable, roomId) {
  * Create a new room.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {{ name: string, code: string, capacity?: number | null, floorOrBuilding?: string | null, isActive?: boolean }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
  */
-export async function createRoomService(dbTimetable, workerEnv, actorSession, input, meta = {}) {
+export async function createRoomService(dbTimetable, _workerEnv, _actorSession, input) {
   const id = crypto.randomUUID();
   const createdAt = nowIso();
 
@@ -429,38 +427,24 @@ export async function createRoomService(dbTimetable, workerEnv, actorSession, in
     throw error;
   }
 
-  const created = await findRoomById(dbTimetable, id);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'CREATE',
-    entityType: 'rooms',
-    entityId: id,
-    newValues: created,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-    createdAt,
-  });
-
-  return created;
+  return await findRoomById(dbTimetable, id);
 }
 
 /**
  * Update or soft-deactivate a room.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} roomId
  * @param {{ name?: string, code?: string, capacity?: number | null, floorOrBuilding?: string | null, isActive?: boolean }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
  */
 export async function updateRoomService(
   dbTimetable,
-  workerEnv,
-  actorSession,
+  _workerEnv,
+  _actorSession,
   roomId,
-  input,
-  meta = {}
+  input
 ) {
   const existing = await findRoomById(dbTimetable, roomId);
   if (!existing) {
@@ -487,31 +471,18 @@ export async function updateRoomService(
     throw error;
   }
 
-  const updated = await findRoomById(dbTimetable, roomId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'UPDATE',
-    entityType: 'rooms',
-    entityId: roomId,
-    oldValues: existing,
-    newValues: updated,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return updated;
+  return await findRoomById(dbTimetable, roomId);
 }
 
 /**
  * Delete a room only if no timetable slots reference it. Returns `409 CONFLICT` otherwise.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} roomId
- * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
  */
-export async function deleteRoomService(dbTimetable, workerEnv, actorSession, roomId, meta = {}) {
+export async function deleteRoomService(dbTimetable, _workerEnv, _actorSession, roomId) {
   const existing = await findRoomById(dbTimetable, roomId);
   if (!existing) {
     throw new TimetableServiceError('NOT_FOUND', 'Room not found.', 404);
@@ -527,15 +498,6 @@ export async function deleteRoomService(dbTimetable, workerEnv, actorSession, ro
   }
 
   await deleteRoomById(dbTimetable, roomId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'DELETE',
-    entityType: 'rooms',
-    entityId: roomId,
-    oldValues: existing,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
 
   return { id: roomId, deleted: true };
 }
@@ -582,7 +544,7 @@ export async function getTimetableSlotByIdService(dbTimetable, slotId) {
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {{
  *   academicSessionId: string,
  *   classId: string,
@@ -595,14 +557,12 @@ export async function getTimetableSlotByIdService(dbTimetable, slotId) {
  *   startTime: string,
  *   endTime: string,
  * }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
  */
 export async function createTimetableSlotService(
   dbTimetable,
   workerEnv,
-  actorSession,
-  input,
-  meta = {}
+  _actorSession,
+  input
 ) {
   const { resolvedRoomName } = await validateSlotReferences(dbTimetable, workerEnv, {
     academicSessionId: input.academicSessionId,
@@ -676,16 +636,6 @@ export async function createTimetableSlotService(
   }
 
   const created = (await findTimetableSlotById(dbTimetable, id)) ?? slotRecord;
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'CREATE',
-    entityType: 'timetable_slots',
-    entityId: id,
-    newValues: created,
-    ipAddress: meta.ipAddress ?? meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-    createdAt,
-  });
 
   return { ...created, warnings };
 }
@@ -695,18 +645,16 @@ export async function createTimetableSlotService(
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {string} slotId
  * @param {Record<string, unknown>} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
  */
 export async function updateTimetableSlotService(
   dbTimetable,
   workerEnv,
-  actorSession,
+  _actorSession,
   slotId,
-  input,
-  meta = {}
+  input
 ) {
   const existing = await findTimetableSlotById(dbTimetable, slotId);
   if (!existing) {
@@ -814,16 +762,6 @@ export async function updateTimetableSlotService(
       startTime: nextStartTime,
       endTime: nextEndTime,
     };
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'UPDATE',
-    entityType: 'timetable_slots',
-    entityId: slotId,
-    oldValues: existing,
-    newValues: updated,
-    ipAddress: meta.ipAddress ?? meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
 
   return { ...updated, warnings };
 }
@@ -832,17 +770,15 @@ export async function updateTimetableSlotService(
  * Delete a timetable slot.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} slotId
- * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
  */
 export async function deleteTimetableSlotService(
   dbTimetable,
-  workerEnv,
-  actorSession,
-  slotId,
-  meta = {}
+  _workerEnv,
+  _actorSession,
+  slotId
 ) {
   const existing = await findTimetableSlotById(dbTimetable, slotId);
   if (!existing) {
@@ -850,15 +786,6 @@ export async function deleteTimetableSlotService(
   }
 
   await deleteTimetableSlotById(dbTimetable, slotId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'DELETE',
-    entityType: 'timetable_slots',
-    entityId: slotId,
-    oldValues: existing,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
 
   return { id: slotId, deleted: true };
 }
@@ -1042,16 +969,14 @@ export async function getAcademicCalendarEntryByIdService(dbTimetable, entryId) 
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {{ academicSessionId: string, calendarDate: string, dayType: string, title: string, notes?: string | null }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
  */
 export async function createAcademicCalendarEntryService(
   dbTimetable,
   workerEnv,
-  actorSession,
-  input,
-  meta = {}
+  _actorSession,
+  input
 ) {
   await assertAcademicSessionExists(workerEnv, input.academicSessionId);
 
@@ -1079,38 +1004,24 @@ export async function createAcademicCalendarEntryService(
     throw error;
   }
 
-  const created = await findAcademicCalendarEntryById(dbTimetable, id);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'CREATE',
-    entityType: 'academic_calendar',
-    entityId: id,
-    newValues: created,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-    createdAt,
-  });
-
-  return created;
+  return await findAcademicCalendarEntryById(dbTimetable, id);
 }
 
 /**
  * Update an academic calendar entry.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} entryId
  * @param {{ calendarDate?: string, dayType?: string, title?: string, notes?: string | null }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
  */
 export async function updateAcademicCalendarEntryService(
   dbTimetable,
-  workerEnv,
-  actorSession,
+  _workerEnv,
+  _actorSession,
   entryId,
-  input,
-  meta = {}
+  input
 ) {
   const existing = await findAcademicCalendarEntryById(dbTimetable, entryId);
   if (!existing) {
@@ -1135,36 +1046,22 @@ export async function updateAcademicCalendarEntryService(
     throw error;
   }
 
-  const updated = await findAcademicCalendarEntryById(dbTimetable, entryId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'UPDATE',
-    entityType: 'academic_calendar',
-    entityId: entryId,
-    oldValues: existing,
-    newValues: updated,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
-
-  return updated;
+  return await findAcademicCalendarEntryById(dbTimetable, entryId);
 }
 
 /**
  * Delete an academic calendar entry.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} entryId
- * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
  */
 export async function deleteAcademicCalendarEntryService(
   dbTimetable,
-  workerEnv,
-  actorSession,
-  entryId,
-  meta = {}
+  _workerEnv,
+  _actorSession,
+  entryId
 ) {
   const existing = await findAcademicCalendarEntryById(dbTimetable, entryId);
   if (!existing) {
@@ -1172,15 +1069,6 @@ export async function deleteAcademicCalendarEntryService(
   }
 
   await deleteAcademicCalendarEntryById(dbTimetable, entryId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession?.userId ?? null,
-    action: 'DELETE',
-    entityType: 'academic_calendar',
-    entityId: entryId,
-    oldValues: existing,
-    ipAddress: meta.clientIp ?? null,
-    requestId: meta.requestId ?? null,
-  });
 
   return { id: entryId, deleted: true };
 }

@@ -135,9 +135,9 @@ export async function findRolesByNames(db, roleNames) {
 }
 
 /**
- * Atomically create user, role assignments, and audit log row.
+ * Atomically create user and role assignments.
  */
-export async function createUserBatch(db, { user, userRoleRows, auditStatement }) {
+export async function createUserBatch(db, { user, userRoleRows }) {
   const statements = [
     db
       .prepare(
@@ -150,18 +150,17 @@ export async function createUserBatch(db, { user, userRoleRows, auditStatement }
         .prepare('INSERT INTO user_roles (id, user_id, role_id, created_at) VALUES (?, ?, ?, ?)')
         .bind(ur.id, user.id, ur.roleId, user.createdAt)
     ),
-    auditStatement,
   ];
 
   return await db.batch(statements);
 }
 
 /**
- * Atomically update user profile fields, optionally replace roles, revoke sessions, and write audit log.
+ * Atomically update user profile fields, optionally replace roles, and revoke sessions.
  */
 export async function updateUserAndRolesBatch(
   db,
-  { userId, phoneNormalized, email, hasEmail, newRoleRows, shouldRevokeSessions, nowIso, auditStatement }
+  { userId, phoneNormalized, email, hasEmail, newRoleRows, shouldRevokeSessions, nowIso }
 ) {
   const statements = [];
 
@@ -202,32 +201,29 @@ export async function updateUserAndRolesBatch(
     );
   }
 
-  statements.push(auditStatement);
   return await db.batch(statements);
 }
 
 /**
- * Atomically deactivate a user account, revoke all active sessions, and write audit log.
+ * Atomically deactivate a user account and revoke all active sessions.
  */
-export async function deactivateUserBatch(db, { userId, nowIso, auditStatement }) {
+export async function deactivateUserBatch(db, { userId, nowIso }) {
   return await db.batch([
     db.prepare('UPDATE users SET is_active = 0, updated_at = ? WHERE id = ?').bind(nowIso, userId),
     db
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
       .bind(nowIso, userId),
-    auditStatement,
   ]);
 }
 
 /**
- * Reactivate a previously deactivated user and persist the `audit_outbox` event atomically.
+ * Reactivate a previously deactivated user.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
- * @param {{ userId: string, nowIso: string, auditStatement: import('@cloudflare/workers-types').D1PreparedStatement }} params
+ * @param {{ userId: string, nowIso: string }} params
  */
-export async function reactivateUserBatch(db, { userId, nowIso, auditStatement }) {
+export async function reactivateUserBatch(db, { userId, nowIso }) {
   return await db.batch([
     db.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').bind(nowIso, userId),
-    auditStatement,
   ]);
 }

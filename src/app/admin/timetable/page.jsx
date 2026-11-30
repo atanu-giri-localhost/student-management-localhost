@@ -5,7 +5,8 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
-import { ListControls } from '@/components/layout/list-controls';
+import { ListControls, ListPagination } from '@/components/layout/list-controls';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -17,6 +18,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToastBanner, useToastState } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
@@ -99,6 +101,53 @@ export default function AdminTimetablePage() {
   const [matrixError, setMatrixError] = useState('');
   const [slotDialog, setSlotDialog] = useState(null); // { mode: 'create' | 'edit', slot?, preset? }
 
+  const resolvedTeacherMap = useMemo(() => {
+    const map = { ...teacherMap };
+    for (const slot of matrixSlots) {
+      if (slot.teacherProfileId && !map[slot.teacherProfileId]) {
+        map[slot.teacherProfileId] =
+          slot.teacher?.fullName ||
+          slot.teacherName ||
+          `${slot.teacherProfileId.slice(0, 8)}…`;
+      }
+    }
+    return map;
+  }, [teacherMap, matrixSlots]);
+
+  const resolvedRoomMap = useMemo(() => {
+    const map = { ...roomMap };
+    for (const slot of matrixSlots) {
+      if (slot.roomId && !map[slot.roomId]) {
+        map[slot.roomId] = slot.roomName || `${slot.roomId.slice(0, 8)}…`;
+      }
+    }
+    return map;
+  }, [roomMap, matrixSlots]);
+
+  const resolvedClassMap = useMemo(() => {
+    const map = { ...classMap };
+    for (const slot of matrixSlots) {
+      if (slot.classId && !map[slot.classId]) {
+        map[slot.classId] = slot.classInfo
+          ? `${slot.classInfo.name}${slot.classInfo.section ? ` - ${slot.classInfo.section}` : ''}`
+          : `${slot.classId.slice(0, 8)}…`;
+      }
+    }
+    return map;
+  }, [classMap, matrixSlots]);
+
+  const resolvedSubjectMap = useMemo(() => {
+    const map = { ...subjectMap };
+    for (const slot of matrixSlots) {
+      if (slot.subjectId && !map[slot.subjectId]) {
+        map[slot.subjectId] = slot.subject
+          ? { name: slot.subject.name, code: slot.subject.code }
+          : { name: `${slot.subjectId.slice(0, 8)}…`, code: null };
+      }
+    }
+    return map;
+  }, [subjectMap, matrixSlots]);
+
   // Session-wide slots to detect cross-class room overlap warnings per SUB-TT-01
   const sessionSlots = useApiList(
     isAuthorized && effectiveSessionId
@@ -165,7 +214,7 @@ export default function AdminTimetablePage() {
       );
       if (roomMatches.length > 0) {
         const classNames = roomMatches
-          .map((m) => classMap[m.classId] || m.classId.slice(0, 8))
+          .map((m) => classMap[m.classId] || (m.classId ? `${m.classId.slice(0, 8)}…` : 'Unknown'))
           .join(', ');
         warnings[slot.id] = [`Room shared with ${classNames}`];
       }
@@ -250,17 +299,17 @@ export default function AdminTimetablePage() {
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -289,7 +338,7 @@ export default function AdminTimetablePage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6">
+        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
           <SectionHeader className="hidden sm:flex"
             title="Timetable & Academic Calendar"
             description="Configure weekly Mon–Sat schedules with conflict detection, manage rooms, and maintain holiday calendars."
@@ -335,7 +384,7 @@ export default function AdminTimetablePage() {
                 <div>
                   <CardTitle>Weekly Timetable Matrix</CardTitle>
                   <CardDescription>
-                    Click any slot card to edit or delete, or click + Add in an empty cell. Class &amp; teacher overlaps block (`409`); room overlaps warn (`SUB-TT-01`).
+                    Click any slot card to edit or delete, or click + Add in an empty cell. Class and teacher time conflicts are blocked; room overlaps show a warning.
                   </CardDescription>
                 </div>
                 <Button
@@ -398,7 +447,15 @@ export default function AdminTimetablePage() {
                 {todayCalEntry ? (
                   <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-800/50">
                     <span className="font-semibold text-slate-700 dark:text-slate-300">Today ({todayCalEntry.calendarDate}):</span>
-                    <Badge variant={todayCalEntry.dayType === 'HOLIDAY' ? 'warning' : 'info'}>{todayCalEntry.dayType}</Badge>
+                    {todayCalEntry.dayType === 'HOLIDAY' || todayCalEntry.dayType === 'EXAM_DAY' ? (
+                      <Badge variant={todayCalEntry.dayType === 'HOLIDAY' ? 'warning' : 'danger'}>
+                        {todayCalEntry.dayType}
+                      </Badge>
+                    ) : (
+                      <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                        {todayCalEntry.dayType}
+                      </span>
+                    )}
                     <span className="text-slate-600 dark:text-slate-400">{todayCalEntry.title}</span>
                   </div>
                 ) : null}
@@ -408,14 +465,14 @@ export default function AdminTimetablePage() {
                 ) : matrixError ? (
                   <ErrorBanner title="Could not load timetable" message={matrixError} onRetry={loadMatrix} />
                 ) : !effectiveSessionId || (viewBy === 'class' && !effectiveClassId) || (viewBy === 'teacher' && !effectiveTeacherId) ? (
-                  <EmptyState title="Select session and scope" description="Ensure sessions, classes, and teachers exist to manage timetable slots." />
+                  <EmptyState variant="plain" title="Select session and scope" description="Ensure sessions, classes, and teachers exist to manage timetable slots." />
                 ) : (
                   <WeeklyMatrix
                     slots={matrixSlots}
-                    subjectMap={subjectMap}
-                    teacherMap={teacherMap}
-                    classMap={classMap}
-                    roomMap={roomMap}
+                    subjectMap={resolvedSubjectMap}
+                    teacherMap={resolvedTeacherMap}
+                    classMap={resolvedClassMap}
+                    roomMap={resolvedRoomMap}
                     externalWarningsBySlotId={externalWarningsBySlotId}
                     onSlotClick={(slot) => setSlotDialog({ mode: 'edit', slot })}
                     onEmptyCellClick={(cell) =>
@@ -469,6 +526,7 @@ export default function AdminTimetablePage() {
                 pageSize={rooms.pageSize}
                 onPageChange={rooms.setPage}
                 loading={rooms.loading}
+                showPagination={false}
               />
               <CardContent className="p-0">
                 {rooms.loading ? (
@@ -476,52 +534,60 @@ export default function AdminTimetablePage() {
                 ) : rooms.errorMsg ? (
                   <div className="p-4"><ErrorBanner title="Could not load rooms" message={rooms.errorMsg} onRetry={rooms.reload} /></div>
                 ) : rooms.data.length === 0 ? (
-                  <div className="p-4"><EmptyState title="No rooms" description="Add classrooms or labs to assign them to timetable slots." /></div>
+                  <div className="p-4"><EmptyState variant="plain" title="No rooms" description="Add classrooms or labs to assign them to timetable slots." /></div>
                 ) : (
-                  <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Code</th>
-                          <th className="px-4 py-3">Name</th>
-                          <th className="px-4 py-3">Capacity</th>
-                          <th className="px-4 py-3">Floor / Building</th>
-                          <th className="px-4 py-3">Status</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                        {rooms.data.map((r) => (
-                          <tr key={r.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{r.code}</td>
-                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{r.name}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{r.capacity ?? '—'}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{r.floorOrBuilding || '—'}</td>
-                            <td className="px-4 py-3">
-                              <Badge variant={r.isActive ? 'success' : 'default'}>{r.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge>
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="inline-flex items-center gap-2">
-                                <Button variant="outline" size="sm" onClick={() => setRoomDialog({ mode: 'edit', item: r })}>
-                                  Edit
-                                </Button>
-                                <Button
-                                  variant="destructive"
-                                  size="sm"
-                                  disabled={deletingRoomId === r.id}
-                                  onClick={() => handleDeleteRoom(r)}
-                                >
-                                  {deletingRoomId === r.id ? 'Deleting…' : 'Delete'}
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table variant="plain">
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                        <TableHead>Code</TableHead>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Capacity</TableHead>
+                        <TableHead>Floor / Building</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {rooms.data.map((r) => (
+                        <TableRow key={r.id}>
+                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{r.code}</TableCell>
+                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{r.name}</TableCell>
+                          <TableCell className="tabular-nums">{r.capacity ?? '—'}</TableCell>
+                          <TableCell>{r.floorOrBuilding || '—'}</TableCell>
+                          <TableCell>
+                            <Badge variant={r.isActive ? 'success' : 'default'}>{r.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <Button variant="outline" size="sm" onClick={() => setRoomDialog({ mode: 'edit', item: r })}>
+                                Edit
+                              </Button>
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                disabled={deletingRoomId === r.id}
+                                onClick={() => handleDeleteRoom(r)}
+                              >
+                                {deletingRoomId === r.id ? 'Deleting…' : 'Delete'}
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
+              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <ListPagination
+                  page={rooms.page}
+                  totalPages={rooms.totalPages}
+                  total={rooms.total}
+                  pageSize={rooms.pageSize}
+                  onPageChange={rooms.setPage}
+                  loading={rooms.loading}
+                />
+              </div>
             </Card>
           ) : null}
 
@@ -588,6 +654,7 @@ export default function AdminTimetablePage() {
                 pageSize={calendar.pageSize}
                 onPageChange={calendar.setPage}
                 loading={calendar.loading}
+                showPagination={false}
               />
               <CardContent className="p-0">
                 {calendarDateError ? (
@@ -597,56 +664,70 @@ export default function AdminTimetablePage() {
                 ) : calendar.errorMsg ? (
                   <div className="p-4"><ErrorBanner title="Could not load calendar" message={calendar.errorMsg} onRetry={calendar.reload} /></div>
                 ) : calendar.data.length === 0 ? (
-                  <div className="p-4"><EmptyState title="No calendar entries" description="Add holidays, exam days, and special events above." /></div>
+                  <div className="p-4"><EmptyState variant="plain" title="No calendar entries" description="Add holidays, exam days, and special events above." /></div>
                 ) : (
-                  <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Date</th>
-                          <th className="px-4 py-3">Session</th>
-                          <th className="px-4 py-3">Day Type</th>
-                          <th className="px-4 py-3">Title</th>
-                          <th className="px-4 py-3">Notes</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                        {calendar.data.map((c) => (
-                          <tr key={c.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{c.calendarDate}</td>
-                            <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
-                              {sessionMap.get(c.academicSessionId) || c.academicSessionId.slice(0, 8)}
-                            </td>
-                            <td className="px-4 py-3">
-                              <Badge variant={c.dayType === 'HOLIDAY' ? 'warning' : c.dayType === 'EXAM_DAY' ? 'danger' : 'info'}>
+                  <Table variant="plain">
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent dark:hover:bg-transparent">
+                        <TableHead>Date</TableHead>
+                        <TableHead>Session</TableHead>
+                        <TableHead>Day Type</TableHead>
+                        <TableHead>Title</TableHead>
+                        <TableHead>Notes</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {calendar.data.map((c) => (
+                        <TableRow key={c.id}>
+                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{c.calendarDate}</TableCell>
+                          <TableCell className="text-xs text-slate-600 dark:text-slate-400">
+                            {sessionMap.get(c.academicSessionId) || (c.academicSessionId ? `${c.academicSessionId.slice(0, 8)}…` : '—')}
+                          </TableCell>
+                          <TableCell>
+                            {c.dayType === 'HOLIDAY' || c.dayType === 'EXAM_DAY' ? (
+                              <Badge variant={c.dayType === 'HOLIDAY' ? 'warning' : 'danger'}>
                                 {c.dayType}
                               </Badge>
-                            </td>
-                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{c.title || '—'}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{c.notes || '—'}</td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="inline-flex items-center gap-2">
-                                <Button variant="outline" size="sm" onClick={() => setCalendarDialog({ mode: 'edit', item: c })}>
-                                  Edit
-                                </Button>
-                                <Button
-                                  variant="destructive"
-                                  size="sm"
-                                  disabled={deletingCalendarId === c.id}
-                                  onClick={() => handleDeleteCalendarEntry(c)}
-                                >
-                                  {deletingCalendarId === c.id ? 'Deleting…' : 'Delete'}
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                            ) : (
+                              <span className="text-xs text-slate-600 dark:text-slate-400">
+                                {c.dayType}
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{c.title || '—'}</TableCell>
+                          <TableCell>{c.notes || '—'}</TableCell>
+                          <TableCell className="text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <Button variant="outline" size="sm" onClick={() => setCalendarDialog({ mode: 'edit', item: c })}>
+                                Edit
+                              </Button>
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                disabled={deletingCalendarId === c.id}
+                                onClick={() => handleDeleteCalendarEntry(c)}
+                              >
+                                {deletingCalendarId === c.id ? 'Deleting…' : 'Delete'}
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
+              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <ListPagination
+                  page={calendar.page}
+                  totalPages={calendar.totalPages}
+                  total={calendar.total}
+                  pageSize={calendar.pageSize}
+                  onPageChange={calendar.setPage}
+                  loading={calendar.loading}
+                />
+              </div>
             </Card>
           ) : null}
         </div>
@@ -767,7 +848,7 @@ function TimetableSlotDialog({
     mappedSubjects.data.length > 0
       ? mappedSubjects.data.map((m) => ({
           id: m.subjectId,
-          label: `${m.subjectCode || ''} — ${m.subjectName || m.subjectId}`,
+          label: `${m.subjectCode || ''} — ${m.subjectName || `${m.subjectId.slice(0, 8)}…`}`,
         }))
       : [];
   const effectiveSubjectId = subjectId || subjectOptions[0]?.id || '';

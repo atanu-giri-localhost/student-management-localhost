@@ -9,8 +9,8 @@ export const PORTALS = [
     key: 'super_admin',
     label: 'Super Admin',
     title: 'Super Administrator',
-    description: 'Full institutional access including audit logs and user management.',
-    loginDescription: 'Manage users, roles, sessions, audit logs and all institutional settings.',
+    description: 'Full institutional access including user management and settings.',
+    loginDescription: 'Manage users, roles, sessions and all institutional settings.',
     icon: 'admin',
     href: '/login?portal=super_admin',
     accent: {

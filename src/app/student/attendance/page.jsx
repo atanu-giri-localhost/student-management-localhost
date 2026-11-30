@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -84,7 +85,7 @@ function AttendanceCalendar({ records }) {
                 key={cell.dateStr}
                 title={cell.status ? `${cell.dateStr}: ${cell.status}` : cell.dateStr}
                 className={cn(
-                  'flex h-8 sm:h-9 items-center justify-center rounded-md text-xs font-medium',
+                  'flex h-8 sm:h-9 lg:h-10 items-center justify-center rounded-md text-xs font-medium',
                   cell.status
                     ? CALENDAR_STATUS_STYLES[cell.status] || 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                     : 'text-slate-400 dark:text-slate-600'
@@ -148,21 +149,21 @@ export default function StudentAttendancePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -209,7 +210,7 @@ export default function StudentAttendancePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader
           title="Attendance"
           description="Daily and period attendance records."
@@ -252,47 +253,50 @@ export default function StudentAttendancePage() {
               </div>
             </div>
 
-            <AttendanceCalendar records={records} />
+            <div className="space-y-3.5 sm:space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+              <AttendanceCalendar records={records} />
 
-            <Card>
-              <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                <CardTitle>Attendance Log</CardTitle>
-                <CardDescription className="hidden sm:block">Your attendance history.</CardDescription>
-              </CardHeader>
-              <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
-                {dataLoading ? (
-                  <LoadingSkeleton rows={4} />
-                ) : records.length === 0 ? (
-                  <EmptyState
-                    title="No attendance records"
-                    description="No attendance entries have been recorded yet."
-                  />
-                ) : (
-                  <div className="space-y-2">
-                    {records.map((rec) => (
-                      <div
-                        key={rec.id || `${rec.attendanceDate}-${rec.registerType}`}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-slate-900 dark:text-slate-100">
-                            {rec.attendanceDate || rec.date || 'Date'}
-                          </p>
-                          <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                            {rec.registerType || 'DAILY'}
-                            {rec.periodNumber ? ` • Period ${rec.periodNumber}` : ''}
-                            {rec.remarks ? ` • ${rec.remarks}` : ''}
-                          </p>
+              <Card>
+                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+                  <CardTitle>Attendance Log</CardTitle>
+                  <CardDescription className="hidden sm:block">Your attendance history.</CardDescription>
+                </CardHeader>
+                <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
+                  {dataLoading ? (
+                    <LoadingSkeleton rows={4} />
+                  ) : records.length === 0 ? (
+                    <EmptyState
+                      variant="plain"
+                      title="No attendance records"
+                      description="No attendance entries have been recorded yet."
+                    />
+                  ) : (
+                    <div className="space-y-2">
+                      {records.map((rec) => (
+                        <div
+                          key={rec.id || `${rec.attendanceDate}-${rec.registerType}`}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-slate-900 dark:text-slate-100">
+                              {rec.attendanceDate || rec.date || 'Date'}
+                            </p>
+                            <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                              {rec.registerType || 'DAILY'}
+                              {rec.periodNumber ? ` • Period ${rec.periodNumber}` : ''}
+                              {rec.remarks ? ` • ${rec.remarks}` : ''}
+                            </p>
+                          </div>
+                          <Badge variant={statusBadgeVariant(rec.status)} className="shrink-0">
+                            {rec.status}
+                          </Badge>
                         </div>
-                        <Badge variant={statusBadgeVariant(rec.status)} className="shrink-0">
-                          {rec.status}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </>
         )}
       </div>

@@ -14,7 +14,6 @@ import { getSessionSecret, SESSION_MAX_AGE_SECONDS } from '@/lib/auth/session';
 import { addDaysIso, addMinutesIso, isExpiredIso, nowIso } from '@/lib/dates/format';
 import { resolveRoleForPortal, sortRolesCanonically } from '@/lib/portals';
 import { createWhatsAppProvider, readConfigString } from '@/lib/whatsapp/provider';
-import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   consumeOtpAndCreateSessionBatch,
   countRecentOtpRequestsByIp,
@@ -32,7 +31,7 @@ import {
   revokeSessionById,
   updateOtpChallengeDelivery,
   updateSessionActiveRole,
-  updateUserPasswordWithAuditBatch,
+  updateUserPasswordBatch,
 } from '@/modules/auth/auth.repository';
 
 const GENERIC_OTP_RESPONSE_MESSAGE =
@@ -336,37 +335,22 @@ export async function logoutService(db, { sessionId, nowDate = new Date() }) {
 }
 
 /**
- * Administratively revoke all active sessions for a target user with immutable audit log.
+ * Administratively revoke all active sessions for a target user.
  *
- * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {import('@cloudflare/workers-types').D1Database} identityDb
  * @param {{
- *   actorSession: { userId: string },
  *   targetUserId: string,
- *   clientIp: string,
- *   requestId: string,
  *   nowDate?: Date,
  * }} params
  */
 export async function revokeUserSessionsService(
   identityDb,
-  { actorSession, targetUserId, clientIp, requestId, nowDate = new Date() }
+  { targetUserId, nowDate = new Date() }
 ) {
   const currentIso = nowIso(nowDate);
-  const auditStatement = createAuditOutboxStatement(identityDb, {
-    actorUserId: actorSession.userId,
-    action: 'REVOKE',
-    entityType: 'SESSION',
-    entityId: targetUserId,
-    newValues: { revokedAllActiveSessions: true, targetUserId },
-    ipAddress: clientIp,
-    requestId,
-    createdAt: currentIso,
-  });
-
   const [revokeResult] = await revokeAllSessionsForUserBatch(identityDb, {
     targetUserId,
     nowIso: currentIso,
-    auditStatement,
   });
 
   return {
@@ -524,17 +508,15 @@ export async function studentPasswordLoginService(
  * Admin-initiated student password set/reset (either to a custom password or back to DOB `YYYY-MM-DD`).
  *
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {string} studentId
  * @param {{ password?: string, resetToDob?: boolean }} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function setStudentPasswordService(
   workerEnv,
-  actorSession,
+  _actorSession,
   studentId,
-  input,
-  meta
+  input
 ) {
   const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
   const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
@@ -566,22 +548,11 @@ export async function setStudentPasswordService(
 
   const passwordHash = await hashPassword(targetPassword);
   const currentIso = nowIso();
-  const auditStatement = createAuditOutboxStatement(dbIdentity, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'USER_PASSWORD',
-    entityId: student.user_id,
-    newValues: { studentId, resetToDob: Boolean(input.resetToDob) },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: currentIso,
-  });
 
-  await updateUserPasswordWithAuditBatch(dbIdentity, {
+  await updateUserPasswordBatch(dbIdentity, {
     userId: student.user_id,
     passwordHash,
     nowIso: currentIso,
-    auditStatement,
   });
 
   return {

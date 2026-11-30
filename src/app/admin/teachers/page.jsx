@@ -6,7 +6,8 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
-import { ListControls } from '@/components/layout/list-controls';
+import { ListControls, ListPagination } from '@/components/layout/list-controls';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -17,6 +18,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToastBanner, useToastState } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
@@ -464,17 +466,17 @@ export default function AdminTeachersPage() {
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -506,7 +508,7 @@ export default function AdminTeachersPage() {
           restrictedMessage="Teacher management is restricted to institute administrators."
         />
       ) : (
-        <div className="space-y-3.5 sm:space-y-6">
+        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader className="hidden sm:flex" title="Teachers" description="Manage faculty profiles, photos, and session-scoped class/subject assignments." />
             <Button onClick={() => setDialogOpen(true)} className="shrink-0">Register Teacher</Button>
@@ -551,6 +553,7 @@ export default function AdminTeachersPage() {
               pageSize={list.pageSize}
               onPageChange={list.setPage}
               loading={list.loading}
+              showPagination={false}
             />
             <CardContent className="p-0">
               {list.loading ? (
@@ -559,60 +562,68 @@ export default function AdminTeachersPage() {
                 <div className="p-4"><ErrorBanner title="Could not load teachers" message={list.errorMsg} onRetry={list.reload} /></div>
               ) : teachers.length === 0 ? (
                 <div className="p-4">
-                  <EmptyState title="No teachers found" description="Teacher profiles will appear here once they are created." />
+                  <EmptyState variant="plain" title="No teachers found" description="Teacher profiles will appear here once they are created." />
                 </div>
               ) : (
-                <div className="w-full overflow-x-auto">
-                  <table className="w-full min-w-full border-collapse text-left text-sm">
-                    <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                      <tr>
-                        <th className="px-4 py-3">Employee Code</th>
-                        <th className="px-4 py-3">Name</th>
-                        <th className="px-4 py-3">Qualification</th>
-                        <th className="px-4 py-3">Specialization</th>
-                        <th className="px-4 py-3">Joining Date</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                      {teachers.map((t) => (
-                        <tr key={t.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                          <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{t.employeeCode}</td>
-                          <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
-                            <Link href={`/admin/teachers/${t.id}`} className="hover:text-blue-600 hover:underline dark:hover:text-blue-400">
-                              {t.fullName}
+                <Table variant="plain">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Employee Code</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Qualification</TableHead>
+                      <TableHead>Specialization</TableHead>
+                      <TableHead>Joining Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {teachers.map((t) => (
+                      <TableRow key={t.id}>
+                        <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{t.employeeCode}</TableCell>
+                        <TableCell className="font-medium text-slate-900 dark:text-slate-100">
+                          <Link href={`/admin/teachers/${t.id}`} className="hover:text-blue-600 hover:underline dark:hover:text-blue-400">
+                            {t.fullName}
+                          </Link>
+                        </TableCell>
+                        <TableCell>{t.qualification || '—'}</TableCell>
+                        <TableCell>{t.specialization || '—'}</TableCell>
+                        <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{t.joiningDate || '—'}</TableCell>
+                        <TableCell><Badge variant={statusVariant(t.employmentStatus)}>{t.employmentStatus}</Badge></TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={sessions.data.length === 0 || classes.data.length === 0 || subjects.data.length === 0}
+                              onClick={() => setAssignTarget(t)}
+                            >
+                              Assign
+                            </Button>
+                            <Link
+                              href={`/admin/teachers/${t.id}`}
+                              className="inline-flex h-8 items-center rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:text-slate-200"
+                            >
+                              Manage
                             </Link>
-                          </td>
-                          <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{t.qualification || '—'}</td>
-                          <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{t.specialization || '—'}</td>
-                          <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{t.joiningDate || '—'}</td>
-                          <td className="px-4 py-3"><Badge variant={statusVariant(t.employmentStatus)}>{t.employmentStatus}</Badge></td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={sessions.data.length === 0 || classes.data.length === 0 || subjects.data.length === 0}
-                                onClick={() => setAssignTarget(t)}
-                              >
-                                Assign
-                              </Button>
-                              <Link
-                                href={`/admin/teachers/${t.id}`}
-                                className="inline-flex h-8 items-center rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:text-slate-200"
-                              >
-                                Manage
-                              </Link>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
+            <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <ListPagination
+                page={list.page}
+                totalPages={list.totalPages}
+                total={list.total}
+                pageSize={list.pageSize}
+                onPageChange={list.setPage}
+                loading={list.loading}
+              />
+            </div>
           </Card>
         </div>
       )}
