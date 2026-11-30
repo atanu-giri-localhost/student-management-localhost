@@ -6,10 +6,12 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChildSwitcher } from '@/components/parent/child-switcher';
 import { useSession } from '@/lib/auth/use-session';
 import { useParentChildren, childId } from '@/lib/auth/use-parent-children';
@@ -59,17 +61,17 @@ export default function ParentPerformancePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -113,15 +115,14 @@ export default function ParentPerformancePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader className="hidden sm:flex" title="Performance" description="Published examination performance for your verified children." />
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
 
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-2">
           <StatCard title="Examinations" value={dataLoading ? '…' : String(results.length)} subtitle="Published" />
           <StatCard title="Passed" value={dataLoading ? '…' : String(results.filter((r) => r.overallPassed).length)} subtitle="Overall" />
-          <StatCard title="Source" value="D1" subtitle="DB_PERFORMANCE" />
         </div>
 
         <Card>
@@ -133,7 +134,7 @@ export default function ParentPerformancePage() {
             {childrenLoading ? (
               <LoadingSkeleton rows={2} />
             ) : children.length === 0 ? (
-              <EmptyState title="No verified children" description="Contact the administration to link and verify your child's profile." />
+              <EmptyState variant="plain" title="No verified children" description="Contact the administration to link and verify your child's profile." />
             ) : (
               <>
                 <ChildSwitcher items={children} value={effectiveId} onChange={setSelectedId} />
@@ -142,36 +143,40 @@ export default function ParentPerformancePage() {
                 ) : dataLoading ? (
                   <LoadingSkeleton rows={4} />
                 ) : results.length === 0 ? (
-                  <EmptyState title="No published results" description="Results will appear once examinations are published." />
+                  <EmptyState variant="plain" title="No published results" description="Results will appear once examinations are published." />
                 ) : (
-                  <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Examination</th>
-                          <th className="px-4 py-3">Marks</th>
-                          <th className="px-4 py-3">%</th>
-                          <th className="px-4 py-3">Grade</th>
-                          <th className="px-4 py-3">Result</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                        {results.map((r) => (
-                          <tr key={r.examination?.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{r.examination?.name || '—'}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{r.totalMarksObtained} / {r.gradedMaxMarks}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{r.percentage ?? '—'}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{r.grade?.gradeLabel || r.grade?.label || '—'}</td>
-                            <td className="px-4 py-3">
-                              <Badge variant={r.overallPassed ? 'success' : r.incomplete ? 'warning' : 'danger'}>
-                                {r.overallPassed ? 'PASS' : r.incomplete ? 'INCOMPLETE' : 'FAIL'}
-                              </Badge>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table variant="default">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Examination</TableHead>
+                        <TableHead className="text-right tabular-nums">Marks</TableHead>
+                        <TableHead className="text-right tabular-nums">%</TableHead>
+                        <TableHead>Grade</TableHead>
+                        <TableHead>Result</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {results.map((r) => (
+                        <TableRow key={r.examination?.id}>
+                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">
+                            {r.examination?.name || '—'}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {r.totalMarksObtained} / {r.gradedMaxMarks}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {r.percentage ?? '—'}
+                          </TableCell>
+                          <TableCell>{r.grade?.gradeLabel || r.grade?.label || '—'}</TableCell>
+                          <TableCell>
+                            <Badge variant={r.overallPassed ? 'success' : r.incomplete ? 'warning' : 'danger'}>
+                              {r.overallPassed ? 'PASS' : r.incomplete ? 'INCOMPLETE' : 'FAIL'}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </>
             )}

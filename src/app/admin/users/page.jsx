@@ -6,7 +6,8 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
-import { ListControls } from '@/components/layout/list-controls';
+import { ListControls, ListPagination } from '@/components/layout/list-controls';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -17,6 +18,14 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
@@ -496,7 +505,12 @@ function UserDetailDialog({ userId, open, onClose }) {
             <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Assigned Roles</p>
             <div className="flex flex-wrap gap-1.5">
               {(detail.roles || []).map((r) => (
-                <Badge key={r} variant="info">{r}</Badge>
+                <span
+                  key={r}
+                  className="inline-flex items-center whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+                >
+                  {r}
+                </span>
               ))}
             </div>
           </div>
@@ -593,21 +607,21 @@ export default function AdminUsersPage() {
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={sessionError || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -635,7 +649,7 @@ export default function AdminUsersPage() {
           restrictedMessage="User management is restricted to Super Admins."
         />
       ) : (
-        <div className="space-y-3.5 sm:space-y-6">
+        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader
               title="Users & Admins"
@@ -653,7 +667,7 @@ export default function AdminUsersPage() {
             </p>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-3">
             <StatCard title="Total Users" value={list.loading ? '—' : list.total} subtitle="All accounts" />
             <StatCard
               title="Active Accounts"
@@ -709,6 +723,7 @@ export default function AdminUsersPage() {
               pageSize={list.pageSize}
               onPageChange={list.setPage}
               loading={list.loading}
+              showPagination={false}
             />
             <CardContent className="p-0">
               {list.loading ? (
@@ -719,78 +734,95 @@ export default function AdminUsersPage() {
                 </div>
               ) : users.length === 0 ? (
                 <div className="p-4">
-                  <EmptyState title="No users" description="User accounts will appear here once created." />
+                  <EmptyState
+                    variant="plain"
+                    title="No users"
+                    description="User accounts will appear here once created."
+                  />
                 </div>
               ) : (
-                <div className="w-full overflow-x-auto">
-                  <table className="w-full min-w-full border-collapse text-left text-sm">
-                    <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                      <tr>
-                        <th className="px-4 py-3">Phone</th>
-                        <th className="px-4 py-3">Email</th>
-                        <th className="px-4 py-3">Roles</th>
-                        <th className="px-4 py-3">Created</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                      {users.map((u) => {
-                        const isSelf = u.id === sessionData.user.id;
-                        return (
-                          <tr key={u.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                            <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">
-                              {u.phoneNormalized}
-                            </td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{u.email || '—'}</td>
-                            <td className="px-4 py-3">
-                              <div className="flex flex-wrap gap-1">
-                                {(u.roles || []).map((r) => (
-                                  <Badge key={r} variant="info">{r}</Badge>
-                                ))}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
-                              {u.createdAt ? u.createdAt.slice(0, 10) : '—'}
-                            </td>
-                            <td className="px-4 py-3">
-                              <Badge variant={u.isActive ? 'success' : 'default'}>
-                                {u.isActive ? 'ACTIVE' : 'INACTIVE'}
-                              </Badge>
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="flex flex-wrap justify-end gap-1.5">
-                                <Button variant="outline" size="sm" onClick={() => setDetailUserId(u.id)}>
-                                  Details
+                <Table variant="plain">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Roles</TableHead>
+                      <TableHead>Created</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {users.map((u) => {
+                      const isSelf = u.id === sessionData.user.id;
+                      return (
+                        <TableRow key={u.id}>
+                          <TableCell className="whitespace-nowrap font-mono text-xs">
+                            {u.phoneNormalized}
+                          </TableCell>
+                          <TableCell>{u.email || '—'}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(u.roles || []).map((r) => (
+                                <span
+                                  key={r}
+                                  className="inline-flex items-center whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+                                >
+                                  {r}
+                                </span>
+                              ))}
+                            </div>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap font-mono text-xs text-slate-600 dark:text-slate-400">
+                            {u.createdAt ? u.createdAt.slice(0, 10) : '—'}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={u.isActive ? 'success' : 'default'}>
+                              {u.isActive ? 'ACTIVE' : 'INACTIVE'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex flex-wrap justify-end gap-1.5">
+                              <Button variant="outline" size="sm" onClick={() => setDetailUserId(u.id)}>
+                                Details
+                              </Button>
+                              <Button variant="outline" size="sm" onClick={() => setEditTarget(u)}>
+                                Edit Roles
+                              </Button>
+                              {u.isActive ? (
+                                <Button variant="outline" size="sm" onClick={() => setRevokeTarget(u)}>
+                                  Revoke Sessions
                                 </Button>
-                                <Button variant="outline" size="sm" onClick={() => setEditTarget(u)}>
-                                  Edit Roles
+                              ) : null}
+                              {u.isActive && !isSelf ? (
+                                <Button variant="destructive" size="sm" onClick={() => setDeactivateTarget(u)}>
+                                  Deactivate
                                 </Button>
-                                {u.isActive ? (
-                                  <Button variant="outline" size="sm" onClick={() => setRevokeTarget(u)}>
-                                    Revoke Sessions
-                                  </Button>
-                                ) : null}
-                                {u.isActive && !isSelf ? (
-                                  <Button variant="destructive" size="sm" onClick={() => setDeactivateTarget(u)}>
-                                    Deactivate
-                                  </Button>
-                                ) : null}
-                                {!u.isActive ? (
-                                  <Button variant="secondary" size="sm" onClick={() => setReactivateTarget(u)}>
-                                    Reactivate
-                                  </Button>
-                                ) : null}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                              ) : null}
+                              {!u.isActive ? (
+                                <Button variant="secondary" size="sm" onClick={() => setReactivateTarget(u)}>
+                                  Reactivate
+                                </Button>
+                              ) : null}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
+            <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <ListPagination
+                page={list.page}
+                totalPages={list.totalPages}
+                total={list.total}
+                pageSize={list.pageSize}
+                onPageChange={list.setPage}
+                loading={list.loading}
+              />
+            </div>
           </Card>
         </div>
       )}

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -102,21 +103,21 @@ export default function StudentTimetablePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 sm:px-6 py-4 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -160,7 +161,7 @@ export default function StudentTimetablePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader
           title="Timetable"
           description="Your weekly class timetable."

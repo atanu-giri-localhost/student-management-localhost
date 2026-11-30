@@ -48,7 +48,7 @@ import { createMultiD1Proxy } from '../helpers/multi-d1-proxy';
 let ctx;
 let testEnv;
 let dbIdentity;
-let dbFinance;
+
 let workerEnvSpy;
 
 const SUPER_ADMIN_TOKEN = 'b8_superadmin_token_123456';
@@ -100,7 +100,7 @@ describe('Phase B8 Finance Multi-D1 Integration', () => {
       ENVIRONMENT: 'test',
     };
     dbIdentity = ctx.dbs[D1_BINDINGS.IDENTITY];
-    dbFinance = ctx.dbs[D1_BINDINGS.FINANCE];
+
 
     workerEnvSpy = vi.spyOn(bindings, 'resolveWorkerEnv').mockResolvedValue(testEnv);
 
@@ -522,11 +522,6 @@ describe('Phase B8 Finance Multi-D1 Integration', () => {
     expect(listRevRes.status).toBe(200);
     expect((await listRevRes.json()).data).toHaveLength(1);
 
-    // Outbox events recorded in DB_FINANCE.audit_outbox
-    const outboxCount = await dbFinance
-      .prepare('SELECT COUNT(*) AS cnt FROM audit_outbox')
-      .first();
-    expect(Number(outboxCount?.cnt || 0)).toBeGreaterThan(0);
   });
 
   it('enforces Student Fee Wall (403), Teacher isolation (403), and Parent VERIFIED read-only access', async () => {

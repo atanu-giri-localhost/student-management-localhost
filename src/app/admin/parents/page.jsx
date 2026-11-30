@@ -6,7 +6,8 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
-import { ListControls } from '@/components/layout/list-controls';
+import { ListControls, ListPagination } from '@/components/layout/list-controls';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -17,6 +18,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { useSession } from '@/lib/auth/use-session';
@@ -222,7 +224,7 @@ function EditParentDialog({ parent, open, onClose, onSaved }) {
           </div>
         </div>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Updates guardian contact info in DB_STUDENTS. To change WhatsApp OTP login phone, edit the linked account in Users &amp; Admins.
+          Updates guardian profile and contact details. To change the WhatsApp OTP login phone, edit the linked account in Users &amp; Admins.
         </p>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
@@ -462,9 +464,9 @@ function LinkedChildrenDialog({ parent, open, onClose, onChanged, onOpenLink }) 
                       <Badge variant={isVerified ? 'success' : 'warning'}>
                         {child.verificationStatus}
                       </Badge>
-                      <Badge variant={child.isPrimary ? 'info' : 'default'}>
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                         {child.isPrimary ? 'Primary' : 'Secondary'}
-                      </Badge>
+                      </span>
                     </div>
                     <p className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">
                       {child.admissionNumber} · {child.lifecycleStatus}
@@ -544,21 +546,21 @@ export default function AdminParentsPage() {
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={sessionError || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -586,7 +588,7 @@ export default function AdminParentsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6">
+        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader
               title="Parents"
@@ -618,6 +620,7 @@ export default function AdminParentsPage() {
               pageSize={list.pageSize}
               onPageChange={list.setPage}
               loading={list.loading}
+              showPagination={false}
             />
             <CardContent className="p-0">
               {list.loading ? (
@@ -628,62 +631,68 @@ export default function AdminParentsPage() {
                 </div>
               ) : parents.length === 0 ? (
                 <div className="p-4">
-                  <EmptyState title="No parents" description="Register a parent to create a guardian account." />
+                  <EmptyState variant="plain" title="No parents" description="Register a parent to create a guardian account." />
                 </div>
               ) : (
-                <div className="w-full overflow-x-auto">
-                  <table className="w-full min-w-full border-collapse text-left text-sm">
-                    <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                      <tr>
-                        <th className="px-4 py-3">Name</th>
-                        <th className="px-4 py-3">Phone</th>
-                        <th className="px-4 py-3">Email</th>
-                        <th className="px-4 py-3">Relationship</th>
-                        <th className="px-4 py-3">Linked Children</th>
-                        <th className="px-4 py-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                      {parents.map((p) => {
-                        const childCount = p.linkedChildrenCount;
-                        return (
-                          <tr key={p.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{p.fullName}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{p.phoneNormalized}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{p.email || '—'}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{p.relationshipType}</td>
-                            <td className="px-4 py-3">
-                              <Badge variant={Number(childCount) > 0 ? 'info' : 'default'}>
-                                {typeof childCount === 'number' ? `${childCount} linked` : 'View'}
-                              </Badge>
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="flex flex-wrap justify-end gap-1.5">
-                                {canManage ? (
-                                  <Button variant="outline" size="sm" onClick={() => setChildrenTarget(p)}>
-                                    Children
-                                  </Button>
-                                ) : null}
-                                {canManage ? (
-                                  <Button variant="outline" size="sm" onClick={() => setEditTarget(p)}>
-                                    Edit
-                                  </Button>
-                                ) : null}
-                                {canManage ? (
-                                  <Button variant="outline" size="sm" onClick={() => setLinkTarget(p)}>
-                                    Link Student
-                                  </Button>
-                                ) : null}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <Table variant="plain">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Relationship</TableHead>
+                      <TableHead>Linked Children</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {parents.map((p) => {
+                      const childCount = p.linkedChildrenCount;
+                      return (
+                        <TableRow key={p.id}>
+                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{p.fullName}</TableCell>
+                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{p.phoneNormalized}</TableCell>
+                          <TableCell>{p.email || '—'}</TableCell>
+                          <TableCell>{p.relationshipType}</TableCell>
+                          <TableCell className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                            {typeof childCount === 'number' ? `${childCount} linked` : 'View'}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex flex-wrap justify-end gap-1.5">
+                              {canManage ? (
+                                <Button variant="outline" size="sm" onClick={() => setChildrenTarget(p)}>
+                                  Children
+                                </Button>
+                              ) : null}
+                              {canManage ? (
+                                <Button variant="outline" size="sm" onClick={() => setEditTarget(p)}>
+                                  Edit
+                                </Button>
+                              ) : null}
+                              {canManage ? (
+                                <Button variant="outline" size="sm" onClick={() => setLinkTarget(p)}>
+                                  Link Student
+                                </Button>
+                              ) : null}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
+            <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+              <ListPagination
+                page={list.page}
+                totalPages={list.totalPages}
+                total={list.total}
+                pageSize={list.pageSize}
+                onPageChange={list.setPage}
+                loading={list.loading}
+              />
+            </div>
           </Card>
         </div>
 

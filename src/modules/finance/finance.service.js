@@ -1,7 +1,7 @@
 import { D1_BINDINGS, getDomainDb, resolveWorkerEnv } from '@/lib/cloudflare/bindings';
 import { nowIso, todayIsoDate } from '@/lib/dates/format';
 import { assertIntegerPaise, deriveInvoiceStatus, sumPaise } from '@/lib/money/format';
-import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
+
 import {
   buildCreateInvoiceStatements,
   createAdjustmentBatch,
@@ -45,9 +45,7 @@ import {
 const MAX_IN_BIND_PARAMS = 85;
 const MAX_FINANCE_BATCH_STATEMENTS = 250;
 
-function extractAuditIp(meta) {
-  return meta?.ipAddress ?? meta?.clientIp ?? null;
-}
+
 
 function buildPlaceholders(count) {
   return Array.from({ length: count }, () => '?').join(', ');
@@ -167,20 +165,10 @@ export async function getFeeComponentByIdService(dbFinance, id) {
   return item;
 }
 
-export async function createFeeComponentService(dbFinance, actorSession, input, meta = {}) {
+export async function createFeeComponentService(dbFinance, actorSession, input, _meta = {}) {
   const id = crypto.randomUUID();
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'FEE_COMPONENT',
-    entityId: id,
-    newValues: input,
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: nowIso(),
-  });
   try {
-    await createFeeComponentBatch(dbFinance, { component: { id, ...input }, auditStatement });
+    await createFeeComponentBatch(dbFinance, { component: { id, ...input } });
   } catch (err) {
     if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
       throw new FinanceServiceError('CONFLICT', 'A fee component with this code already exists.', 409);
@@ -190,20 +178,9 @@ export async function createFeeComponentService(dbFinance, actorSession, input, 
   return await findFeeComponentById(dbFinance, id);
 }
 
-export async function updateFeeComponentService(dbFinance, actorSession, id, input, meta = {}) {
-  const existing = await getFeeComponentByIdService(dbFinance, id);
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'FEE_COMPONENT',
-    entityId: id,
-    oldValues: existing,
-    newValues: input,
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: nowIso(),
-  });
-  await updateFeeComponentBatch(dbFinance, { id, fields: input, auditStatement });
+export async function updateFeeComponentService(dbFinance, actorSession, id, input, _meta = {}) {
+  await getFeeComponentByIdService(dbFinance, id);
+  await updateFeeComponentBatch(dbFinance, { id, fields: input });
   return await findFeeComponentById(dbFinance, id);
 }
 
@@ -223,7 +200,7 @@ export async function getFeeStructureByIdService(dbFinance, id) {
   return item;
 }
 
-export async function createFeeStructureService(dbFinance, workerEnv, actorSession, input, meta = {}) {
+export async function createFeeStructureService(dbFinance, workerEnv, actorSession, input, _meta = {}) {
   await validateAcademicSessionAndClass(workerEnv, input.academicSessionId, input.classId);
   await getFeeComponentByIdService(dbFinance, input.feeComponentId);
   assertIntegerPaise(input.defaultAmountPaise, { allowNegative: false, allowZero: true, label: 'defaultAmountPaise' });
@@ -231,21 +208,10 @@ export async function createFeeStructureService(dbFinance, workerEnv, actorSessi
   const id = crypto.randomUUID();
   const timestamp = nowIso();
   const effectiveFrom = input.effectiveFrom || timestamp.slice(0, 10);
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'FEE_STRUCTURE',
-    entityId: id,
-    newValues: { ...input, effectiveFrom },
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: timestamp,
-  });
 
   try {
     await createFeeStructureBatch(dbFinance, {
       structure: { id, ...input, effectiveFrom },
-      auditStatement,
     });
   } catch (err) {
     if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
@@ -256,20 +222,9 @@ export async function createFeeStructureService(dbFinance, workerEnv, actorSessi
   return await findFeeStructureById(dbFinance, id);
 }
 
-export async function updateFeeStructureService(dbFinance, actorSession, id, input, meta = {}) {
-  const existing = await getFeeStructureByIdService(dbFinance, id);
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'FEE_STRUCTURE',
-    entityId: id,
-    oldValues: { defaultAmountPaise: existing.defaultAmountPaise, effectiveFrom: existing.effectiveFrom },
-    newValues: input,
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: nowIso(),
-  });
-  await updateFeeStructureBatch(dbFinance, { id, fields: input, auditStatement });
+export async function updateFeeStructureService(dbFinance, actorSession, id, input, _meta = {}) {
+  await getFeeStructureByIdService(dbFinance, id);
+  await updateFeeStructureBatch(dbFinance, { id, fields: input });
   return await findFeeStructureById(dbFinance, id);
 }
 
@@ -289,27 +244,16 @@ export async function getStudentFeeAssignmentByIdService(dbFinance, id, workerEn
   return item;
 }
 
-export async function createStudentFeeAssignmentService(dbFinance, workerEnv, actorSession, input, meta = {}) {
+export async function createStudentFeeAssignmentService(dbFinance, workerEnv, actorSession, input, _meta = {}) {
   await validateStudentAndEnrollment(workerEnv, null, input.enrollmentId);
   await getFeeComponentByIdService(dbFinance, input.feeComponentId);
   assertIntegerPaise(input.customAmountPaise, { allowNegative: false, allowZero: true, label: 'customAmountPaise' });
 
   const id = crypto.randomUUID();
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'STUDENT_FEE_ASSIGNMENT',
-    entityId: id,
-    newValues: input,
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: nowIso(),
-  });
 
   try {
     await createStudentFeeAssignmentBatch(dbFinance, {
       assignment: { id, ...input },
-      auditStatement,
     });
   } catch (err) {
     if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
@@ -321,21 +265,10 @@ export async function createStudentFeeAssignmentService(dbFinance, workerEnv, ac
   return await findStudentFeeAssignmentById(dbFinance, id, dbStudents);
 }
 
-export async function updateStudentFeeAssignmentService(dbFinance, actorSession, id, input, meta = {}) {
-  const existing = await getStudentFeeAssignmentByIdService(dbFinance, id, meta?.workerEnv);
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'STUDENT_FEE_ASSIGNMENT',
-    entityId: id,
-    oldValues: { customAmountPaise: existing.customAmountPaise, reason: existing.reason },
-    newValues: input,
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: nowIso(),
-  });
-  await updateStudentFeeAssignmentBatch(dbFinance, { id, fields: input, auditStatement });
-  const dbStudents = await resolveOptionalStudentsDb(meta?.workerEnv);
+export async function updateStudentFeeAssignmentService(dbFinance, actorSession, id, input, _meta = {}) {
+  await getStudentFeeAssignmentByIdService(dbFinance, id, _meta?.workerEnv);
+  await updateStudentFeeAssignmentBatch(dbFinance, { id, fields: input });
+  const dbStudents = await resolveOptionalStudentsDb(_meta?.workerEnv);
   return await findStudentFeeAssignmentById(dbFinance, id, dbStudents);
 }
 
@@ -390,7 +323,7 @@ export async function getInvoiceByIdService(dbFinance, id) {
   return inv;
 }
 
-export async function generateInvoiceService(dbFinance, workerEnv, actorSession, input, meta = {}) {
+export async function generateInvoiceService(dbFinance, workerEnv, actorSession, input, _meta = {}) {
   const enrollment = await validateStudentAndEnrollment(workerEnv, input.studentId, input.enrollmentId);
   if (enrollment.enrollmentStatus !== 'ACTIVE') {
     throw new FinanceServiceError('VALIDATION_ERROR', 'Invoices can only be generated for ACTIVE enrollments.', 400);
@@ -438,23 +371,6 @@ export async function generateInvoiceService(dbFinance, workerEnv, actorSession,
   const billingDatePrefix = `${input.billingYear}-${String(input.billingMonth).padStart(2, '0')}-01`;
   const invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
 
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'INVOICE',
-    entityId: invoiceId,
-    newValues: {
-      invoiceNumber,
-      studentId: input.studentId,
-      billingMonth: input.billingMonth,
-      billingYear: input.billingYear,
-      totalAmountPaise,
-    },
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: timestamp,
-  });
-
   try {
     await createInvoiceBatch(dbFinance, {
       invoice: {
@@ -471,7 +387,7 @@ export async function generateInvoiceService(dbFinance, workerEnv, actorSession,
         createdAt: timestamp,
       },
       items: itemsToInsert,
-      auditStatement,
+
     });
   } catch (err) {
     if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
@@ -487,7 +403,7 @@ export async function generateInvoiceService(dbFinance, workerEnv, actorSession,
   return await findInvoiceById(dbFinance, invoiceId);
 }
 
-export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSession, input, meta = {}) {
+export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSession, input, _meta = {}) {
   await validateAcademicSessionAndClass(workerEnv, input.academicSessionId, input.classId);
 
   let dbStudents;
@@ -591,8 +507,6 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
   const monthStr = `${input.billingYear}-${String(input.billingMonth).padStart(2, '0')}`;
   const billingDatePrefix = `${monthStr}-01`;
   const usedNumbers = new Set();
-  const auditIp = extractAuditIp(meta);
-  const requestId = meta?.requestId ?? null;
 
   const generatedInvoices = [];
   let currentBatch = [];
@@ -644,30 +558,9 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
         createdAt: timestamp,
       };
 
-      const auditStatement = createAuditOutboxStatement(dbFinance, {
-        actorUserId: actorSession.userId,
-        action: 'CREATE',
-        entityType: 'INVOICE',
-        entityId: invoiceId,
-        newValues: {
-          invoiceNumber,
-          studentId: enr.studentId,
-          enrollmentId: enr.id,
-          billingMonth: input.billingMonth,
-          billingYear: input.billingYear,
-          invoiceType: input.invoiceType,
-          totalAmountPaise,
-          bulk: true,
-        },
-        ipAddress: auditIp,
-        requestId,
-        createdAt: timestamp,
-      });
-
       const stmts = buildCreateInvoiceStatements(dbFinance, {
         invoice: invoiceRecord,
         items,
-        auditStatement,
       });
 
       if (currentBatch.length > 0 && currentBatch.length + stmts.length > MAX_FINANCE_BATCH_STATEMENTS) {
@@ -731,7 +624,7 @@ export async function getPaymentByIdService(dbFinance, id) {
   return payment;
 }
 
-export async function createPaymentService(dbFinance, workerEnv, actorSession, input, meta = {}) {
+export async function createPaymentService(dbFinance, workerEnv, actorSession, input, _meta = {}) {
   await validateStudentExists(workerEnv, input.studentId);
   assertIntegerPaise(input.amountPaidPaise, { allowNegative: false, allowZero: false, label: 'amountPaidPaise' });
 
@@ -793,23 +686,6 @@ export async function createPaymentService(dbFinance, workerEnv, actorSession, i
       }
     : null;
 
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: allocations.length > 0 ? 'ALLOCATION' : 'CREATE',
-    entityType: 'PAYMENT',
-    entityId: paymentId,
-    newValues: {
-      studentId: input.studentId,
-      amountPaidPaise: input.amountPaidPaise,
-      paymentMethod: input.paymentMethod,
-      receiptNumber: receipt?.receiptNumber ?? null,
-      allocatedInvoiceIds: allocations.map((a) => a.invoiceId),
-    },
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: timestamp,
-  });
-
   try {
     await createPaymentBatch(dbFinance, {
       payment: {
@@ -827,7 +703,7 @@ export async function createPaymentService(dbFinance, workerEnv, actorSession, i
       allocations,
       receipt,
       invoiceStatusUpdates,
-      auditStatement,
+
     });
   } catch (err) {
     if (err instanceof Error && err.message.includes('UNIQUE constraint failed') && input.idempotencyKey) {
@@ -849,7 +725,7 @@ export async function listAllocationsService(dbFinance, query) {
   });
 }
 
-export async function createAllocationService(dbFinance, actorSession, input, meta = {}) {
+export async function createAllocationService(dbFinance, actorSession, input, _meta = {}) {
   assertIntegerPaise(input.allocatedAmountPaise, { allowNegative: false, allowZero: false, label: 'allocatedAmountPaise' });
   const payment = await getPaymentByIdService(dbFinance, input.paymentId);
   if (payment.status !== 'POSTED') {
@@ -883,17 +759,6 @@ export async function createAllocationService(dbFinance, actorSession, input, me
     invoice.paidPaise + input.allocatedAmountPaise
   );
 
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'ALLOCATION',
-    entityType: 'PAYMENT_ALLOCATION',
-    entityId: allocationId,
-    newValues: input,
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: timestamp,
-  });
-
   try {
     await createAllocationBatch(dbFinance, {
       allocation: {
@@ -904,7 +769,7 @@ export async function createAllocationService(dbFinance, actorSession, input, me
         createdAt: timestamp,
       },
       invoiceStatusUpdate: { invoiceId: invoice.id, status: nextStatus },
-      auditStatement,
+
     });
   } catch (err) {
     if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
@@ -933,7 +798,7 @@ export async function getAdjustmentByIdService(dbFinance, id) {
   return item;
 }
 
-export async function createAdjustmentService(dbFinance, workerEnv, actorSession, input, meta = {}) {
+export async function createAdjustmentService(dbFinance, workerEnv, actorSession, input, _meta = {}) {
   await validateStudentAndEnrollment(workerEnv, input.studentId, input.enrollmentId);
   assertIntegerPaise(input.amountPaise, { allowNegative: true, allowZero: false, label: 'amountPaise' });
   const invoice = await getInvoiceByIdService(dbFinance, input.invoiceId);
@@ -952,28 +817,17 @@ export async function createAdjustmentService(dbFinance, workerEnv, actorSession
     invoice.paidPaise
   );
 
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'FEE_ADJUSTMENT',
-    entityId: adjustmentId,
-    newValues: input,
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: timestamp,
-  });
-
   try {
     await createAdjustmentBatch(dbFinance, {
       adjustment: {
         id: adjustmentId,
         ...input,
         approvedByUserId: actorSession.userId,
-        requestId: meta?.requestId ?? null,
+        requestId: _meta?.requestId ?? null,
         createdAt: timestamp,
       },
       invoiceStatusUpdate: { invoiceId: invoice.id, status: nextStatus },
-      auditStatement,
+
     });
   } catch (err) {
     if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
@@ -985,7 +839,7 @@ export async function createAdjustmentService(dbFinance, workerEnv, actorSession
   return await findAdjustmentById(dbFinance, adjustmentId);
 }
 
-export async function voidAdjustmentService(dbFinance, actorSession, id, voidReason, meta = {}) {
+export async function voidAdjustmentService(dbFinance, actorSession, id, voidReason, _meta = {}) {
   const existing = await getAdjustmentByIdService(dbFinance, id);
   if (existing.status === 'VOIDED') {
     throw new FinanceServiceError('CONFLICT', 'Fee adjustment is already voided.', 409);
@@ -998,25 +852,12 @@ export async function voidAdjustmentService(dbFinance, actorSession, id, voidRea
   );
   const timestamp = nowIso();
 
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'FEE_ADJUSTMENT',
-    entityId: id,
-    oldValues: { status: 'POSTED' },
-    newValues: { status: 'VOIDED', voidReason },
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: timestamp,
-  });
-
   await voidAdjustmentBatch(dbFinance, {
     id,
     voidedByUserId: actorSession.userId,
     voidedAt: timestamp,
     voidReason,
     invoiceStatusUpdate: { invoiceId: invoice.id, status: nextStatus },
-    auditStatement,
   });
 
   return await findAdjustmentById(dbFinance, id);
@@ -1037,7 +878,7 @@ export async function getReversalByIdService(dbFinance, id) {
   return item;
 }
 
-export async function reversePaymentService(dbFinance, actorSession, input, meta = {}) {
+export async function reversePaymentService(dbFinance, actorSession, input, _meta = {}) {
   const payment = await getPaymentByIdService(dbFinance, input.paymentId);
   if (payment.status === 'REVERSED' || payment.reversal) {
     throw new FinanceServiceError('CONFLICT', 'Payment has already been reversed.', 409);
@@ -1066,22 +907,6 @@ export async function reversePaymentService(dbFinance, actorSession, input, meta
 
   const timestamp = nowIso();
   const reversalId = crypto.randomUUID();
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'REVERSAL',
-    entityType: 'PAYMENT',
-    entityId: payment.id,
-    oldValues: { status: 'POSTED', amountPaidPaise: payment.amountPaidPaise },
-    newValues: {
-      status: 'REVERSED',
-      reversalId,
-      reversedAmountPaise: payment.amountPaidPaise,
-      reason: input.reason,
-    },
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: timestamp,
-  });
 
   try {
     await reversePaymentBatch(dbFinance, {
@@ -1092,11 +917,11 @@ export async function reversePaymentService(dbFinance, actorSession, input, meta
         reason: input.reason,
         idempotencyKey: input.idempotencyKey ?? null,
         reversedByUserId: actorSession.userId,
-        requestId: meta?.requestId ?? null,
+        requestId: _meta?.requestId ?? null,
         createdAt: timestamp,
       },
       invoiceStatusUpdates,
-      auditStatement,
+
     });
   } catch (err) {
     if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {

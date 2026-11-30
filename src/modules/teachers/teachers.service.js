@@ -1,6 +1,5 @@
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
-import { recordBestEffortAudit } from '@/modules/audit/audit.service';
 import {
   deleteTeacherAssignmentById,
   findActiveAcademicSessionId,
@@ -110,15 +109,14 @@ export async function listTeachersService(dbAcademics, query) {
 
 /**
  * Create a new `teacher_profiles` record in `DB_ACADEMICS` with cross-D1 validation
- * (`DB_IDENTITY.users` and `DB_STUDENTS.file_objects`) and best-effort audit logging.
+ * (`DB_IDENTITY.users` and `DB_STUDENTS.file_objects`).
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {Record<string, unknown>} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
-export async function createTeacherService(dbAcademics, workerEnv, actorSession, input, meta) {
+export async function createTeacherService(dbAcademics, workerEnv, _actorSession, input) {
   const resolvedUserId = await resolveActiveTeacherUserId(workerEnv, {
     userId: input.userId,
     loginPhone: input.loginPhone,
@@ -153,22 +151,6 @@ export async function createTeacherService(dbAcademics, workerEnv, actorSession,
     throw error;
   }
 
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'TEACHER_PROFILE',
-    entityId: teacherId,
-    newValues: {
-      userId: resolvedUserId,
-      employeeCode: input.employeeCode,
-      fullName: input.fullName,
-      employmentStatus,
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
-
   return await findTeacherById(dbAcademics, teacherId);
 }
 
@@ -191,18 +173,16 @@ export async function getTeacherByIdService(dbAcademics, teacherId) {
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {string} teacherId
  * @param {Record<string, unknown>} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function updateTeacherService(
   dbAcademics,
   workerEnv,
-  actorSession,
+  _actorSession,
   teacherId,
-  input,
-  meta
+  input
 ) {
   const existing = await findTeacherById(dbAcademics, teacherId);
   if (!existing) {
@@ -225,22 +205,6 @@ export async function updateTeacherService(
     }
     throw error;
   }
-
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'TEACHER_PROFILE',
-    entityId: teacherId,
-    oldValues: {
-      employeeCode: existing.employeeCode,
-      fullName: existing.fullName,
-      employmentStatus: existing.employmentStatus,
-    },
-    newValues: input,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: nowIso(),
-  });
 
   return await findTeacherById(dbAcademics, teacherId);
 }
@@ -297,8 +261,8 @@ export async function getMyTeacherAssignmentsService(dbAcademics, session, acade
  * Create a new `teacher_assignments` record after validating all `DB_ACADEMICS` references.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {{
  *   teacherProfileId: string,
  *   academicSessionId: string,
@@ -306,14 +270,12 @@ export async function getMyTeacherAssignmentsService(dbAcademics, session, acade
  *   subjectId: string,
  *   responsibilityCategory: string,
  * }} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function createTeacherAssignmentService(
   dbAcademics,
-  workerEnv,
-  actorSession,
-  input,
-  meta
+  _workerEnv,
+  _actorSession,
+  input
 ) {
   const refs = await validateAssignmentReferencesExist(dbAcademics, input);
   if (!refs.teacher) {
@@ -353,17 +315,6 @@ export async function createTeacherAssignmentService(
     throw error;
   }
 
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'TEACHER_ASSIGNMENT',
-    entityId: assignmentId,
-    newValues: input,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
-
   return await findTeacherAssignmentById(dbAcademics, assignmentId);
 }
 
@@ -371,17 +322,15 @@ export async function createTeacherAssignmentService(
  * Delete a `teacher_assignments` record by ID.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} assignmentId
- * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function deleteTeacherAssignmentService(
   dbAcademics,
-  workerEnv,
-  actorSession,
-  assignmentId,
-  meta
+  _workerEnv,
+  _actorSession,
+  assignmentId
 ) {
   const existing = await findTeacherAssignmentById(dbAcademics, assignmentId);
   if (!existing) {
@@ -389,17 +338,6 @@ export async function deleteTeacherAssignmentService(
   }
 
   await deleteTeacherAssignmentById(dbAcademics, assignmentId);
-
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'DELETE',
-    entityType: 'TEACHER_ASSIGNMENT',
-    entityId: assignmentId,
-    oldValues: existing,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: nowIso(),
-  });
 
   return { deleted: true, id: assignmentId };
 }

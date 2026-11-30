@@ -1,5 +1,4 @@
 import { nowIso } from '@/lib/dates/format';
-import { recordBestEffortAudit } from '@/modules/audit/audit.service';
 import {
   createAcademicSession,
   createClass,
@@ -78,17 +77,15 @@ export async function getAcademicSessionByIdService(dbAcademics, sessionId) {
  * active session inside `DB_ACADEMICS.batch([...])`.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {{ name: string, startDate: string, endDate: string, isActive?: boolean }} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function createAcademicSessionService(
   dbAcademics,
-  workerEnv,
-  actorSession,
-  input,
-  meta
+  _workerEnv,
+  _actorSession,
+  input
 ) {
   const sessionId = crypto.randomUUID();
   const createdAt = nowIso();
@@ -114,19 +111,7 @@ export async function createAcademicSessionService(
     throw error;
   }
 
-  const created = await findAcademicSessionById(dbAcademics, sessionId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'ACADEMIC_SESSION',
-    entityId: sessionId,
-    newValues: created,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt,
-  });
-
-  return created;
+  return await findAcademicSessionById(dbAcademics, sessionId);
 }
 
 /**
@@ -134,19 +119,17 @@ export async function createAcademicSessionService(
  * any other active session inside `DB_ACADEMICS.batch([...])`.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} sessionId
  * @param {{ name?: string, startDate?: string, endDate?: string, isActive?: boolean }} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function updateAcademicSessionService(
   dbAcademics,
-  workerEnv,
-  actorSession,
+  _workerEnv,
+  _actorSession,
   sessionId,
-  input,
-  meta
+  input
 ) {
   const existing = await findAcademicSessionById(dbAcademics, sessionId);
   if (!existing) {
@@ -183,19 +166,7 @@ export async function updateAcademicSessionService(
     throw error;
   }
 
-  const updated = await findAcademicSessionById(dbAcademics, sessionId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'ACADEMIC_SESSION',
-    entityId: sessionId,
-    oldValues: existing,
-    newValues: updated,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-  });
-
-  return updated;
+  return await findAcademicSessionById(dbAcademics, sessionId);
 }
 
 // ---------------------------------------------------------------------------
@@ -235,12 +206,11 @@ export async function getClassByIdService(dbAcademics, classId) {
  * Create a new class record.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {{ name: string, gradeLevel: number, section?: string | null }} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
-export async function createClassService(dbAcademics, workerEnv, actorSession, input, meta) {
+export async function createClassService(dbAcademics, _workerEnv, _actorSession, input) {
   const classId = crypto.randomUUID();
 
   try {
@@ -261,37 +231,24 @@ export async function createClassService(dbAcademics, workerEnv, actorSession, i
     throw error;
   }
 
-  const created = await findClassById(dbAcademics, classId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'CLASS',
-    entityId: classId,
-    newValues: created,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-  });
-
-  return created;
+  return await findClassById(dbAcademics, classId);
 }
 
 /**
  * Update an existing class record.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} classId
  * @param {{ name?: string, gradeLevel?: number, section?: string | null }} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function updateClassService(
   dbAcademics,
-  workerEnv,
-  actorSession,
+  _workerEnv,
+  _actorSession,
   classId,
-  input,
-  meta
+  input
 ) {
   const existing = await findClassById(dbAcademics, classId);
   if (!existing) {
@@ -317,19 +274,7 @@ export async function updateClassService(
     throw error;
   }
 
-  const updated = await findClassById(dbAcademics, classId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'CLASS',
-    entityId: classId,
-    oldValues: existing,
-    newValues: updated,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-  });
-
-  return updated;
+  return await findClassById(dbAcademics, classId);
 }
 
 /**
@@ -351,19 +296,17 @@ export async function listClassSubjectsService(dbAcademics, classId, query = {})
  * Assign a subject to a class for a specific academic session.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} classId
  * @param {{ academicSessionId: string, subjectId: string }} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function assignClassSubjectService(
   dbAcademics,
-  workerEnv,
-  actorSession,
+  _workerEnv,
+  _actorSession,
   classId,
-  input,
-  meta
+  input
 ) {
   const [cls, academicSession, subject] = await Promise.all([
     findClassById(dbAcademics, classId),
@@ -400,40 +343,26 @@ export async function assignClassSubjectService(
     throw error;
   }
 
-  const created = await findClassSubjectMapping(dbAcademics, {
+  return await findClassSubjectMapping(dbAcademics, {
     academicSessionId: input.academicSessionId,
     classId,
     subjectId: input.subjectId,
   });
-
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'CLASS_SUBJECT',
-    entityId: mappingId,
-    newValues: created,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-  });
-
-  return created;
 }
 
 /**
  * Remove a subject assignment from a class for a specific academic session.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {{ classId: string, subjectId: string, academicSessionId: string }} keys
- * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function removeClassSubjectService(
   dbAcademics,
-  workerEnv,
-  actorSession,
-  keys,
-  meta
+  _workerEnv,
+  _actorSession,
+  keys
 ) {
   const existing = await findClassSubjectMapping(dbAcademics, keys);
   if (!existing) {
@@ -463,16 +392,6 @@ export async function removeClassSubjectService(
     }
     throw error;
   }
-
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'DELETE',
-    entityType: 'CLASS_SUBJECT',
-    entityId: existing.id,
-    oldValues: existing,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-  });
 
   return { removed: true, id: existing.id };
 }
@@ -513,12 +432,11 @@ export async function getSubjectByIdService(dbAcademics, subjectId) {
  * Create a new master subject.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {{ name: string, code: string }} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
-export async function createSubjectService(dbAcademics, workerEnv, actorSession, input, meta) {
+export async function createSubjectService(dbAcademics, _workerEnv, _actorSession, input) {
   const subjectId = crypto.randomUUID();
   const createdAt = nowIso();
 
@@ -536,38 +454,24 @@ export async function createSubjectService(dbAcademics, workerEnv, actorSession,
     throw error;
   }
 
-  const created = await findSubjectById(dbAcademics, subjectId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'SUBJECT',
-    entityId: subjectId,
-    newValues: created,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt,
-  });
-
-  return created;
+  return await findSubjectById(dbAcademics, subjectId);
 }
 
 /**
  * Update an existing master subject.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} _workerEnv
+ * @param {{ userId: string }} _actorSession
  * @param {string} subjectId
  * @param {{ name?: string, code?: string }} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
 export async function updateSubjectService(
   dbAcademics,
-  workerEnv,
-  actorSession,
+  _workerEnv,
+  _actorSession,
   subjectId,
-  input,
-  meta
+  input
 ) {
   const existing = await findSubjectById(dbAcademics, subjectId);
   if (!existing) {
@@ -588,17 +492,5 @@ export async function updateSubjectService(
     throw error;
   }
 
-  const updated = await findSubjectById(dbAcademics, subjectId);
-  await recordBestEffortAudit(workerEnv, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'SUBJECT',
-    entityId: subjectId,
-    oldValues: existing,
-    newValues: updated,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-  });
-
-  return updated;
+  return await findSubjectById(dbAcademics, subjectId);
 }

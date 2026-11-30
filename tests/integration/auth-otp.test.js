@@ -49,15 +49,10 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
     }
   });
 
-  it('includes provider_job_id column on DB_IDENTITY otp_challenges and audit_outbox table', async () => {
+  it('includes provider_job_id column on DB_IDENTITY otp_challenges', async () => {
     const cols = await identityDb.prepare('PRAGMA table_info(otp_challenges)').all();
     const names = (cols.results || []).map((c) => c.name);
     expect(names).toContain('provider_job_id');
-
-    const outboxTable = await identityDb
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'audit_outbox'")
-      .first();
-    expect(outboxTable?.name).toBe('audit_outbox');
   });
 
   it('prevents account enumeration and never dispatches WhatsApp for unregistered phones', async () => {
@@ -318,7 +313,7 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
     });
   });
 
-  it('enforces SUPER_ADMIN RBAC on users/revoke, revokes sessions on role change or deactivation, hydrates user detail, and writes DB_IDENTITY.audit_outbox', async () => {
+  it('enforces SUPER_ADMIN RBAC on users/revoke and revokes sessions on role change or deactivation', async () => {
     const superAdminSession = {
       userId: '11000000-0000-4000-8000-000000000001',
       roles: ['SUPER_ADMIN'],
@@ -414,7 +409,7 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
     expect(authAfterRoleChange.ok).toBe(false);
     expect(authAfterRoleChange.response.status).toBe(401);
 
-    // Administrative revoke + deactivation + DB_IDENTITY.audit_outbox check
+    // Administrative revoke + deactivation
     await revokeUserSessionsService(identityDb, {
       actorSession: superAdminSession,
       targetUserId: created.id,
@@ -430,12 +425,5 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
 
     const listRes = await listUsersService(identityDb, { page: 1, pageSize: 25, search: '+919811122233' });
     expect(listRes.total).toBe(1);
-
-    const outboxRows = await identityDb
-      .prepare('SELECT action, status FROM audit_outbox WHERE entity_id = ? ORDER BY created_at ASC')
-      .bind(created.id)
-      .all();
-    expect((outboxRows.results || []).length).toBeGreaterThanOrEqual(4);
-    expect((outboxRows.results || []).every((r) => r.status === 'PENDING')).toBe(true);
   });
 });

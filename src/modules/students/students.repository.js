@@ -52,7 +52,7 @@ export async function hasVerifiedParentLink(dbStudents, parentProfileId, student
  * List students with bounded pagination, search, and lifecycle filtering.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbStudents
- * @param {{ search?: string, lifecycleStatus?: string, limit: number, offset: number }} filters
+ * @param {{ search?: string, lifecycleStatus?: string, gender?: string, bloodGroup?: string, limit: number, offset: number }} filters
  */
 export async function listStudentsPaginated(dbStudents, filters) {
   const where = [];
@@ -62,9 +62,29 @@ export async function listStudentsPaginated(dbStudents, filters) {
     where.push('lifecycle_status = ?');
     params.push(filters.lifecycleStatus);
   }
+  if (filters.gender) {
+    where.push('gender = ?');
+    params.push(filters.gender);
+  }
+  if (filters.bloodGroup) {
+    where.push('blood_group = ?');
+    params.push(filters.bloodGroup);
+  }
   if (filters.search) {
-    where.push('(full_name LIKE ? OR admission_number LIKE ?)');
-    params.push(`%${filters.search}%`, `%${filters.search}%`);
+    const term = `%${filters.search}%`;
+    where.push(
+      `(full_name LIKE ?
+        OR admission_number LIKE ?
+        OR contact_phone LIKE ?
+        OR emergency_contact_phone LIKE ?
+        OR EXISTS (
+          SELECT 1 FROM enrollments es
+          WHERE es.student_id = students.id
+            AND es.enrollment_status = 'ACTIVE'
+            AND es.roll_number LIKE ?
+        ))`
+    );
+    params.push(term, term, term, term, term);
   }
 
   const enrollmentClauses = [];
@@ -243,9 +263,9 @@ export async function findStudentById(dbStudents, studentId) {
 }
 
 /**
- * Atomically insert a student record and its `DB_STUDENTS.audit_outbox` event.
+ * Atomically insert a student record in `DB_STUDENTS`.
  */
-export async function createStudentBatch(dbStudents, { student, auditStatement }) {
+export async function createStudentBatch(dbStudents, { student }) {
   return await dbStudents.batch([
     dbStudents
       .prepare(
@@ -274,14 +294,13 @@ export async function createStudentBatch(dbStudents, { student, auditStatement }
         student.createdAt,
         student.updatedAt
       ),
-    auditStatement,
   ]);
 }
 
 /**
- * Atomically update student fields and write `DB_STUDENTS.audit_outbox`.
+ * Atomically update student fields in `DB_STUDENTS`.
  */
-export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso, auditStatement }) {
+export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso }) {
   const columnMap = {
     userId: 'user_id',
     fullName: 'full_name',
@@ -309,7 +328,6 @@ export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso
 
   return await dbStudents.batch([
     dbStudents.prepare(`UPDATE students SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
-    auditStatement,
   ]);
 }
 
@@ -404,9 +422,9 @@ export async function findEnrollmentById(dbStudents, enrollmentId) {
 }
 
 /**
- * Atomically insert an enrollment and write `DB_STUDENTS.audit_outbox`.
+ * Atomically insert an enrollment in `DB_STUDENTS`.
  */
-export async function createEnrollmentBatch(dbStudents, { enrollment, auditStatement }) {
+export async function createEnrollmentBatch(dbStudents, { enrollment }) {
   return await dbStudents.batch([
     dbStudents
       .prepare(
@@ -426,15 +444,13 @@ export async function createEnrollmentBatch(dbStudents, { enrollment, auditState
         enrollment.endDate ?? null,
         enrollment.createdAt
       ),
-    auditStatement,
   ]);
 }
 
 /**
- * Atomically close the current enrollment and open a new session enrollment (promotion),
- * writing a single `DB_STUDENTS.audit_outbox` event.
+ * Atomically close the current enrollment and open a new session enrollment (promotion).
  */
-export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeStatus, newEnrollment, auditStatement }) {
+export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeStatus, newEnrollment }) {
   return await dbStudents.batch([
     dbStudents
       .prepare(
@@ -461,6 +477,5 @@ export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeSt
         newEnrollment.endDate ?? null,
         newEnrollment.createdAt
       ),
-    auditStatement,
   ]);
 }

@@ -6,10 +6,12 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChildSwitcher } from '@/components/parent/child-switcher';
 import { useSession } from '@/lib/auth/use-session';
 import { useParentChildren, childId } from '@/lib/auth/use-parent-children';
@@ -71,17 +73,17 @@ export default function ParentFeesPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -125,7 +127,7 @@ export default function ParentFeesPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader className="hidden sm:flex" title="Fee Status" description="Read-only fee balance and invoices for your verified children." />
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
@@ -139,7 +141,7 @@ export default function ParentFeesPage() {
             {childrenLoading ? (
               <LoadingSkeleton rows={2} />
             ) : children.length === 0 ? (
-              <EmptyState title="No verified children" description="Contact the administration to link and verify your child's profile." />
+              <EmptyState variant="plain" title="No verified children" description="Contact the administration to link and verify your child's profile." />
             ) : (
               <>
                 <ChildSwitcher items={children} value={effectiveId} onChange={setSelectedId} />
@@ -157,32 +159,38 @@ export default function ParentFeesPage() {
                     </div>
 
                     {invoices.length === 0 ? (
-                      <EmptyState title="No invoices" description="Invoices will appear once generated for your child." />
+                      <EmptyState variant="plain" title="No invoices" description="Invoices will appear once generated for your child." />
                     ) : (
-                      <div className="w-full overflow-x-auto">
-                        <table className="w-full min-w-full border-collapse text-left text-sm">
-                          <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                            <tr>
-                              <th className="px-4 py-3">Invoice</th>
-                              <th className="px-4 py-3">Period</th>
-                              <th className="px-4 py-3">Amount</th>
-                              <th className="px-4 py-3">Due</th>
-                              <th className="px-4 py-3">Status</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                            {invoices.map((inv) => (
-                              <tr key={inv.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                                <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{inv.invoiceNumber}</td>
-                                <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{inv.billingMonth}/{inv.billingYear}</td>
-                                <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{formatINR(inv.totalAmountPaise)}</td>
-                                <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{inv.dueDate || '—'}</td>
-                                <td className="px-4 py-3"><Badge variant={INVOICE_STATUS_VARIANT[inv.status] || 'default'}>{inv.status}</Badge></td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                      <Table variant="default">
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Invoice</TableHead>
+                            <TableHead>Period</TableHead>
+                            <TableHead className="text-right tabular-nums">Amount</TableHead>
+                            <TableHead>Due</TableHead>
+                            <TableHead>Status</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {invoices.map((inv) => (
+                            <TableRow key={inv.id}>
+                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                {inv.invoiceNumber}
+                              </TableCell>
+                              <TableCell>{inv.billingMonth}/{inv.billingYear}</TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {formatINR(inv.totalAmountPaise)}
+                              </TableCell>
+                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                {inv.dueDate || '—'}
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={INVOICE_STATUS_VARIANT[inv.status] || 'default'}>{inv.status}</Badge>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
                     )}
                   </div>
                 )}

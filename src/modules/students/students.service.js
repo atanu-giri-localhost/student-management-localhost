@@ -1,7 +1,6 @@
 import { formatDobPassword, hashPassword } from '@/lib/auth/crypto';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
-import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   createEnrollmentBatch,
   createStudentBatch,
@@ -31,12 +30,14 @@ export class StudentsServiceError extends Error {
  * List students with bounded pagination and filters.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbStudents
- * @param {{ page: number, pageSize: number, search?: string, lifecycleStatus?: string, classId?: string, academicSessionId?: string, rollNumber?: string }} query
+ * @param {{ page: number, pageSize: number, search?: string, lifecycleStatus?: string, gender?: string, bloodGroup?: string, classId?: string, academicSessionId?: string, rollNumber?: string }} query
  */
 export async function listStudentsService(dbStudents, query) {
   return await listStudentsPaginated(dbStudents, {
     search: query.search,
     lifecycleStatus: query.lifecycleStatus,
+    gender: query.gender,
+    bloodGroup: query.bloodGroup,
     classId: query.classId,
     academicSessionId: query.academicSessionId,
     rollNumber: query.rollNumber,
@@ -106,15 +107,14 @@ async function resolveStudentLinkedUserId(workerEnv, { userId, loginPhone }) {
 }
 
 /**
- * Create a new student record in `DB_STUDENTS` with cross-D1 reference validation and `audit_outbox` persistence.
+ * Create a new student record in `DB_STUDENTS` with cross-D1 reference validation.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbStudents
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {{ userId: string }} _actorSession
  * @param {Record<string, unknown>} input
- * @param {{ clientIp: string, requestId: string }} meta
  */
-export async function createStudentService(dbStudents, workerEnv, actorSession, input, meta) {
+export async function createStudentService(dbStudents, workerEnv, _actorSession, input) {
   let resolvedUserId = await resolveStudentLinkedUserId(workerEnv, {
     userId: input.userId,
     loginPhone: input.loginPhone,
@@ -167,21 +167,6 @@ export async function createStudentService(dbStudents, workerEnv, actorSession, 
   const studentId = crypto.randomUUID();
   const studentFields = { ...input };
   delete studentFields.loginPhone;
-  const auditStatement = createAuditOutboxStatement(dbStudents, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'STUDENT',
-    entityId: studentId,
-    newValues: {
-      userId: resolvedUserId ?? null,
-      admissionNumber: input.admissionNumber,
-      fullName: input.fullName,
-      lifecycleStatus: input.lifecycleStatus ?? 'ACTIVE',
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
 
   try {
     await createStudentBatch(dbStudents, {
@@ -193,7 +178,6 @@ export async function createStudentService(dbStudents, workerEnv, actorSession, 
         createdAt: timestamp,
         updatedAt: timestamp,
       },
-      auditStatement,
     });
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
@@ -245,9 +229,9 @@ export async function getStudentByIdService(dbStudents, studentId) {
 }
 
 /**
- * Update student profile fields atomically with `DB_STUDENTS.audit_outbox`.
+ * Update student profile fields atomically in `DB_STUDENTS`.
  */
-export async function updateStudentService(dbStudents, actorSession, studentId, input, meta) {
+export async function updateStudentService(dbStudents, _actorSession, studentId, input, meta) {
   const existing = await findStudentById(dbStudents, studentId);
   if (!existing) {
     throw new StudentsServiceError('NOT_FOUND', 'Student not found.', 404);
@@ -274,29 +258,12 @@ export async function updateStudentService(dbStudents, actorSession, studentId, 
   }
 
   const timestamp = nowIso();
-  const auditStatement = createAuditOutboxStatement(dbStudents, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'STUDENT',
-    entityId: studentId,
-    oldValues: {
-      userId: existing.userId ?? null,
-      fullName: existing.fullName,
-      photoFileId: existing.photoFileId,
-      lifecycleStatus: existing.lifecycleStatus,
-    },
-    newValues: updateFields,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
 
   try {
     await updateStudentBatch(dbStudents, {
       studentId,
       fields: updateFields,
       nowIso: timestamp,
-      auditStatement,
     });
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
@@ -317,10 +284,9 @@ export async function updateStudentService(dbStudents, actorSession, studentId, 
  */
 export async function updateStudentLifecycleService(
   dbStudents,
-  actorSession,
+  _actorSession,
   studentId,
-  lifecycleStatus,
-  meta
+  lifecycleStatus
 ) {
   const existing = await findStudentById(dbStudents, studentId);
   if (!existing) {
@@ -328,23 +294,11 @@ export async function updateStudentLifecycleService(
   }
 
   const timestamp = nowIso();
-  const auditStatement = createAuditOutboxStatement(dbStudents, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'STUDENT_LIFECYCLE',
-    entityId: studentId,
-    oldValues: { lifecycleStatus: existing.lifecycleStatus },
-    newValues: { lifecycleStatus },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
 
   await updateStudentBatch(dbStudents, {
     studentId,
     fields: { lifecycleStatus },
     nowIso: timestamp,
-    auditStatement,
   });
 
   return await findStudentById(dbStudents, studentId);
@@ -397,26 +351,11 @@ async function assertEnrollmentReferences(dbStudents, workerEnv, { studentId, ac
 /**
  * Create a session-scoped enrollment for a student.
  */
-export async function createEnrollmentService(dbStudents, workerEnv, actorSession, input, meta) {
+export async function createEnrollmentService(dbStudents, workerEnv, _actorSession, input) {
   await assertEnrollmentReferences(dbStudents, workerEnv, input);
 
   const timestamp = nowIso();
   const enrollmentId = crypto.randomUUID();
-  const auditStatement = createAuditOutboxStatement(dbStudents, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'ENROLLMENT',
-    entityId: enrollmentId,
-    newValues: {
-      studentId: input.studentId,
-      academicSessionId: input.academicSessionId,
-      classId: input.classId,
-      enrollmentStatus: input.enrollmentStatus ?? 'ACTIVE',
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
 
   try {
     await createEnrollmentBatch(dbStudents, {
@@ -426,7 +365,6 @@ export async function createEnrollmentService(dbStudents, workerEnv, actorSessio
         enrollmentStatus: input.enrollmentStatus ?? 'ACTIVE',
         createdAt: timestamp,
       },
-      auditStatement,
     });
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
@@ -446,7 +384,7 @@ export async function createEnrollmentService(dbStudents, workerEnv, actorSessio
  * Promote a student from their current enrollment into a new academic session/class.
  * Closes the current enrollment (`PROMOTED`/`REPEATED`) and opens the new one atomically.
  */
-export async function promoteEnrollmentService(dbStudents, workerEnv, actorSession, enrollmentId, input, meta) {
+export async function promoteEnrollmentService(dbStudents, workerEnv, _actorSession, enrollmentId, input) {
   const existing = await findEnrollmentById(dbStudents, enrollmentId);
   if (!existing) {
     throw new StudentsServiceError('NOT_FOUND', 'Enrollment not found.', 404);
@@ -460,22 +398,6 @@ export async function promoteEnrollmentService(dbStudents, workerEnv, actorSessi
 
   const timestamp = nowIso();
   const newEnrollmentId = crypto.randomUUID();
-  const auditStatement = createAuditOutboxStatement(dbStudents, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'ENROLLMENT_PROMOTION',
-    entityId: enrollmentId,
-    oldValues: { enrollmentStatus: existing.enrollmentStatus, classId: existing.classId },
-    newValues: {
-      newEnrollmentId,
-      academicSessionId: input.academicSessionId,
-      classId: input.classId,
-      newStatus: input.newStatus ?? 'PROMOTED',
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
 
   try {
     await promoteEnrollmentBatch(dbStudents, {
@@ -492,7 +414,6 @@ export async function promoteEnrollmentService(dbStudents, workerEnv, actorSessi
         endDate: null,
         createdAt: timestamp,
       },
-      auditStatement,
     });
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {

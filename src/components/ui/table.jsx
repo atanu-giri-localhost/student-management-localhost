@@ -1,8 +1,22 @@
 import { cn } from '@/lib/utils';
 
-export function Table({ className, children, ...props }) {
+const TABLE_WRAPPER_VARIANTS = {
+  default: 'w-full overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900',
+  plain: 'w-full overflow-x-auto',
+};
+
+/**
+ * Standard responsive data table wrapper.
+ *
+ * @param {{
+ *   className?: string,
+ *   variant?: 'default' | 'plain',
+ *   children: import('react').ReactNode,
+ * }} props
+ */
+export function Table({ className, variant = 'default', children, ...props }) {
   return (
-    <div className="w-full overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <div className={TABLE_WRAPPER_VARIANTS[variant] ?? TABLE_WRAPPER_VARIANTS.default}>
       <table className={cn('w-full min-w-full border-collapse text-left text-sm', className)} {...props}>
         {children}
       </table>

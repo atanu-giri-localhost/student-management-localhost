@@ -1,5 +1,10 @@
 import { cn } from '@/lib/utils';
 
+const EMPTY_STATE_VARIANTS = {
+  card: 'flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900',
+  plain: 'flex flex-col items-center justify-center px-4 py-8 text-center',
+};
+
 /**
  * Standard empty-state card for tables, rosters, and report lists.
  *
@@ -7,14 +12,15 @@ import { cn } from '@/lib/utils';
  *   title: string,
  *   description?: string,
  *   action?: import('react').ReactNode,
+ *   variant?: 'card' | 'plain',
  *   className?: string,
  * }} props
  */
-export function EmptyState({ title, description, action, className }) {
+export function EmptyState({ title, description, action, variant = 'card', className }) {
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900',
+        EMPTY_STATE_VARIANTS[variant] ?? EMPTY_STATE_VARIANTS.card,
         className
       )}
     >

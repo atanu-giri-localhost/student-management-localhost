@@ -53,7 +53,7 @@ let testEnv;
 let dbIdentity;
 let dbStudents;
 let dbAcademics;
-let dbAudit;
+
 let workerEnvSpy;
 
 const SUPER_ADMIN_TOKEN = 'b5_superadmin_token_123456';
@@ -100,7 +100,7 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
     dbIdentity = ctx.dbs[D1_BINDINGS.IDENTITY];
     dbStudents = ctx.dbs[D1_BINDINGS.STUDENTS];
     dbAcademics = ctx.dbs[D1_BINDINGS.ACADEMICS];
-    dbAudit = ctx.dbs[D1_BINDINGS.AUDIT];
+
 
     workerEnvSpy = vi.spyOn(bindings, 'resolveWorkerEnv').mockResolvedValue(testEnv);
 
@@ -136,7 +136,7 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
     }
   });
 
-  it('manages academic sessions: create, list/paginate, get, update, atomic single-active toggle, 409 conflict, and audit_logs', async () => {
+  it('manages academic sessions: create, list/paginate, get, update, atomic single-active toggle, and 409 conflict', async () => {
     // Create active session 2027-2028 -> deactivates seeded 2026-2027 atomically
     const createRes = await createAcademicSessionRoute(
       makeRequest('http://localhost:3000/api/v1/academic-sessions', {
@@ -217,13 +217,6 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
       { params: { id: SEED_SESSION_2026 } }
     );
     expect(reactivateRes.status).toBe(200);
-
-    // Verify best-effort DB_AUDIT.audit_logs recorded the session creation
-    const auditRow = await dbAudit
-      .prepare("SELECT action, entity_type FROM audit_logs WHERE entity_type = 'ACADEMIC_SESSION' AND entity_id = ? LIMIT 1")
-      .bind(createdId)
-      .first();
-    expect(auditRow?.action).toBe('CREATE');
   });
 
   it('manages classes, subjects, and class_subjects mappings with 400/404/409 handling', async () => {

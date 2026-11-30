@@ -17,11 +17,10 @@ export const DOMAIN_D1_SPECS = Object.freeze([
   { key: 'IDENTITY', binding: D1_BINDINGS.IDENTITY, dbName: 'sms-d1-identity', seedFile: './seeds/01_identity.sql', tables: 7 },
   { key: 'STUDENTS', binding: D1_BINDINGS.STUDENTS, dbName: 'sms-d1-students', seedFile: './seeds/02_students.sql', tables: 6 },
   { key: 'ACADEMICS', binding: D1_BINDINGS.ACADEMICS, dbName: 'sms-d1-academics', seedFile: './seeds/03_academics.sql', tables: 6 },
-  { key: 'ATTENDANCE', binding: D1_BINDINGS.ATTENDANCE, dbName: 'sms-d1-attendance', seedFile: './seeds/04_attendance.sql', tables: 6 },
+  { key: 'ATTENDANCE', binding: D1_BINDINGS.ATTENDANCE, dbName: 'sms-d1-attendance', seedFile: './seeds/04_attendance.sql', tables: 7 },
   { key: 'PERFORMANCE', binding: D1_BINDINGS.PERFORMANCE, dbName: 'sms-d1-performance', seedFile: './seeds/05_performance.sql', tables: 5 },
   { key: 'FINANCE', binding: D1_BINDINGS.FINANCE, dbName: 'sms-d1-finance', seedFile: './seeds/06_finance.sql', tables: 11 },
   { key: 'TIMETABLE', binding: D1_BINDINGS.TIMETABLE, dbName: 'sms-d1-timetable', seedFile: './seeds/07_timetable.sql', tables: 3 },
-  { key: 'AUDIT', binding: D1_BINDINGS.AUDIT, dbName: 'sms-d1-audit', seedFile: './seeds/08_audit.sql', tables: 2 },
 ]);
 
 function runLocalWrangler(args) {

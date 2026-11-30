@@ -33,7 +33,7 @@ export async function findFileObjectById(dbStudents, fileId) {
   return mapFileRow(row);
 }
 
-export async function insertFileObjectBatch(dbStudents, { fileRecord, auditStatement }) {
+export async function insertFileObjectBatch(dbStudents, { fileRecord }) {
   return await dbStudents.batch([
     dbStudents
       .prepare(
@@ -53,14 +53,12 @@ export async function insertFileObjectBatch(dbStudents, { fileRecord, auditState
         fileRecord.uploadedByUserId ?? null,
         fileRecord.createdAt
       ),
-    auditStatement,
   ]);
 }
 
-export async function deleteFileObjectBatch(dbStudents, { fileId, auditStatement }) {
+export async function deleteFileObjectBatch(dbStudents, { fileId }) {
   return await dbStudents.batch([
     dbStudents.prepare('DELETE FROM file_objects WHERE id = ?').bind(fileId),
-    auditStatement,
   ]);
 }
 

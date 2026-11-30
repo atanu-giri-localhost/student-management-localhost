@@ -1,6 +1,5 @@
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
-import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   createParentBatch,
   findParentById,
@@ -68,7 +67,7 @@ async function resolveActiveParentUserId(workerEnv, { userId, loginPhone, phoneN
   return userRow.id;
 }
 
-export async function createParentProfileService(dbStudents, workerEnv, actorSession, input, meta) {
+export async function createParentProfileService(dbStudents, workerEnv, _actorSession, input) {
   const resolvedUserId = await resolveActiveParentUserId(workerEnv, {
     userId: input.userId,
     loginPhone: input.loginPhone,
@@ -77,20 +76,6 @@ export async function createParentProfileService(dbStudents, workerEnv, actorSes
 
   const timestamp = nowIso();
   const parentId = crypto.randomUUID();
-  const auditStatement = createAuditOutboxStatement(dbStudents, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'PARENT_PROFILE',
-    entityId: parentId,
-    newValues: {
-      userId: resolvedUserId,
-      fullName: input.fullName,
-      relationshipType: input.relationshipType,
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
 
   try {
     await createParentBatch(dbStudents, {
@@ -103,7 +88,6 @@ export async function createParentProfileService(dbStudents, workerEnv, actorSes
         relationshipType: input.relationshipType,
         createdAt: timestamp,
       },
-      auditStatement,
     });
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
@@ -141,33 +125,15 @@ export async function listParentsService(dbStudents, query) {
   });
 }
 
-export async function updateParentProfileService(dbStudents, actorSession, parentId, input, meta) {
+export async function updateParentProfileService(dbStudents, _actorSession, parentId, input) {
   const existing = await findParentById(dbStudents, parentId);
   if (!existing) {
     throw new ParentsServiceError('NOT_FOUND', 'Parent profile not found.', 404);
   }
 
-  const timestamp = nowIso();
-  const auditStatement = createAuditOutboxStatement(dbStudents, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'PARENT_PROFILE',
-    entityId: parentId,
-    oldValues: {
-      fullName: existing.fullName,
-      phoneNormalized: existing.phoneNormalized,
-      relationshipType: existing.relationshipType,
-    },
-    newValues: input,
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
-
   await updateParentBatch(dbStudents, {
     parentId,
     fields: input,
-    auditStatement,
   });
 
   return await findParentById(dbStudents, parentId);
@@ -177,7 +143,7 @@ export async function getMyChildrenService(dbStudents, parentProfileId) {
   return await listVerifiedChildrenForParent(dbStudents, parentProfileId);
 }
 
-export async function linkParentStudentService(dbStudents, actorSession, parentId, input, meta) {
+export async function linkParentStudentService(dbStudents, _actorSession, parentId, input) {
   const [parentRow, studentRow] = await dbStudents.batch([
     dbStudents.prepare('SELECT id FROM parent_profiles WHERE id = ? LIMIT 1').bind(parentId),
     dbStudents.prepare('SELECT id FROM students WHERE id = ? LIMIT 1').bind(input.studentId),
@@ -192,21 +158,6 @@ export async function linkParentStudentService(dbStudents, actorSession, parentI
 
   const timestamp = nowIso();
   const linkId = crypto.randomUUID();
-  const auditStatement = createAuditOutboxStatement(dbStudents, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'PARENT_STUDENT',
-    entityId: linkId,
-    newValues: {
-      parentProfileId: parentId,
-      studentId: input.studentId,
-      isPrimary: input.isPrimary,
-      verificationStatus: input.verificationStatus,
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
 
   try {
     await linkParentStudentBatch(dbStudents, {
@@ -218,7 +169,6 @@ export async function linkParentStudentService(dbStudents, actorSession, parentI
         verificationStatus: input.verificationStatus,
         createdAt: timestamp,
       },
-      auditStatement,
     });
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
@@ -234,7 +184,7 @@ export async function linkParentStudentService(dbStudents, actorSession, parentI
   return await findParentById(dbStudents, parentId);
 }
 
-export async function unlinkParentStudentService(dbStudents, actorSession, parentId, studentId, meta) {
+export async function unlinkParentStudentService(dbStudents, _actorSession, parentId, studentId) {
   const existingLink = await dbStudents
     .prepare(
       'SELECT id, is_primary, verification_status FROM parent_students WHERE parent_profile_id = ? AND student_id = ? LIMIT 1'
@@ -246,27 +196,9 @@ export async function unlinkParentStudentService(dbStudents, actorSession, paren
     throw new ParentsServiceError('NOT_FOUND', 'Parent-student relationship not found.', 404);
   }
 
-  const timestamp = nowIso();
-  const auditStatement = createAuditOutboxStatement(dbStudents, {
-    actorUserId: actorSession.userId,
-    action: 'UNLINK',
-    entityType: 'PARENT_STUDENT',
-    entityId: existingLink.id,
-    oldValues: {
-      parentProfileId: parentId,
-      studentId,
-      isPrimary: existingLink.is_primary === 1,
-      verificationStatus: existingLink.verification_status,
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
-
   await unlinkParentStudentBatch(dbStudents, {
     parentProfileId: parentId,
     studentId,
-    auditStatement,
   });
 
   return {
@@ -278,11 +210,10 @@ export async function unlinkParentStudentService(dbStudents, actorSession, paren
 
 export async function updateParentStudentLinkService(
   dbStudents,
-  actorSession,
+  _actorSession,
   parentId,
   studentId,
-  input,
-  meta
+  input
 ) {
   const existingLink = await dbStudents
     .prepare(
@@ -298,36 +229,12 @@ export async function updateParentStudentLinkService(
   const nextIsPrimary =
     input.isPrimary !== undefined ? Boolean(input.isPrimary) : existingLink.is_primary === 1;
   const nextVerificationStatus = input.verificationStatus ?? existingLink.verification_status;
-  const timestamp = nowIso();
-
-  const auditStatement = createAuditOutboxStatement(dbStudents, {
-    actorUserId: actorSession.userId,
-    action: 'UPDATE',
-    entityType: 'PARENT_STUDENT',
-    entityId: existingLink.id,
-    oldValues: {
-      parentProfileId: parentId,
-      studentId,
-      isPrimary: existingLink.is_primary === 1,
-      verificationStatus: existingLink.verification_status,
-    },
-    newValues: {
-      parentProfileId: parentId,
-      studentId,
-      isPrimary: nextIsPrimary,
-      verificationStatus: nextVerificationStatus,
-    },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
-    createdAt: timestamp,
-  });
 
   await updateParentStudentLinkBatch(dbStudents, {
     parentProfileId: parentId,
     studentId,
     isPrimaryInt: nextIsPrimary ? 1 : 0,
     verificationStatus: nextVerificationStatus,
-    auditStatement,
   });
 
   return await findParentById(dbStudents, parentId);

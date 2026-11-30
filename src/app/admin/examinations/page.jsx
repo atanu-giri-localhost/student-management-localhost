@@ -5,7 +5,8 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
-import { ListControls } from '@/components/layout/list-controls';
+import { ListControls, ListPagination } from '@/components/layout/list-controls';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
@@ -17,6 +18,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToastBanner, useToastState } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
@@ -177,6 +179,33 @@ export default function AdminExaminationsPage() {
     pageSize: 25,
     filters: perfFilters,
   });
+  const perfEnrollments = useApiList(
+    isAuthorized && activeTab === 'scales' ? '/api/v1/enrollments?pageSize=100' : null
+  );
+  const perfStudents = useApiList(
+    isAuthorized && activeTab === 'scales' ? '/api/v1/students?pageSize=100' : null
+  );
+  const perfStudentMap = useMemo(() => {
+    const map = new Map();
+    for (const s of marksStudents.data) map.set(s.id, s);
+    for (const s of perfStudents.data) map.set(s.id, s);
+    return map;
+  }, [marksStudents.data, perfStudents.data]);
+  const perfEnrollmentMap = useMemo(() => {
+    const map = new Map();
+    for (const e of marksEnrollments.data) map.set(e.id, e);
+    for (const e of perfEnrollments.data) map.set(e.id, e);
+    return map;
+  }, [marksEnrollments.data, perfEnrollments.data]);
+  const resolvePerfStudent = useCallback(
+    (enrollmentId) => {
+      if (!enrollmentId) return null;
+      const enr = perfEnrollmentMap.get(enrollmentId);
+      if (!enr) return null;
+      return perfStudentMap.get(enr.studentId) || null;
+    },
+    [perfEnrollmentMap, perfStudentMap]
+  );
   const [perfDialogOpen, setPerfDialogOpen] = useState(false);
   const hasTeacherProfile = Boolean(sessionData?.profiles?.teacherProfileId);
 
@@ -236,17 +265,17 @@ export default function AdminExaminationsPage() {
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -375,6 +404,7 @@ export default function AdminExaminationsPage() {
                 pageSize={list.pageSize}
                 onPageChange={list.setPage}
                 loading={list.loading}
+                showPagination={false}
               />
               <CardContent className="p-0">
                 {list.loading ? (
@@ -382,88 +412,96 @@ export default function AdminExaminationsPage() {
                 ) : list.errorMsg ? (
                   <div className="p-4"><ErrorBanner title="Could not load examinations" message={list.errorMsg} onRetry={list.reload} /></div>
                 ) : list.data.length === 0 ? (
-                  <div className="p-4"><EmptyState title="No examinations" description="Create an examination to configure subject papers and marks." /></div>
+                  <div className="p-4"><EmptyState variant="plain" title="No examinations" description="Create an examination to configure subject papers and marks." /></div>
                 ) : (
-                  <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3">Exam</th>
-                          <th className="px-4 py-3">Session</th>
-                          <th className="px-4 py-3">Type</th>
-                          <th className="px-4 py-3">Window</th>
-                          <th className="px-4 py-3">Status</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                        {list.data.map((e) => (
-                          <tr key={e.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{e.name}</td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                              {sessionMap.get(e.academicSessionId) || e.academicSessionId.slice(0, 8)}
-                            </td>
-                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{e.examType}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
-                              {e.startDate} → {e.endDate}
-                            </td>
-                            <td className="px-4 py-3">
-                              <Badge variant={e.isPublished ? 'success' : 'warning'}>
-                                {e.isPublished ? 'PUBLISHED' : 'DRAFT'}
-                              </Badge>
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    setMarksExamId(e.id);
-                                    setSelectedExamSubject(null);
-                                    setActiveTab('marks');
-                                  }}
-                                >
-                                  Papers &amp; Marks
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    setResultsExamId(e.id);
-                                    setResultsPage(1);
-                                    setActiveTab('results');
-                                  }}
-                                >
-                                  Results
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={togglingPublishId === e.id}
-                                  onClick={() => handleTogglePublish(e)}
-                                >
-                                  {togglingPublishId === e.id
-                                    ? 'Updating…'
-                                    : e.isPublished
-                                      ? 'Unpublish'
-                                      : 'Publish'}
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => setExamDialog({ mode: 'edit', item: e })}
-                                >
-                                  Edit
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table variant="plain">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Exam</TableHead>
+                        <TableHead>Session</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Window</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {list.data.map((e) => (
+                        <TableRow key={e.id}>
+                          <TableCell className="font-medium text-slate-900 dark:text-slate-100">{e.name}</TableCell>
+                          <TableCell>
+                            {sessionMap.get(e.academicSessionId) || e.academicSessionId.slice(0, 8)}
+                          </TableCell>
+                          <TableCell>{e.examType}</TableCell>
+                          <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                            {e.startDate} → {e.endDate}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={e.isPublished ? 'success' : 'warning'}>
+                              {e.isPublished ? 'PUBLISHED' : 'DRAFT'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setMarksExamId(e.id);
+                                  setSelectedExamSubject(null);
+                                  setActiveTab('marks');
+                                }}
+                              >
+                                Papers &amp; Marks
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setResultsExamId(e.id);
+                                  setResultsPage(1);
+                                  setActiveTab('results');
+                                }}
+                              >
+                                Results
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={togglingPublishId === e.id}
+                                onClick={() => handleTogglePublish(e)}
+                              >
+                                {togglingPublishId === e.id
+                                  ? 'Updating…'
+                                  : e.isPublished
+                                    ? 'Unpublish'
+                                    : 'Publish'}
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setExamDialog({ mode: 'edit', item: e })}
+                              >
+                                Edit
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
+              <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                <ListPagination
+                  page={list.page}
+                  totalPages={list.totalPages}
+                  total={list.total}
+                  pageSize={list.pageSize}
+                  onPageChange={list.setPage}
+                  loading={list.loading}
+                />
+              </div>
             </Card>
           ) : null}
 
@@ -523,57 +561,55 @@ export default function AdminExaminationsPage() {
                   </div>
 
                   {!effectiveMarksExamId ? (
-                    <EmptyState title="Select an examination" description="Create an examination first to configure subject papers." />
+                    <EmptyState variant="plain" title="Select an examination" description="Create an examination first to configure subject papers." />
                   ) : examSubjects.loading ? (
                     <LoadingSkeleton rows={3} />
                   ) : examSubjects.errorMsg ? (
                     <ErrorBanner title="Could not load exam subjects" message={examSubjects.errorMsg} onRetry={examSubjects.reload} />
                   ) : examSubjects.data.length === 0 ? (
-                    <EmptyState title="No papers scheduled" description="Click Add Exam Subject above to schedule a paper for a class." />
+                    <EmptyState variant="plain" title="No papers scheduled" description="Click Add Exam Subject above to schedule a paper for a class." />
                   ) : (
-                    <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
-                      <table className="w-full min-w-full border-collapse text-left text-sm">
-                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                          <tr>
-                            <th className="px-4 py-3">Class</th>
-                            <th className="px-4 py-3">Subject</th>
-                            <th className="px-4 py-3">Exam Date</th>
-                            <th className="px-4 py-3">Pass / Max</th>
-                            <th className="px-4 py-3 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                          {examSubjects.data.map((es) => (
-                            <tr key={es.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                              <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{classLabel(es.classId)}</td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{subjectLabel(es.subjectId)}</td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{es.examDate}</td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">
-                                {es.passingMarks} / {es.maxMarks}
-                              </td>
-                              <td className="px-4 py-3 text-right">
-                                <div className="inline-flex items-center gap-2">
-                                  <Button
-                                    variant={selectedExamSubject?.id === es.id ? 'default' : 'outline'}
-                                    size="sm"
-                                    onClick={() => setSelectedExamSubject(es)}
-                                  >
-                                    {selectedExamSubject?.id === es.id ? 'Editing Marks' : 'Enter Marks'}
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setExamSubjectDialog({ mode: 'edit', item: es })}
-                                  >
-                                    Edit Paper
-                                  </Button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <Table variant="default">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Class</TableHead>
+                          <TableHead>Subject</TableHead>
+                          <TableHead>Exam Date</TableHead>
+                          <TableHead className="lg:text-right">Pass / Max</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {examSubjects.data.map((es) => (
+                          <TableRow key={es.id}>
+                            <TableCell className="font-medium text-slate-900 dark:text-slate-100">{classLabel(es.classId)}</TableCell>
+                            <TableCell>{subjectLabel(es.subjectId)}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{es.examDate}</TableCell>
+                            <TableCell className="font-mono text-xs lg:text-right tabular-nums">
+                              {es.passingMarks} / {es.maxMarks}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="inline-flex items-center gap-2">
+                                <Button
+                                  variant={selectedExamSubject?.id === es.id ? 'default' : 'outline'}
+                                  size="sm"
+                                  onClick={() => setSelectedExamSubject(es)}
+                                >
+                                  {selectedExamSubject?.id === es.id ? 'Editing Marks' : 'Enter Marks'}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setExamSubjectDialog({ mode: 'edit', item: es })}
+                                >
+                                  Edit Paper
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   )}
                 </CardContent>
               </Card>
@@ -663,69 +699,68 @@ export default function AdminExaminationsPage() {
                     <ErrorBanner title="Could not load class results" message={classResultsError} onRetry={loadClassResults} />
                   ) : !classResultsData || !Array.isArray(classResultsData.results) || classResultsData.results.length === 0 ? (
                     <EmptyState
+                      variant="plain"
                       title="No class results"
                       description="Ensure active students are enrolled in this class and exam subjects have been configured."
                     />
                   ) : (
                     <>
-                      <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
-                        <table className="w-full min-w-full border-collapse text-left text-sm">
-                          <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                            <tr>
-                              <th className="px-4 py-3">Roll</th>
-                              <th className="px-4 py-3">Student</th>
-                              <th className="px-4 py-3">Marks</th>
-                              <th className="px-4 py-3">Percentage</th>
-                              <th className="px-4 py-3">Grade</th>
-                              <th className="px-4 py-3">Outcome</th>
-                              <th className="px-4 py-3 text-right">Report Card</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                            {classResultsData.results.map((r) => {
-                              const outcome = r.overallPassed ? 'PASS' : r.incomplete ? 'INCOMPLETE' : 'FAIL';
-                              const outcomeVar = r.overallPassed ? 'success' : r.incomplete ? 'warning' : 'danger';
-                              return (
-                                <tr key={r.enrollmentId} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                                  <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
-                                    {r.rollNumber || '—'}
-                                  </td>
-                                  <td className="px-4 py-3">
-                                    <div className="font-medium text-slate-900 dark:text-slate-100">{r.fullName}</div>
-                                    <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{r.admissionNumber}</div>
-                                  </td>
-                                  <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">
-                                    {r.totalMarksObtained} / {r.gradedMaxMarks}
-                                  </td>
-                                  <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
-                                    {r.percentage !== null && r.percentage !== undefined ? `${r.percentage}%` : '—'}
-                                  </td>
-                                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                                    {r.grade?.gradeLabel || '—'}
-                                  </td>
-                                  <td className="px-4 py-3">
-                                    <Badge variant={outcomeVar}>{outcome}</Badge>
-                                  </td>
-                                  <td className="px-4 py-3 text-right">
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() =>
-                                        setReportCardTarget({
-                                          ...r,
-                                          examination: classResultsData.examination,
-                                        })
-                                      }
-                                    >
-                                      View / Print
-                                    </Button>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
+                      <Table variant="default">
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Roll</TableHead>
+                            <TableHead>Student</TableHead>
+                            <TableHead className="lg:text-right">Marks</TableHead>
+                            <TableHead className="lg:text-right">Percentage</TableHead>
+                            <TableHead>Grade</TableHead>
+                            <TableHead>Outcome</TableHead>
+                            <TableHead className="text-right">Report Card</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {classResultsData.results.map((r) => {
+                            const outcome = r.overallPassed ? 'PASS' : r.incomplete ? 'INCOMPLETE' : 'FAIL';
+                            const outcomeVar = r.overallPassed ? 'success' : r.incomplete ? 'warning' : 'danger';
+                            return (
+                              <TableRow key={r.enrollmentId}>
+                                <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                  {r.rollNumber || '—'}
+                                </TableCell>
+                                <TableCell>
+                                  <div className="font-medium text-slate-900 dark:text-slate-100">{r.fullName}</div>
+                                  <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{r.admissionNumber}</div>
+                                </TableCell>
+                                <TableCell className="font-mono text-xs lg:text-right tabular-nums">
+                                  {r.totalMarksObtained} / {r.gradedMaxMarks}
+                                </TableCell>
+                                <TableCell className="font-semibold text-slate-900 dark:text-slate-100 lg:text-right tabular-nums">
+                                  {r.percentage !== null && r.percentage !== undefined ? `${r.percentage}%` : '—'}
+                                </TableCell>
+                                <TableCell>
+                                  {r.grade?.gradeLabel || '—'}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant={outcomeVar}>{outcome}</Badge>
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                      setReportCardTarget({
+                                        ...r,
+                                        examination: classResultsData.examination,
+                                      })
+                                    }
+                                  >
+                                    View / Print
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
 
                       {classResultsData.pagination && classResultsData.pagination.totalPages > 1 ? (
                         <div className="flex items-center justify-end gap-2 pt-2">
@@ -828,6 +863,7 @@ export default function AdminExaminationsPage() {
                   pageSize={gradingScales.pageSize}
                   onPageChange={gradingScales.setPage}
                   loading={gradingScales.loading}
+                  showPagination={false}
                 />
                 <CardContent className="p-0">
                   {gradingScales.loading ? (
@@ -835,70 +871,78 @@ export default function AdminExaminationsPage() {
                   ) : gradingScales.errorMsg ? (
                     <div className="p-4"><ErrorBanner title="Could not load grading scales" message={gradingScales.errorMsg} onRetry={gradingScales.reload} /></div>
                   ) : gradingScales.data.length === 0 ? (
-                    <div className="p-4"><EmptyState title="No grading scales" description="Create grade bands (e.g., A+ 90–100%) to compute grades on report cards." /></div>
+                    <div className="p-4"><EmptyState variant="plain" title="No grading scales" description="Create grade bands (e.g., A+ 90–100%) to compute grades on report cards." /></div>
                   ) : (
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-full border-collapse text-left text-sm">
-                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                          <tr>
-                            <th className="px-4 py-3">Scale Name</th>
-                            <th className="px-4 py-3">Scope</th>
-                            <th className="px-4 py-3">Grade</th>
-                            <th className="px-4 py-3">Range (%)</th>
-                            <th className="px-4 py-3">GP</th>
-                            <th className="px-4 py-3">Pass?</th>
-                            <th className="px-4 py-3">Effective</th>
-                            <th className="px-4 py-3">Status</th>
-                            <th className="px-4 py-3 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                          {gradingScales.data.map((gs) => (
-                            <tr key={gs.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                              <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{gs.name}</td>
-                              <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
-                                {gs.academicSessionId ? (sessionMap.get(gs.academicSessionId) || gs.academicSessionId.slice(0, 8)) : 'Global'}
-                              </td>
-                              <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">{gs.gradeLabel}</td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">
-                                {gs.minPercentage}% – {gs.maxPercentage}%
-                              </td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
-                                {gs.gradePoint ?? '—'}
-                              </td>
-                              <td className="px-4 py-3">
-                                <Badge variant={gs.isPassing ? 'success' : 'danger'}>{gs.isPassing ? 'PASS' : 'FAIL'}</Badge>
-                              </td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{gs.effectiveFrom}</td>
-                              <td className="px-4 py-3">
-                                <Badge variant={gs.isActive ? 'success' : 'default'}>{gs.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge>
-                              </td>
-                              <td className="px-4 py-3 text-right">
-                                <div className="inline-flex items-center gap-2">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={togglingScaleId === gs.id}
-                                    onClick={() => handleToggleScaleActive(gs)}
-                                  >
-                                    {togglingScaleId === gs.id ? 'Updating…' : gs.isActive ? 'Deactivate' : 'Activate'}
-                                  </Button>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setScaleDialog({ mode: 'edit', item: gs })}
-                                  >
-                                    Edit
-                                  </Button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Scale Name</TableHead>
+                          <TableHead>Scope</TableHead>
+                          <TableHead>Grade</TableHead>
+                          <TableHead className="lg:text-right">Range (%)</TableHead>
+                          <TableHead className="lg:text-right">GP</TableHead>
+                          <TableHead>Pass?</TableHead>
+                          <TableHead>Effective</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {gradingScales.data.map((gs) => (
+                          <TableRow key={gs.id}>
+                            <TableCell className="font-medium text-slate-900 dark:text-slate-100">{gs.name}</TableCell>
+                            <TableCell className="text-xs text-slate-600 dark:text-slate-400">
+                              {gs.academicSessionId ? (sessionMap.get(gs.academicSessionId) || gs.academicSessionId.slice(0, 8)) : 'Global'}
+                            </TableCell>
+                            <TableCell className="font-semibold text-slate-900 dark:text-slate-100">{gs.gradeLabel}</TableCell>
+                            <TableCell className="font-mono text-xs lg:text-right tabular-nums">
+                              {gs.minPercentage}% – {gs.maxPercentage}%
+                            </TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400 lg:text-right tabular-nums">
+                              {gs.gradePoint ?? '—'}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={gs.isPassing ? 'success' : 'danger'}>{gs.isPassing ? 'PASS' : 'FAIL'}</Badge>
+                            </TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{gs.effectiveFrom}</TableCell>
+                            <TableCell>
+                              <Badge variant={gs.isActive ? 'success' : 'default'}>{gs.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="inline-flex items-center gap-2">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={togglingScaleId === gs.id}
+                                  onClick={() => handleToggleScaleActive(gs)}
+                                >
+                                  {togglingScaleId === gs.id ? 'Updating…' : gs.isActive ? 'Deactivate' : 'Activate'}
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setScaleDialog({ mode: 'edit', item: gs })}
+                                >
+                                  Edit
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   )}
                 </CardContent>
+                <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                  <ListPagination
+                    page={gradingScales.page}
+                    totalPages={gradingScales.totalPages}
+                    total={gradingScales.total}
+                    pageSize={gradingScales.pageSize}
+                    onPageChange={gradingScales.setPage}
+                    loading={gradingScales.loading}
+                  />
+                </div>
               </Card>
 
               <Card>
@@ -906,7 +950,7 @@ export default function AdminExaminationsPage() {
                   <div>
                     <CardTitle>Daily Performance &amp; Remarks</CardTitle>
                     <CardDescription>
-                      Class tests, homework, classwork, and faculty remarks (`GET/POST /api/v1/performance/records`).
+                      Class tests, homework, classwork, and faculty remarks.
                     </CardDescription>
                   </div>
                   {hasTeacherProfile ? (
@@ -914,7 +958,9 @@ export default function AdminExaminationsPage() {
                       + Record Evaluation
                     </Button>
                   ) : (
-                    <Badge variant="default">Teacher profile required to create</Badge>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Teacher profile required to record evaluations
+                    </p>
                   )}
                 </CardHeader>
                 <ListControls
@@ -950,6 +996,7 @@ export default function AdminExaminationsPage() {
                   pageSize={performanceRecords.pageSize}
                   onPageChange={performanceRecords.setPage}
                   loading={performanceRecords.loading}
+                  showPagination={false}
                 />
                 <CardContent className="p-0">
                   {performanceRecords.loading ? (
@@ -957,44 +1004,74 @@ export default function AdminExaminationsPage() {
                   ) : performanceRecords.errorMsg ? (
                     <div className="p-4"><ErrorBanner title="Could not load performance records" message={performanceRecords.errorMsg} onRetry={performanceRecords.reload} /></div>
                   ) : performanceRecords.data.length === 0 ? (
-                    <div className="p-4"><EmptyState title="No daily performance records" description="Daily class tests, homework scores, and teacher remarks appear here." /></div>
+                    <div className="p-4"><EmptyState variant="plain" title="No daily performance records" description="Daily class tests, homework scores, and teacher remarks appear here." /></div>
                   ) : (
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-full border-collapse text-left text-sm">
-                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                          <tr>
-                            <th className="px-4 py-3">Date</th>
-                            <th className="px-4 py-3">Category</th>
-                            <th className="px-4 py-3">Subject</th>
-                            <th className="px-4 py-3">Enrollment</th>
-                            <th className="px-4 py-3">Score</th>
-                            <th className="px-4 py-3">Remarks</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                          {performanceRecords.data.map((pr) => (
-                            <tr key={pr.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{pr.evaluationDate}</td>
-                              <td className="px-4 py-3"><Badge variant="info">{pr.category}</Badge></td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Date</TableHead>
+                          <TableHead>Category</TableHead>
+                          <TableHead>Subject</TableHead>
+                          <TableHead>Student</TableHead>
+                          <TableHead className="lg:text-right">Score</TableHead>
+                          <TableHead>Remarks</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {performanceRecords.data.map((pr) => {
+                          const student = resolvePerfStudent(pr.enrollmentId);
+                          return (
+                            <TableRow key={pr.id}>
+                              <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{pr.evaluationDate}</TableCell>
+                              <TableCell className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                                {pr.category ? pr.category.replace(/_/g, ' ') : '—'}
+                              </TableCell>
+                              <TableCell>
                                 {pr.subjectId ? subjectLabel(pr.subjectId) : 'General'}
-                              </td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
-                                {pr.enrollmentId.slice(0, 8)}…
-                              </td>
-                              <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">
+                              </TableCell>
+                              <TableCell>
+                                {student ? (
+                                  <div>
+                                    <div className="font-medium text-slate-900 dark:text-slate-100">{student.fullName}</div>
+                                    {student.admissionNumber ? (
+                                      <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                        {student.admissionNumber}
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                ) : (
+                                  <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                    {perfEnrollments.loading || perfStudents.loading
+                                      ? 'Loading…'
+                                      : pr.enrollmentId
+                                        ? `${pr.enrollmentId.slice(0, 8)}…`
+                                        : '—'}
+                                  </span>
+                                )}
+                              </TableCell>
+                              <TableCell className="font-mono text-xs lg:text-right tabular-nums">
                                 {pr.marksObtained !== null && pr.marksObtained !== undefined
                                   ? `${pr.marksObtained}${pr.maxMarks ? ` / ${pr.maxMarks}` : ''}`
                                   : '—'}
-                              </td>
-                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{pr.remarks}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                              </TableCell>
+                              <TableCell>{pr.remarks}</TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
                   )}
                 </CardContent>
+                <div className="border-t border-slate-100 px-4 py-3 lg:px-5 dark:border-slate-700">
+                  <ListPagination
+                    page={performanceRecords.page}
+                    totalPages={performanceRecords.totalPages}
+                    total={performanceRecords.total}
+                    pageSize={performanceRecords.pageSize}
+                    onPageChange={performanceRecords.setPage}
+                    loading={performanceRecords.loading}
+                  />
+                </div>
               </Card>
             </div>
           ) : null}
@@ -1449,97 +1526,95 @@ function MarksEntryPanel({
         {loading ? (
           <div className="p-4"><LoadingSkeleton rows={4} /></div>
         ) : rows.length === 0 ? (
-          <div className="p-4"><EmptyState title="No enrolled students" description="No ACTIVE enrollments exist for this class and examination session." /></div>
+          <div className="p-4"><EmptyState variant="plain" title="No enrolled students" description="No ACTIVE enrollments exist for this class and examination session." /></div>
         ) : (
-          <div className="w-full overflow-x-auto">
-            <table className="w-full min-w-full border-collapse text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                <tr>
-                  <th className="px-4 py-3">Roll</th>
-                  <th className="px-4 py-3">Student</th>
-                  <th className="px-4 py-3">Absent</th>
-                  <th className="px-4 py-3">Marks (0–{examSubject.maxMarks})</th>
-                  <th className="px-4 py-3">Remarks</th>
-                  <th className="px-4 py-3">State</th>
-                  <th className="px-4 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                {rows.map((row) => {
-                  const d = getDraft(row);
-                  return (
-                    <tr key={row.enrollmentId}>
-                      <td className="px-4 py-2 font-mono text-xs text-slate-600 dark:text-slate-400">{row.rollNumber}</td>
-                      <td className="px-4 py-2">
-                        <div className="font-medium text-slate-900 dark:text-slate-100">{row.fullName}</div>
-                        <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{row.admissionNumber}</div>
-                      </td>
-                      <td className="px-4 py-2">
-                        <input
-                          type="checkbox"
-                          checked={d.isAbsent}
-                          aria-label={`Mark ${row.fullName} absent`}
-                          onChange={(e) =>
-                            updateDraft(row, {
-                              isAbsent: e.target.checked,
-                              marksObtained: e.target.checked ? '' : d.marksObtained,
-                            })
-                          }
-                          className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                        />
-                      </td>
-                      <td className="px-4 py-2">
-                        <Input
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          max={examSubject.maxMarks}
-                          disabled={d.isAbsent}
-                          value={d.isAbsent ? '' : d.marksObtained}
-                          onChange={(e) => updateDraft(row, { marksObtained: e.target.value })}
-                          placeholder={d.isAbsent ? 'AB' : 'Marks'}
-                          aria-label={`Marks obtained for ${row.fullName}`}
-                          className="h-8 w-28 text-xs"
-                        />
-                      </td>
-                      <td className="px-4 py-2">
-                        <Input
-                          value={d.remarks}
-                          onChange={(e) => updateDraft(row, { remarks: e.target.value })}
-                          maxLength={500}
-                          placeholder="Optional note…"
-                          aria-label={`Remarks for ${row.fullName}`}
-                          className="h-8 min-w-[140px] text-xs"
-                        />
-                      </td>
-                      <td className="px-4 py-2">
-                        {d.dirty ? (
-                          <Badge variant="warning">Modified</Badge>
-                        ) : row.existing ? (
-                          <Badge variant="success">Saved</Badge>
-                        ) : (
-                          <Badge variant="default">Unentered</Badge>
-                        )}
-                      </td>
-                      <td className="px-4 py-2 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={savingId === row.enrollmentId || savingAll}
-                          onClick={() => handleSaveRow(row)}
-                        >
-                          {savingId === row.enrollmentId ? 'Saving…' : 'Save'}
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+          <Table variant="plain">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Roll</TableHead>
+                <TableHead>Student</TableHead>
+                <TableHead>Absent</TableHead>
+                <TableHead>Marks (0–{examSubject.maxMarks})</TableHead>
+                <TableHead>Remarks</TableHead>
+                <TableHead>State</TableHead>
+                <TableHead className="text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => {
+                const d = getDraft(row);
+                return (
+                  <TableRow key={row.enrollmentId}>
+                    <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">{row.rollNumber}</TableCell>
+                    <TableCell>
+                      <div className="font-medium text-slate-900 dark:text-slate-100">{row.fullName}</div>
+                      <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{row.admissionNumber}</div>
+                    </TableCell>
+                    <TableCell>
+                      <input
+                        type="checkbox"
+                        checked={d.isAbsent}
+                        aria-label={`Mark ${row.fullName} absent`}
+                        onChange={(e) =>
+                          updateDraft(row, {
+                            isAbsent: e.target.checked,
+                            marksObtained: e.target.checked ? '' : d.marksObtained,
+                          })
+                        }
+                        className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        max={examSubject.maxMarks}
+                        disabled={d.isAbsent}
+                        value={d.isAbsent ? '' : d.marksObtained}
+                        onChange={(e) => updateDraft(row, { marksObtained: e.target.value })}
+                        placeholder={d.isAbsent ? 'AB' : 'Marks'}
+                        aria-label={`Marks obtained for ${row.fullName}`}
+                        className="h-8 w-28 text-xs"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Input
+                        value={d.remarks}
+                        onChange={(e) => updateDraft(row, { remarks: e.target.value })}
+                        maxLength={500}
+                        placeholder="Optional note…"
+                        aria-label={`Remarks for ${row.fullName}`}
+                        className="h-8 min-w-[140px] text-xs"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      {d.dirty ? (
+                        <Badge variant="warning">Modified</Badge>
+                      ) : row.existing ? (
+                        <Badge variant="success">Saved</Badge>
+                      ) : (
+                        <Badge variant="default">Unentered</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={savingId === row.enrollmentId || savingAll}
+                        onClick={() => handleSaveRow(row)}
+                      >
+                        {savingId === row.enrollmentId ? 'Saving…' : 'Save'}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+                  )}
+                </CardContent>
+              </Card>
   );
 }
 

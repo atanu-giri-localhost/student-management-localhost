@@ -5,12 +5,14 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { ChildSwitcher } from '@/components/parent/child-switcher';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { childId, useParentChildren } from '@/lib/auth/use-parent-children';
 import { useSession } from '@/lib/auth/use-session';
 import { formatDisplayDate } from '@/lib/dates/format';
@@ -124,21 +126,21 @@ export default function ParentProfilePage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner
           title="Session check failed"
           message={errorMsg || 'Please sign in again.'}
           onRetry={handleRetry}
         />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -185,7 +187,7 @@ export default function ParentProfilePage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader className="hidden sm:flex"
           title="Child Profile"
           description="Student record, personal details, and session-scoped enrollments for your verified children."
@@ -198,11 +200,12 @@ export default function ParentProfilePage() {
             <CardTitle>Linked Child Record</CardTitle>
             <CardDescription>Select a verified child to inspect their profile and enrollments.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3.5 sm:space-y-6">
+          <CardContent className="space-y-3.5 sm:space-y-6 lg:space-y-6">
             {childrenLoading ? (
               <LoadingSkeleton rows={3} />
             ) : children.length === 0 ? (
               <EmptyState
+                variant="plain"
                 title="No verified children"
                 description="Contact the administration to link and verify your child's profile."
               />
@@ -216,11 +219,12 @@ export default function ParentProfilePage() {
                   <LoadingSkeleton rows={4} />
                 ) : !profile ? (
                   <EmptyState
+                    variant="plain"
                     title="Profile not found"
                     description="No student record details were returned for the selected child."
                   />
                 ) : (
-                  <div className="space-y-3.5 sm:space-y-6">
+                  <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
                       <StatCard
                         title="Student Name"
@@ -248,7 +252,7 @@ export default function ParentProfilePage() {
                       />
                     </div>
 
-                    <div className="rounded-xl border border-slate-200 p-3.5 sm:p-4 dark:border-slate-800">
+                    <div className="rounded-xl border border-slate-200 p-3.5 sm:p-4 lg:p-5 dark:border-slate-800">
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                           Personal &amp; Contact Details
@@ -257,7 +261,7 @@ export default function ParentProfilePage() {
                           {profile.lifecycleStatus || 'ACTIVE'}
                         </Badge>
                       </div>
-                      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-2 lg:gap-4">
                         <div>
                           <dt className="text-xs text-slate-500 dark:text-slate-400">Date of Birth</dt>
                           <dd className="font-medium text-slate-900 dark:text-slate-100">
@@ -300,7 +304,7 @@ export default function ParentProfilePage() {
                               : profile.emergencyContactPhone || '—'}
                           </dd>
                         </div>
-                        <div className="sm:col-span-2">
+                        <div className="sm:col-span-2 lg:col-span-2">
                           <dt className="text-xs text-slate-500 dark:text-slate-400">Residential Address</dt>
                           <dd className="font-medium text-slate-900 dark:text-slate-100">
                             {profile.residentialAddress || '—'}
@@ -315,53 +319,45 @@ export default function ParentProfilePage() {
                       </h3>
                       {enrollments.length === 0 ? (
                         <EmptyState
+                          variant="plain"
                           title="No enrollment records"
                           description="Enrollment history will appear once the student is enrolled in an academic session."
                         />
                       ) : (
-                        <div className="w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                          <table className="w-full min-w-full border-collapse text-left text-sm">
-                            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                              <tr>
-                                <th className="px-4 py-3">Session</th>
-                                <th className="px-4 py-3">Class</th>
-                                <th className="px-4 py-3">Roll No</th>
-                                <th className="px-4 py-3">Start Date</th>
-                                <th className="px-4 py-3">End Date</th>
-                                <th className="px-4 py-3">Status</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                              {enrollments.map((enr) => (
-                                <tr
-                                  key={enr.id}
-                                  className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50"
-                                >
-                                  <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
-                                    {sessionMap.get(enr.academicSessionId) || enr.academicSessionId}
-                                  </td>
-                                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                                    {classMap.get(enr.classId) || enr.classId}
-                                  </td>
-                                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                                    {enr.rollNumber || '—'}
-                                  </td>
-                                  <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
-                                    {enr.startDate || '—'}
-                                  </td>
-                                  <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">
-                                    {enr.endDate || '—'}
-                                  </td>
-                                  <td className="px-4 py-3">
-                                    <Badge variant={ENROLLMENT_VARIANT[enr.enrollmentStatus] || 'default'}>
-                                      {enr.enrollmentStatus}
-                                    </Badge>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                        <Table variant="default">
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Session</TableHead>
+                              <TableHead>Class</TableHead>
+                              <TableHead>Roll No</TableHead>
+                              <TableHead>Start Date</TableHead>
+                              <TableHead>End Date</TableHead>
+                              <TableHead>Status</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {enrollments.map((enr) => (
+                              <TableRow key={enr.id}>
+                                <TableCell className="font-medium text-slate-900 dark:text-slate-100">
+                                  {sessionMap.get(enr.academicSessionId) || enr.academicSessionId}
+                                </TableCell>
+                                <TableCell>{classMap.get(enr.classId) || enr.classId}</TableCell>
+                                <TableCell>{enr.rollNumber || '—'}</TableCell>
+                                <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                  {enr.startDate || '—'}
+                                </TableCell>
+                                <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                                  {enr.endDate || '—'}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant={ENROLLMENT_VARIANT[enr.enrollmentStatus] || 'default'}>
+                                    {enr.enrollmentStatus}
+                                  </Badge>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
                       )}
                     </div>
                   </div>

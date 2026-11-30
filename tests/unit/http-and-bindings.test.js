@@ -25,9 +25,9 @@ function makeMockEnv(overrides = {}) {
 }
 
 describe('request-scoped Cloudflare bindings', () => {
-  it('defines all 8 canonical D1_BINDINGS without duplicates', () => {
+  it('defines all 7 canonical D1_BINDINGS without duplicates', () => {
     const entries = Object.entries(D1_BINDINGS);
-    expect(entries).toHaveLength(8);
+    expect(entries).toHaveLength(7);
     expect(D1_BINDINGS).toEqual({
       IDENTITY: 'DB_IDENTITY',
       STUDENTS: 'DB_STUDENTS',
@@ -36,12 +36,11 @@ describe('request-scoped Cloudflare bindings', () => {
       PERFORMANCE: 'DB_PERFORMANCE',
       FINANCE: 'DB_FINANCE',
       TIMETABLE: 'DB_TIMETABLE',
-      AUDIT: 'DB_AUDIT',
     });
-    expect(new Set(Object.values(D1_BINDINGS)).size).toBe(8);
+    expect(new Set(Object.values(D1_BINDINGS)).size).toBe(7);
   });
 
-  it('resolves each of the 8 bindings via getDomainDb without cross-domain substitution', () => {
+  it('resolves each of the 7 bindings via getDomainDb without cross-domain substitution', () => {
     const mockEnv = makeMockEnv({ DB: { name: 'LEGACY_DB' } });
     for (const bindingName of Object.values(D1_BINDINGS)) {
       const resolved = getDomainDb(mockEnv, bindingName);
@@ -59,7 +58,7 @@ describe('request-scoped Cloudflare bindings', () => {
     expect(() => getDomainDb(null, D1_BINDINGS.FINANCE)).toThrow('env.DB_FINANCE');
   });
 
-  it('resolves all 8 bindings via getAllDomainDbs and fails clearly if any is missing', () => {
+  it('resolves all 7 bindings via getAllDomainDbs and fails clearly if any is missing', () => {
     const mockEnv = makeMockEnv();
     const dbs = getAllDomainDbs(mockEnv);
     expect(Object.keys(dbs)).toEqual(Object.values(D1_BINDINGS));
@@ -67,8 +66,8 @@ describe('request-scoped Cloudflare bindings', () => {
       expect(dbs[bindingName]).toBe(mockEnv[bindingName]);
     }
 
-    const partialEnv = makeMockEnv({ DB_AUDIT: undefined, DB: { name: 'LEGACY_DB' } });
-    expect(() => getAllDomainDbs(partialEnv)).toThrow('env.DB_AUDIT');
+    const partialEnv = makeMockEnv({ DB_TIMETABLE: undefined, DB: { name: 'LEGACY_DB' } });
+    expect(() => getAllDomainDbs(partialEnv)).toThrow('env.DB_TIMETABLE');
   });
 
   it('preserves legacy getDb and getStorage compatibility helpers', () => {
@@ -180,7 +179,7 @@ describe('GET /api/v1/health (8-D1 liveness and readiness)', () => {
         status: 'ok',
         mode: 'readiness',
         databases: 'connected',
-        checkedBindings: 8,
+        checkedBindings: 7,
       },
       meta: { requestId: 'req_health_ready' },
     });
@@ -209,7 +208,7 @@ describe('GET /api/v1/health (8-D1 liveness and readiness)', () => {
 
   it('returns 503 DB_UNAVAILABLE without leaking SQL error details when a query throws', async () => {
     const failingEnv = makeMockEnv({
-      DB_AUDIT: {
+      DB_TIMETABLE: {
         prepare: () => ({
           first: async () => {
             throw new Error('SQLITE_ERROR: secret_internal_detail');

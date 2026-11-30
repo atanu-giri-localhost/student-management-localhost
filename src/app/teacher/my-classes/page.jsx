@@ -6,10 +6,10 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { StatCard } from '@/components/data-display/stat-card';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
@@ -53,17 +53,17 @@ export default function TeacherMyClassesPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={4} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (errorMsg || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -107,27 +107,25 @@ export default function TeacherMyClassesPage() {
       onSwitchPortal={switchPortal}
       switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6">
+      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader className="hidden sm:flex" title="My Classes" description="Active class and subject assignments for the current academic session." />
 
         {dataError ? <ErrorBanner title="Unable to load classes" message={dataError} /> : null}
 
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-2">
           <StatCard title="Assignments" value={dataLoading ? '…' : String(assignments.length)} subtitle="Active mappings" />
-          <StatCard title="Source" value="D1" subtitle="DB_ACADEMICS" />
           <StatCard title="Scope" value="Session" subtitle="Active session" />
         </div>
 
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Assigned Classes &amp; Subjects</CardTitle>
-            <CardDescription>Loaded from GET /api/v1/teachers/me/assignments</CardDescription>
           </CardHeader>
           <CardContent>
             {dataLoading ? (
               <LoadingSkeleton rows={3} />
             ) : assignments.length === 0 ? (
-              <EmptyState title="No assignments" description="No active class or subject assignments are linked to your profile for the active session." />
+              <EmptyState variant="plain" title="No assignments" description="No active class or subject assignments are linked to your profile for the active session." />
             ) : (
               <div className="space-y-2">
                 {assignments.map((item) => (
@@ -136,7 +134,9 @@ export default function TeacherMyClassesPage() {
                       {item.className || item.classId} — {item.subjectName || item.subjectId}
                     </span>
                     <div className="flex items-center gap-2">
-                      <Badge variant="info">{item.responsibilityCategory || 'REGULAR_TEACHER'}</Badge>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {item.responsibilityCategory || 'REGULAR_TEACHER'}
+                      </span>
                     </div>
                   </div>
                 ))}
