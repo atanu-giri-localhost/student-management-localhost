@@ -21,6 +21,7 @@ function mapStudentRow(row) {
     admissionDate: row.admission_date,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    updatedBy: row.updated_by ?? null,
   };
 }
 
@@ -72,19 +73,8 @@ export async function listStudentsPaginated(dbStudents, filters) {
   }
   if (filters.search) {
     const term = `%${filters.search}%`;
-    where.push(
-      `(full_name LIKE ?
-        OR admission_number LIKE ?
-        OR contact_phone LIKE ?
-        OR emergency_contact_phone LIKE ?
-        OR EXISTS (
-          SELECT 1 FROM enrollments es
-          WHERE es.student_id = students.id
-            AND es.enrollment_status = 'ACTIVE'
-            AND es.roll_number LIKE ?
-        ))`
-    );
-    params.push(term, term, term, term, term);
+    where.push(`(full_name LIKE ?)`);
+    params.push(term);
   }
 
   const enrollmentClauses = [];
@@ -199,7 +189,7 @@ export async function findStudentById(dbStudents, studentId) {
            id, user_id, admission_number, full_name, date_of_birth, gender,
            blood_group, photo_file_id, contact_phone, residential_address,
            emergency_contact_name, emergency_contact_phone, lifecycle_status,
-           admission_date, created_at, updated_at
+           admission_date, created_at, updated_at, updated_by
          FROM students
          WHERE id = ?
          LIMIT 1`
@@ -273,8 +263,8 @@ export async function createStudentBatch(dbStudents, { student }) {
           id, user_id, admission_number, full_name, date_of_birth, gender,
           blood_group, photo_file_id, contact_phone, residential_address,
           emergency_contact_name, emergency_contact_phone, lifecycle_status,
-          admission_date, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          admission_date, created_at, updated_at, updated_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         student.id,
@@ -292,7 +282,8 @@ export async function createStudentBatch(dbStudents, { student }) {
         student.lifecycleStatus,
         student.admissionDate,
         student.createdAt,
-        student.updatedAt
+        student.updatedAt,
+        student.updatedBy ?? null
       ),
   ]);
 }
@@ -300,7 +291,7 @@ export async function createStudentBatch(dbStudents, { student }) {
 /**
  * Atomically update student fields in `DB_STUDENTS`.
  */
-export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso }) {
+export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso, actorUserId }) {
   const columnMap = {
     userId: 'user_id',
     fullName: 'full_name',
@@ -317,6 +308,11 @@ export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso
 
   const sets = ['updated_at = ?'];
   const params = [nowIso];
+
+  if (actorUserId) {
+    sets.push('updated_by = ?');
+    params.push(actorUserId);
+  }
 
   for (const [key, col] of Object.entries(columnMap)) {
     if (Object.prototype.hasOwnProperty.call(fields, key)) {

@@ -6,12 +6,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { EntityFilesPanel } from '@/components/files/entity-files-panel';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -174,6 +172,7 @@ export default function AdminTeacherDetailPage() {
   };
 
   const classTeacherCount = assignments.filter((a) => a.responsibilityCategory === 'CLASS_TEACHER').length;
+  void classTeacherCount;
 
   return (
     <PortalShell
@@ -197,12 +196,7 @@ export default function AdminTeacherDetailPage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <SectionHeader
-              title="Teacher Detail"
-              description="Profile, R2 photo/documents, and session-scoped class assignments."
-              className="lg:mb-0 lg:border-b-0 lg:pb-0"
-            />
+          <div className="flex justify-end">
             <div className="flex shrink-0 items-center gap-3">
               {canManage && teacher ? (
                 <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit Profile</Button>
@@ -225,13 +219,6 @@ export default function AdminTeacherDetailPage() {
             <EmptyState title="Teacher not found" description="This teacher may have been removed or is outside your scope." />
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-                <StatCard title="Employee Code" value={teacher.employeeCode} subtitle="Permanent ID" />
-                <StatCard title="Status" value={teacher.employmentStatus} subtitle="Employment" />
-                <StatCard title="Assignments" value={String(assignments.length)} subtitle="Total mapped" />
-                <StatCard title="Class Teacher" value={String(classTeacherCount)} subtitle="Class steward roles" />
-              </div>
-
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">

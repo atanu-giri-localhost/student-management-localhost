@@ -4,11 +4,10 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
+import { StatStrip } from '@/components/data-display/stat-strip';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
@@ -132,25 +131,17 @@ export default function TeacherDashboardPage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader className="hidden sm:flex"
-          title="Teacher Dashboard"
-          description="View your assigned classes, attendance, performance records, and teaching schedule."
-        />
-
         {dataError ? <ErrorBanner title="Unable to load teacher workspace" message={dataError} /> : null}
 
-        <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-2">
-          <StatCard
-            title="Assigned Classes"
-            value={dataLoading ? '...' : String(assignments.length)}
-            subtitle="Active class-subject mappings"
-          />
-          <StatCard
-            title="Weekly Slots"
-            value={dataLoading ? '...' : String(slots.length)}
-            subtitle="Scheduled timetable periods"
-          />
-        </div>
+        <StatStrip
+          items={[
+            { label: 'Assignments', value: dataLoading ? '...' : String(assignments.length), color: 'blue' },
+            { label: 'Classes', value: dataLoading ? '...' : String(new Set(assignments.map((a) => a.classId)).size), color: 'ink' },
+            { label: 'Subjects', value: dataLoading ? '...' : String(new Set(assignments.map((a) => a.subjectId)).size), color: 'ink' },
+            { label: 'Weekly Slots', value: dataLoading ? '...' : String(slots.length), color: 'green' },
+            { label: 'Days', value: dataLoading ? '...' : String(new Set(slots.map((s) => s.dayOfWeek)).size), color: 'orange' },
+          ]}
+        />
 
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">

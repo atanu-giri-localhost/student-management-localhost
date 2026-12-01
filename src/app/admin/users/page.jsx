@@ -5,12 +5,10 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -650,41 +648,21 @@ export default function AdminUsersPage() {
         />
       ) : (
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHeader
-              title="Users & Admins"
-              description="Manage login accounts, portal roles, activation status, and active sessions (Super Admin only)."
-              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
-            />
-            <Button onClick={() => setDialogOpen(true)} className="shrink-0">
-              Create User
-            </Button>
-          </div>
-
           {statusMsg ? (
             <p role="status" className="rounded-xl border border-fk-green bg-fk-green/10 px-4 py-3 text-sm text-fk-green   ">
               {statusMsg}
             </p>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-3">
-            <StatCard title="Total Users" value={list.loading ? '—' : list.total} subtitle="All accounts" />
-            <StatCard
-              title="Active Accounts"
-              value={activeCount.loading ? '—' : activeCount.total}
-              subtitle="OTP login enabled"
-            />
-            <StatCard
-              title="Inactive Accounts"
-              value={inactiveCount.loading ? '—' : inactiveCount.total}
-              subtitle="Deactivated"
-            />
-          </div>
-
           <Card>
-            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-              <CardTitle>All Users</CardTitle>
-              <CardDescription>Login accounts, assigned roles, and session controls.</CardDescription>
+            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <div className="min-w-0">
+                <CardTitle>All Users</CardTitle>
+                <CardDescription>Login accounts, assigned roles, and session controls.</CardDescription>
+              </div>
+              <Button onClick={() => setDialogOpen(true)} size="sm" className="shrink-0">
+                Create User
+              </Button>
             </CardHeader>
             <ListControls
               filters={
@@ -744,6 +722,7 @@ export default function AdminUsersPage() {
                 <Table variant="plain">
                   <TableHeader>
                     <TableRow>
+                      <TableHead>Sl No</TableHead>
                       <TableHead>Phone</TableHead>
                       <TableHead>Email</TableHead>
                       <TableHead>Roles</TableHead>
@@ -753,10 +732,13 @@ export default function AdminUsersPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {users.map((u) => {
+                    {users.map((u, i) => {
                       const isSelf = u.id === sessionData.user.id;
                       return (
                         <TableRow key={u.id}>
+                          <TableCell className="whitespace-nowrap text-fk-muted">
+                            {(list.page - 1) * list.pageSize + i + 1}
+                          </TableCell>
                           <TableCell className="whitespace-nowrap font-mono text-xs">
                             {u.phoneNormalized}
                           </TableCell>

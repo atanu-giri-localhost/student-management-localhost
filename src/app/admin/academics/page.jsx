@@ -4,12 +4,10 @@ import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -320,6 +318,8 @@ export default function AdminAcademicsPage() {
   const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
   const activeSessionName = activeSessionLookup.data[0]?.name ?? 'None';
   const statsLoading = sessions.loading || classes.loading || subjects.loading || activeSessionLookup.loading;
+  void activeSessionName;
+  void statsLoading;
 
   const mappedSubjectIds = new Set(classSubjects.data.map((m) => m.subjectId));
   const availableSubjectsToAssign = allSubjects.data.filter((s) => !mappedSubjectIds.has(s.id));
@@ -346,11 +346,6 @@ export default function AdminAcademicsPage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <SectionHeader className="hidden sm:flex"
-            title="Academics"
-            description="Configure academic sessions, classes, master subjects, and session-scoped class curriculum."
-          />
-
           {toast ? (
             <ToastBanner
               variant={toast.variant}
@@ -359,13 +354,6 @@ export default function AdminAcademicsPage() {
               onDismiss={clearToast}
             />
           ) : null}
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-            <StatCard title="Active Session" value={statsLoading ? '—' : activeSessionName} subtitle="Current enrollment term" />
-            <StatCard title="Sessions" value={statsLoading ? '—' : sessions.total} subtitle="Academic years" />
-            <StatCard title="Classes" value={statsLoading ? '—' : classes.total} subtitle="Grades & sections" />
-            <StatCard title="Subjects" value={statsLoading ? '—' : subjects.total} subtitle="Master catalog" />
-          </div>
 
           <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 " role="tablist" aria-label="Academics sections">
             {TABS.map((tab) => {

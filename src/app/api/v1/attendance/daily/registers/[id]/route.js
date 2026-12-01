@@ -32,7 +32,7 @@ export async function GET(request, context) {
     const dbAttendance = getDomainDb(auth.workerEnv, D1_BINDINGS.ATTENDANCE);
     const register = await getDailyRegisterByIdService(dbAttendance, parsedId.data);
 
-    const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
+    const dbAcademics = getDomainDb(auth.workerEnv, D1_BINDINGS.ACADEMICS);
     const permissionError = await assertCanMarkDailyAttendance(
       dbAcademics,
       auth.session,

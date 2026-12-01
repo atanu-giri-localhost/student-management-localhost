@@ -13,10 +13,11 @@ import { cn } from '@/lib/utils';
  *   title: string,
  *   description?: string,
  *   className?: string,
+ *   titleClassName?: string,
  *   children?: import('react').ReactNode,
  * }} props
  */
-export function Dialog({ open, onClose, title, description, className, children }) {
+export function Dialog({ open, onClose, title, description, className, titleClassName, children }) {
   useEffect(() => {
     if (!open || !onClose) return undefined;
 
@@ -53,7 +54,7 @@ export function Dialog({ open, onClose, title, description, className, children 
       >
         <div className="flex items-start justify-between gap-4 border-b border-fk-border pb-4 ">
           <div>
-            <h2 className="text-lg font-semibold text-fk-ink ">{title}</h2>
+            <h2 className={cn('text-lg font-semibold text-fk-ink ', titleClassName)}>{title}</h2>
             {description ? <p className="mt-1 text-sm text-fk-muted ">{description}</p> : null}
           </div>
           {onClose ? (

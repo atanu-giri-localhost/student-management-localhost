@@ -4,8 +4,6 @@ import { useEffect, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { SectionHeader } from '@/components/layout/SectionHeader';
-import { StatCard } from '@/components/data-display/stat-card';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
@@ -133,14 +131,9 @@ export default function ParentTimetablePage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader className="hidden sm:flex" title="Timetable" description="Class timetable for your verified children." />
+
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
-
-        <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-2">
-          <StatCard title="Weekly Slots" value={dataLoading ? '…' : String(slots.length)} subtitle="Scheduled periods" />
-          <StatCard title="Days" value={dataLoading ? '…' : String(days.length)} subtitle="With classes" />
-        </div>
 
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">

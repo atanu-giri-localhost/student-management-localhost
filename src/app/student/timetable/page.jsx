@@ -7,7 +7,6 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import {
   StudentSessionSelector,
   useStudentSessions,
@@ -175,11 +174,6 @@ export default function StudentTimetablePage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader
-          title="Timetable"
-          description="Your weekly class timetable."
-          className="hidden sm:flex"
-        />
 
         <StudentSessionSelector
           enrollments={enrollments}

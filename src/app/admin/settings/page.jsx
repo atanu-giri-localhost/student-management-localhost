@@ -6,7 +6,6 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -212,16 +211,7 @@ export default function AdminSettingsPage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHeader
-              title="Institute Settings & Diagnostics"
-              description={
-                isSuperAdmin
-                  ? 'Configure institutional metadata, billing defaults, and inspect 7-D1 runtime diagnostics.'
-                  : 'Read-only institute settings and runtime diagnostics (editing restricted to Super Admin).'
-              }
-              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
-            />
+          <div className="flex justify-end">
             <Button variant="outline" size="sm" onClick={loadSettings} disabled={loading}>
               Refresh
             </Button>

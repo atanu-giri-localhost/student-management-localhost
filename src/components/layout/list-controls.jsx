@@ -25,26 +25,28 @@ export function ListPagination({ page, totalPages, total, pageSize, onPageChange
 
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <span className="text-xs text-fk-muted ">
+      <span className="text-center text-xs text-fk-muted sm:text-left ">
         {total === 0 ? 'No results' : `${from}–${to} of ${total}`}
       </span>
-      <div className="flex items-center gap-1">
+      <div className="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
         <Button
           type="button"
           variant="outline"
           size="sm"
+          className="flex-1 sm:flex-none"
           onClick={() => onPageChange(page - 1)}
           disabled={loading || page <= 1}
         >
           Prev
         </Button>
-        <span className="px-1 text-xs font-medium text-fk-ink ">
+        <span className="whitespace-nowrap px-1 text-xs font-medium text-fk-ink ">
           {page} / {totalPages}
         </span>
         <Button
           type="button"
           variant="outline"
           size="sm"
+          className="flex-1 sm:flex-none"
           onClick={() => onPageChange(page + 1)}
           disabled={loading || page >= totalPages}
         >
@@ -80,7 +82,7 @@ export function ListControls({
             value={searchInput ?? ''}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="h-9 w-full border-fk-blue/30 bg-fk-tint sm:max-w-xs"
+            className="h-9 w-full min-w-48 border-fk-blue/30 bg-fk-tint sm:flex-1"
             aria-label="Search"
           />
         ) : null}

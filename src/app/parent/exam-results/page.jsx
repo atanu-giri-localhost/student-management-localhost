@@ -4,8 +4,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { SectionHeader } from '@/components/layout/SectionHeader';
-import { StatCard } from '@/components/data-display/stat-card';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
@@ -158,7 +156,7 @@ export default function ParentExamResultsPage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader className="hidden sm:flex" title="Exam Results" description="Subject-wise published examination results for your children." />
+
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
 
@@ -197,12 +195,6 @@ export default function ParentExamResultsPage() {
                   <EmptyState variant="plain" title="No published results" description="Results will appear once examinations are published." />
                 ) : (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-                      <StatCard title="Obtained" value={active.totalMarksObtained} subtitle={`of ${active.gradedMaxMarks}`} />
-                      <StatCard title="Percentage" value={active.percentage ?? '—'} subtitle="Rounded" />
-                      <StatCard title="Grade" value={active.grade?.gradeLabel || active.grade?.label || '—'} subtitle="Overall" />
-                      <StatCard title="Result" value={active.overallPassed ? 'PASS' : active.incomplete ? 'INCOMPLETE' : 'FAIL'} subtitle={active.absentCount ? `${active.absentCount} absent` : 'Published'} />
-                    </div>
                     <Table variant="default">
                       <TableHeader>
                         <TableRow>

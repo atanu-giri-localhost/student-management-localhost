@@ -4,12 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { ReportCardView } from '@/components/performance/report-card-view';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -284,6 +282,7 @@ export default function AdminExaminationsPage() {
   const totalExams = totalExamsLookup.total;
   const publishedTotal = publishedExamsLookup.total;
   const draftTotal = Math.max(0, totalExams - publishedTotal);
+  void draftTotal;
 
   return (
     <PortalShell
@@ -307,21 +306,9 @@ export default function AdminExaminationsPage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-3.5 sm:space-y-6">
-          <SectionHeader className="hidden sm:flex"
-            title="Examinations & Performance"
-            description="Schedule exams, configure papers, record marks, publish printable report cards, and manage grading scales."
-          />
-
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-            <StatCard title="Total Exams" value={totalExamsLookup.loading ? '—' : totalExams} subtitle="All sessions" />
-            <StatCard title="Published" value={publishedExamsLookup.loading ? '—' : publishedTotal} subtitle="Visible to students/parents" />
-            <StatCard title="Draft" value={totalExamsLookup.loading || publishedExamsLookup.loading ? '—' : draftTotal} subtitle="Unpublished" />
-            <StatCard title="Active Grade Bands" value={activeScalesLookup.loading ? '—' : activeScalesLookup.total} subtitle="Grading scale rules" />
-          </div>
 
           <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2  print:hidden" role="tablist" aria-label="Examinations console tabs">
             {TABS.map((tab) => {
@@ -417,6 +404,7 @@ export default function AdminExaminationsPage() {
                   <Table variant="plain">
                     <TableHeader>
                       <TableRow>
+                        <TableHead>Sl No</TableHead>
                         <TableHead>Exam</TableHead>
                         <TableHead>Session</TableHead>
                         <TableHead>Type</TableHead>
@@ -426,8 +414,11 @@ export default function AdminExaminationsPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {list.data.map((e) => (
+                      {list.data.map((e, i) => (
                         <TableRow key={e.id}>
+                          <TableCell className="whitespace-nowrap text-fk-muted">
+                            {(list.page - 1) * list.pageSize + i + 1}
+                          </TableCell>
                           <TableCell className="font-medium text-fk-ink ">{e.name}</TableCell>
                           <TableCell>
                             {sessionMap.get(e.academicSessionId) || e.academicSessionId.slice(0, 8)}

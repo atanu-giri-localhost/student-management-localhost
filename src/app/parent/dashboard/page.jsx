@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { StatStrip } from '@/components/data-display/stat-strip';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
@@ -118,12 +118,15 @@ export default function ParentDashboardPage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader className="hidden sm:flex"
-          title="Parent Dashboard"
-          description="View your verified linked children’s attendance, performance, exam results, timetable, and fee status."
-        />
-
         {dataError ? <ErrorBanner title="Unable to load children" message={dataError} /> : null}
+
+        <StatStrip
+          items={[
+            { label: 'Children', value: dataLoading ? '…' : String(children.length), color: 'blue' },
+            { label: 'Active', value: dataLoading ? '…' : String(children.filter((c) => (c.lifecycleStatus || 'ACTIVE') === 'ACTIVE').length), color: 'green' },
+            { label: 'Classes', value: dataLoading ? '…' : String(new Set(children.map((c) => c.classId).filter(Boolean)).size), color: 'ink' },
+          ]}
+        />
 
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">

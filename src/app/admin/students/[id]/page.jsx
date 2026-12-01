@@ -6,16 +6,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { EntityFilesPanel } from '@/components/files/entity-files-panel';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
+import { LockIcon, PencilIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -33,6 +32,8 @@ const GENDERS = ['Male', 'Female', 'Other'];
 function statusVariant(status) {
   return status === 'ACTIVE' ? 'success' : status === 'LEFT' ? 'danger' : 'default';
 }
+
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
 export default function AdminStudentDetailPage() {
   const params = useParams();
@@ -194,7 +195,6 @@ export default function AdminStudentDetailPage() {
     const s = sessions.data.find((x) => x.id === id);
     return s ? `${s.name}${s.isActive ? ' (Active)' : ''}` : id;
   };
-  const activeEnrollment = student?.enrollments?.find((e) => e.enrollmentStatus === 'ACTIVE') || null;
 
   return (
     <PortalShell
@@ -218,14 +218,12 @@ export default function AdminStudentDetailPage() {
           restrictedMessage="Student record details are restricted to institute administrators."
         />
       ) : (
-        <div className="space-y-6">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-            <SectionHeader
-              title="Student Detail"
-              description="Profile, R2 photos & documents, session enrollments, and guardians."
-              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
-            />
-            <div className="flex shrink-0 items-center gap-3">
+        <div className="mx-auto w-full max-w-5xl space-y-3.5 sm:space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link href="/admin/students" className="text-sm font-medium text-fk-blue hover:underline">
+              ← Back
+            </Link>
+            <div className="hidden shrink-0 items-center gap-2 lg:flex">
               {student ? (
                 <>
                   {student.userId ? (
@@ -245,9 +243,6 @@ export default function AdminStudentDetailPage() {
                   <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
                 </>
               ) : null}
-              <Link href="/admin/students" className="text-sm font-medium text-fk-blue hover:underline ">
-                ← Back
-              </Link>
             </div>
           </div>
 
@@ -255,24 +250,34 @@ export default function AdminStudentDetailPage() {
             <Dialog
               open
               onClose={() => setPasswordOpen(false)}
-              title={`Student Password — ${student.fullName}`}
-              description="Initial password is the student's Date of Birth (DDMMYYYY)."
+              title="Reset Password"
+              titleClassName="text-base"
+              description="Set a new password or reset to date of birth."
             >
-              <div className="space-y-4">
-                {passwordErr ? <p className="text-sm text-fk-danger ">{passwordErr}</p> : null}
-                {passwordMsg ? <p className="text-sm text-fk-green ">{passwordMsg}</p> : null}
-                <div className="space-y-1.5">
-                  <Label htmlFor="stu-new-pass">Set Custom Password</Label>
-                  <Input
-                    id="stu-new-pass"
-                    type="password"
-                    minLength={6}
-                    value={customPassword}
-                    onChange={(e) => setCustomPassword(e.target.value)}
-                    placeholder="At least 6 characters"
-                  />
-                </div>
-                <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <div className="space-y-6">
+                {passwordErr ? <ErrorBanner title="Password update failed" message={passwordErr} /> : null}
+                {passwordMsg ? (
+                  <div className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green">
+                    {passwordMsg}
+                  </div>
+                ) : null}
+                <section className="space-y-3">
+                  <p className="text-xs text-fk-muted">
+                    Leave blank to keep the current password, or enter at least 6 characters.
+                  </p>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="stu-new-pass">New Password</Label>
+                    <Input
+                      id="stu-new-pass"
+                      type="password"
+                      minLength={6}
+                      value={customPassword}
+                      onChange={(e) => setCustomPassword(e.target.value)}
+                      placeholder="At least 6 characters"
+                    />
+                  </div>
+                </section>
+                <div className={FORM_FOOTER}>
                   <Button type="button" variant="outline" onClick={() => setPasswordOpen(false)}>
                     Close
                   </Button>
@@ -297,7 +302,7 @@ export default function AdminStudentDetailPage() {
                       }
                     }}
                   >
-                    Reset to DOB
+                    Reset to Date of Birth
                   </Button>
                   <Button
                     type="button"
@@ -335,70 +340,49 @@ export default function AdminStudentDetailPage() {
             <EmptyState title="Student not found" description="This student may have been removed or is outside your scope." />
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-                <StatCard title="Admission No" value={student.admissionNumber} subtitle="Permanent ID" />
-                <StatCard title="Class" value={classLabel(activeEnrollment?.classId)} subtitle="Active enrollment" />
-                <StatCard title="Status" value={student.lifecycleStatus} subtitle="Lifecycle" />
-                <StatCard title="Enrollments" value={String(student.enrollments?.length || 0)} subtitle="All sessions" />
-              </div>
-
-              <div className="grid gap-3.5 sm:gap-6 lg:grid-cols-2 lg:items-start">
-                <Card>
-                  <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
-                    <div className="flex items-center gap-4">
-                      {student.photoFileId && !photoBroken ? (
-                        <img
-                          src={`/api/v1/files/${student.photoFileId}`}
-                          alt={`${student.fullName} profile`}
-                          onError={() => setPhotoBroken(true)}
-                          className="h-14 w-14 shrink-0 rounded-full border border-fk-border object-cover "
-                        />
-                      ) : null}
-                      <div>
-                        <CardTitle className="flex flex-wrap items-center gap-2">
-                          {student.fullName}
-                          <Badge variant={statusVariant(student.lifecycleStatus)}>{student.lifecycleStatus}</Badge>
-                        </CardTitle>
-                        <CardDescription>Permanent student profile.</CardDescription>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4 lg:grid-cols-2">
-                    <Field label="Date of Birth" value={student.dateOfBirth} />
-                    <Field label="Gender" value={student.gender} />
-                    <Field label="Blood Group" value={student.bloodGroup} />
-                    <Field label="Contact Phone" value={student.contactPhone} mono />
-                    <Field label="Admission Date" value={student.admissionDate} mono />
-                    <Field label="Emergency Contact" value={student.emergencyContactName} sub={student.emergencyContactPhone} />
-                    <Field label="Linked User ID" value={student.userId} mono />
-                    <Field label="Photo File ID" value={student.photoFileId} mono />
-                    <Field label="Residential Address" value={student.residentialAddress} className="sm:col-span-2 lg:col-span-2" />
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Lifecycle &amp; Archival</CardTitle>
-                    <CardDescription>
-                      Change lifecycle status (ACTIVE, INACTIVE, ALUMNI, LEFT) without deleting academic or finance history.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end lg:flex-wrap">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="lifecycle">Status</Label>
-                      <Select id="lifecycle" value={lifecycle} onChange={(e) => setLifecycle(e.target.value)} className="h-9 w-full sm:w-48">
-                        {LIFECYCLE_STATUSES.map((s) => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </Select>
-                    </div>
-                    <Button onClick={handleLifecycleSave} disabled={saving || !lifecycle || lifecycle === student.lifecycleStatus}>
-                      {saving ? 'Saving…' : 'Update Status'}
-                    </Button>
-                    {saveError ? <p className="text-sm text-fk-danger ">{saveError}</p> : null}
-                  </CardContent>
-                </Card>
-              </div>
+              <Card>
+                <CardHeader className="flex items-center gap-4 px-3.5 py-3 sm:px-5 sm:py-4">
+                  {student.photoFileId && !photoBroken ? (
+                    <img
+                      src={`/api/v1/files/${student.photoFileId}`}
+                      alt={`${student.fullName} profile`}
+                      onError={() => setPhotoBroken(true)}
+                      className="h-14 w-14 shrink-0 rounded-full border border-fk-border object-cover "
+                    />
+                  ) : null}
+                  <div className="min-w-0">
+                    <CardTitle className="flex flex-wrap items-center gap-2">
+                      {student.fullName}
+                      <Badge variant={statusVariant(student.lifecycleStatus)}>{student.lifecycleStatus}</Badge>
+                    </CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4">
+                  <Field label="Date of Birth" value={student.dateOfBirth} />
+                  <Field label="Gender" value={student.gender} />
+                  <Field label="Blood Group" value={student.bloodGroup} />
+                  <Field label="Contact Phone" value={student.contactPhone} mono />
+                  <Field label="Admission Date" value={student.admissionDate} mono />
+                  <Field label="Emergency Contact" value={student.emergencyContactName} sub={student.emergencyContactPhone} />
+                  <Field label="Residential Address" value={student.residentialAddress} className="sm:col-span-2" />
+                  <Field label="Linked User ID" value={student.userId} mono />
+                  <Field label="Photo File ID" value={student.photoFileId} mono />
+                </CardContent>
+                <div className="flex flex-col gap-3 border-t border-fk-border px-3.5 py-3 sm:flex-row sm:items-end sm:px-5 sm:py-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="lifecycle">Lifecycle Status</Label>
+                    <Select id="lifecycle" value={lifecycle} onChange={(e) => setLifecycle(e.target.value)} className="h-9 w-full sm:w-48">
+                      {LIFECYCLE_STATUSES.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </Select>
+                  </div>
+                  <Button onClick={handleLifecycleSave} disabled={saving || !lifecycle || lifecycle === student.lifecycleStatus}>
+                    {saving ? 'Saving…' : 'Update Status'}
+                  </Button>
+                  {saveError ? <p className="text-sm text-fk-danger ">{saveError}</p> : null}
+                </div>
+              </Card>
 
               <EntityFilesPanel
                 ownerEntityType="STUDENT"
@@ -411,7 +395,7 @@ export default function AdminStudentDetailPage() {
               />
 
               <Card>
-                <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <CardHeader className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
                   <div>
                     <CardTitle>Enrollments</CardTitle>
                     <CardDescription>Session-scoped class enrollments and rollover history.</CardDescription>
@@ -422,8 +406,11 @@ export default function AdminStudentDetailPage() {
                 </CardHeader>
                 <CardContent className="p-0">
                   {!student.enrollments || student.enrollments.length === 0 ? (
-                    <div className="p-4">
-                      <EmptyState variant="plain" title="No enrollments" description="Use Enroll in Session to place this student in a class." />
+                    <div className="flex flex-col items-center gap-3 p-6 text-center">
+                      <p className="text-sm text-fk-muted">This student is not enrolled in any class yet.</p>
+                      <Button variant="outline" size="sm" onClick={() => setEnrollOpen(true)}>
+                        Enroll in Session
+                      </Button>
                     </div>
                   ) : (
                     <Table variant="plain">
@@ -471,7 +458,7 @@ export default function AdminStudentDetailPage() {
               </Card>
 
               <Card>
-                <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <CardHeader className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
                   <div>
                     <CardTitle>Guardians</CardTitle>
                     <CardDescription>Link, verify, prioritize, or unlink parent/guardian relationships.</CardDescription>
@@ -487,8 +474,11 @@ export default function AdminStudentDetailPage() {
                     </div>
                   ) : null}
                   {!student.guardians || student.guardians.length === 0 ? (
-                    <div className="p-4">
-                      <EmptyState variant="plain" title="No guardians linked" description="Click Link Guardian to connect a parent profile." />
+                    <div className="flex flex-col items-center gap-3 p-6 text-center">
+                      <p className="text-sm text-fk-muted">No parent or guardian is linked to this student yet.</p>
+                      <Button variant="outline" size="sm" onClick={() => setLinkGuardianOpen(true)}>
+                        Link Guardian
+                      </Button>
                     </div>
                   ) : (
                     <Table variant="plain">
@@ -518,7 +508,7 @@ export default function AdminStudentDetailPage() {
                                 <Badge variant={isVerified ? 'success' : 'warning'}>{g.verificationStatus}</Badge>
                               </TableCell>
                               <TableCell className="text-right">
-                                <div className="flex flex-wrap justify-end gap-1.5">
+                                <div className="hidden flex-wrap justify-end gap-1.5 lg:flex">
                                   <Button
                                     variant="outline"
                                     size="sm"
@@ -550,6 +540,43 @@ export default function AdminStudentDetailPage() {
                                     Unlink
                                   </Button>
                                 </div>
+                                <details className="relative inline-block text-left lg:hidden">
+                                  <summary className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                                    Manage
+                                  </summary>
+                                  <div className="absolute right-0 z-10 mt-1 flex w-40 flex-col gap-1.5 rounded-lg border border-fk-border bg-fk-surface p-1.5 shadow-md">
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        handleUpdateGuardianLink(g, {
+                                          verificationStatus: isVerified ? 'PENDING' : 'VERIFIED',
+                                        })
+                                      }
+                                    >
+                                      {isVerified ? 'Set Pending' : 'Verify'}
+                                    </Button>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        handleUpdateGuardianLink(g, { isPrimary: !g.isPrimary })
+                                      }
+                                    >
+                                      {g.isPrimary ? 'Unset Primary' : 'Make Primary'}
+                                    </Button>
+                                    <Button
+                                      variant="destructive"
+                                      size="sm"
+                                      disabled={busy}
+                                      onClick={() => handleUnlinkGuardian(g)}
+                                    >
+                                      Unlink
+                                    </Button>
+                                  </div>
+                                </details>
                               </TableCell>
                             </TableRow>
                           );
@@ -566,6 +593,13 @@ export default function AdminStudentDetailPage() {
                 sessionLabel={sessionLabel}
                 classLabel={classLabel}
               />
+
+              {student.updatedAt ? (
+                <p className="text-center text-xs text-fk-muted ">
+                  Last updated {new Date(student.updatedAt).toLocaleString()}
+                  {student.updatedByLabel ? ` by ${student.updatedByLabel}` : ''}
+                </p>
+              ) : null}
 
               {editOpen ? (
                 <EditStudentDialog
@@ -606,8 +640,38 @@ export default function AdminStudentDetailPage() {
                   onLinked={() => setReloadKey((k) => k + 1)}
                 />
               ) : null}
+              <div className="h-16 lg:hidden" />
             </>
           )}
+          {student && !editOpen && !passwordOpen && !enrollOpen && !promoteTarget && !linkGuardianOpen ? (
+            <details className="fixed bottom-24 right-4 z-50 lg:hidden">
+              <summary className="flex h-12 w-12 cursor-pointer list-none items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 [&::-webkit-details-marker]:hidden">
+                <PencilIcon className="h-5 w-5" />
+              </summary>
+              <div className="absolute bottom-[calc(100%+0.5rem)] right-0 flex w-auto flex-col gap-1 rounded-xl border border-fk-border bg-fk-surface p-1.5 shadow-lg">
+                <Button variant="outline" size="sm" className="justify-start gap-2 whitespace-nowrap text-xs" onClick={() => setEditOpen(true)}>
+                  <PencilIcon className="h-4 w-4" />
+                  Edit
+                </Button>
+                {student.userId ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="justify-start gap-2 whitespace-nowrap text-xs"
+                    onClick={() => {
+                      setPasswordErr('');
+                      setPasswordMsg('');
+                      setCustomPassword('');
+                      setPasswordOpen(true);
+                    }}
+                  >
+                    <LockIcon className="h-4 w-4" />
+                    Reset Password
+                  </Button>
+                ) : null}
+              </div>
+            </details>
+          ) : null}
         </div>
       )}
     </PortalShell>
@@ -618,7 +682,7 @@ function Field({ label, value, sub, mono, className }) {
   return (
     <div className={className}>
       <div className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">{label}</div>
-      <div className={mono ? 'mt-1 break-all font-mono text-xs text-fk-ink ' : 'mt-1 text-fk-ink '}>
+      <div className={mono ? 'mt-1 break-all font-mono text-sm text-fk-ink ' : 'mt-1 text-sm text-fk-ink '}>
         {value || '—'}
         {sub ? <span className="block font-mono text-xs text-fk-muted ">{sub}</span> : null}
       </div>
@@ -636,8 +700,6 @@ function toForm(student) {
     residentialAddress: student?.residentialAddress || '',
     emergencyContactName: student?.emergencyContactName || '',
     emergencyContactPhone: student?.emergencyContactPhone || '',
-    loginPhone: '',
-    unlinkUser: false,
   };
 }
 
@@ -662,11 +724,6 @@ function EditStudentDialog({ student, open, onClose, onSaved }) {
     if (form.gender) payload.gender = form.gender;
     if (form.emergencyContactName.trim()) payload.emergencyContactName = form.emergencyContactName.trim();
     if (form.emergencyContactPhone.trim()) payload.emergencyContactPhone = form.emergencyContactPhone.trim();
-    if (form.unlinkUser) {
-      payload.userId = null;
-    } else if (form.loginPhone.trim()) {
-      payload.loginPhone = form.loginPhone.trim();
-    }
     try {
       await submit(`/api/v1/students/${student.id}`, payload);
       onSaved?.();
@@ -677,72 +734,55 @@ function EditStudentDialog({ student, open, onClose, onSaved }) {
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Edit Student" description="Update student details or link an existing login phone.">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="e-fullName">Full Name</Label>
-            <Input id="e-fullName" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="e-dob">Date of Birth</Label>
-            <Input id="e-dob" type="date" value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="e-gender">Gender</Label>
-            <Select id="e-gender" value={form.gender} onChange={(e) => set('gender', e.target.value)} required>
-              <option value="">Select…</option>
-              {GENDERS.map((g) => (
-                <option key={g} value={g}>{g}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="e-blood">Blood Group</Label>
-            <Input id="e-blood" value={form.bloodGroup} onChange={(e) => set('bloodGroup', e.target.value)} placeholder="e.g. O+" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="e-phone">Contact Phone</Label>
-            <Input id="e-phone" value={form.contactPhone} onChange={(e) => set('contactPhone', e.target.value)} placeholder="+91…" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="e-ecname">Emergency Contact Name</Label>
-            <Input id="e-ecname" value={form.emergencyContactName} onChange={(e) => set('emergencyContactName', e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="e-ecphone">Emergency Contact Phone</Label>
-            <Input id="e-ecphone" value={form.emergencyContactPhone} onChange={(e) => set('emergencyContactPhone', e.target.value)} placeholder="+91…" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="e-login">Link Login Phone (optional)</Label>
-            <Input
-              id="e-login"
-              value={form.loginPhone}
-              onChange={(e) => set('loginPhone', e.target.value)}
-              disabled={form.unlinkUser}
-              placeholder={student?.userId ? 'Enter new login phone to relink…' : '+91…'}
-            />
-          </div>
-          {student?.userId ? (
-            <div className="sm:col-span-2">
-              <label className="flex items-center gap-2 text-xs font-medium text-fk-muted ">
-                <input
-                  type="checkbox"
-                  checked={form.unlinkUser}
-                  onChange={(e) => set('unlinkUser', e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-                />
-                Unlink current login account ({student.userId})
-              </label>
+    <Dialog open={open} onClose={onClose} title="Edit Student" description="Update student details." className="max-w-2xl sm:max-h-[92vh]">
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not save changes" message={errorMsg} /> : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Student details</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="e-fullName" required>Full Name</Label>
+              <Input id="e-fullName" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} required />
             </div>
-          ) : null}
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="e-address">Residential Address</Label>
-            <Input id="e-address" value={form.residentialAddress} onChange={(e) => set('residentialAddress', e.target.value)} />
+            <div className="space-y-1.5">
+              <Label htmlFor="e-dob" required>Date of Birth</Label>
+              <Input id="e-dob" type="date" value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="e-gender" required>Gender</Label>
+              <Select id="e-gender" value={form.gender} onChange={(e) => set('gender', e.target.value)} required>
+                <option value="">Select…</option>
+                {GENDERS.map((g) => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="e-blood">Blood Group</Label>
+              <Input id="e-blood" value={form.bloodGroup} onChange={(e) => set('bloodGroup', e.target.value)} placeholder="e.g. O+" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="e-phone">Contact Phone</Label>
+              <Input id="e-phone" value={form.contactPhone} onChange={(e) => set('contactPhone', e.target.value)} placeholder="10-digit mobile or +91…" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="e-ecname">Emergency Contact Name</Label>
+              <Input id="e-ecname" value={form.emergencyContactName} onChange={(e) => set('emergencyContactName', e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="e-ecphone">Emergency Contact Phone</Label>
+              <Input id="e-ecphone" value={form.emergencyContactPhone} onChange={(e) => set('emergencyContactPhone', e.target.value)} placeholder="10-digit mobile or +91…" />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="e-address">Residential Address</Label>
+              <Input id="e-address" value={form.residentialAddress} onChange={(e) => set('residentialAddress', e.target.value)} />
+            </div>
           </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : 'Save Changes'}</Button>
         </div>
@@ -786,54 +826,62 @@ function EnrollStudentDialog({ studentId, sessions, classes, open, onClose, onEn
 
   return (
     <Dialog open={open} onClose={onClose} title="Enroll in Session" description="Assign this student to a class for an academic session.">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="en-sess">Academic Session</Label>
-            <Select
-              id="en-sess"
-              value={form.academicSessionId || defaultSessionId}
-              onChange={(e) => set('academicSessionId', e.target.value)}
-              required
-            >
-              <option value="">Select session…</option>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}{s.isActive ? ' (Active)' : ''}
-                </option>
-              ))}
-            </Select>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not enroll student" message={errorMsg} /> : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Class &amp; session</h3>
+          <p className="text-xs text-fk-muted">
+            Fields marked <span className="text-fk-danger">*</span> are required. The student signs in with Class + Roll Number.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="en-sess" required>Academic Session</Label>
+              <Select
+                id="en-sess"
+                value={form.academicSessionId || defaultSessionId}
+                onChange={(e) => set('academicSessionId', e.target.value)}
+                required
+              >
+                <option value="">Select session…</option>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}{s.isActive ? ' (Active)' : ''}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="en-cls" required>Class</Label>
+              <Select id="en-cls" value={form.classId} onChange={(e) => set('classId', e.target.value)} required>
+                <option value="">Select class…</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}{c.section ? ` - ${c.section}` : ''}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="en-roll">Roll Number (optional)</Label>
+              <Input id="en-roll" value={form.rollNumber} onChange={(e) => set('rollNumber', e.target.value)} placeholder="Auto or manual" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="en-start" required>Start Date</Label>
+              <Input id="en-start" type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} required />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="en-status">Enrollment Status</Label>
+              <Select id="en-status" value={form.enrollmentStatus} onChange={(e) => set('enrollmentStatus', e.target.value)}>
+                {ENROLLMENT_STATUSES.map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </Select>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="en-cls">Class</Label>
-            <Select id="en-cls" value={form.classId} onChange={(e) => set('classId', e.target.value)} required>
-              <option value="">Select class…</option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}{c.section ? ` - ${c.section}` : ''}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="en-roll">Roll Number (optional)</Label>
-            <Input id="en-roll" value={form.rollNumber} onChange={(e) => set('rollNumber', e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="en-start">Start Date</Label>
-            <Input id="en-start" type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} required />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="en-status">Enrollment Status</Label>
-            <Select id="en-status" value={form.enrollmentStatus} onChange={(e) => set('enrollmentStatus', e.target.value)}>
-              {ENROLLMENT_STATUSES.map((st) => (
-                <option key={st} value={st}>{st}</option>
-              ))}
-            </Select>
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Enrolling…' : 'Create Enrollment'}</Button>
         </div>
@@ -880,50 +928,65 @@ function PromoteEnrollmentDialog({ enrollment, sessions, classes, open, onClose,
       title="Promote / Repeat Rollover"
       description="Atomically closes the current active enrollment and opens an ACTIVE enrollment in the target session."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not roll over enrollment" message={errorMsg} /> : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">1. Outcome</h3>
+          <p className="text-xs text-fk-muted">
+            This closes the current active enrollment and opens a new one in the target session.
+          </p>
           <div className="space-y-1.5">
-            <Label htmlFor="pr-outcome">Outcome on Current Enrollment</Label>
+            <Label htmlFor="pr-outcome">Result on Current Enrollment</Label>
             <Select id="pr-outcome" value={form.newStatus} onChange={(e) => set('newStatus', e.target.value)}>
-              <option value="PROMOTED">PROMOTED</option>
-              <option value="REPEATED">REPEATED</option>
+              <option value="PROMOTED">Promoted</option>
+              <option value="REPEATED">Repeated</option>
             </Select>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pr-sess">Target Academic Session</Label>
-            <Select id="pr-sess" value={form.academicSessionId} onChange={(e) => set('academicSessionId', e.target.value)} required>
-              <option value="">Select target session…</option>
-              {sessions
-                .filter((s) => s.id !== enrollment.academicSessionId)
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}{s.isActive ? ' (Active)' : ''}
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">2. Target class &amp; session</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="pr-sess" required>Target Academic Session</Label>
+              <Select id="pr-sess" value={form.academicSessionId} onChange={(e) => set('academicSessionId', e.target.value)} required>
+                <option value="">Select target session…</option>
+                {sessions
+                  .filter((s) => s.id !== enrollment.academicSessionId)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}{s.isActive ? ' (Active)' : ''}
+                    </option>
+                  ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pr-cls" required>Target Class</Label>
+              <Select id="pr-cls" value={form.classId} onChange={(e) => set('classId', e.target.value)} required>
+                <option value="">Select target class…</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}{c.section ? ` - ${c.section}` : ''}
                   </option>
                 ))}
-            </Select>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pr-roll">Target Roll Number</Label>
+              <Input id="pr-roll" value={form.rollNumber} onChange={(e) => set('rollNumber', e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pr-start" required>Effective Start Date</Label>
+              <Input id="pr-start" type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} required />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pr-cls">Target Class</Label>
-            <Select id="pr-cls" value={form.classId} onChange={(e) => set('classId', e.target.value)} required>
-              <option value="">Select target class…</option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}{c.section ? ` - ${c.section}` : ''}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pr-roll">Target Roll Number</Label>
-            <Input id="pr-roll" value={form.rollNumber} onChange={(e) => set('rollNumber', e.target.value)} />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="pr-start">Effective Start Date</Label>
-            <Input id="pr-start" type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} required />
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading || !form.academicSessionId || !form.classId}>
             {loading ? 'Processing…' : 'Confirm Rollover'}
@@ -991,47 +1054,59 @@ function LinkGuardianDialog({ studentId, open, onClose, onLinked }) {
 
   return (
     <Dialog open={open} onClose={onClose} title="Link Guardian" description="Search parent profiles and link one to this student.">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="space-y-1.5">
-          <Label htmlFor="lg-search">Search Parents (name or phone)</Label>
-          <Input
-            id="lg-search"
-            type="search"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Type name or phone…"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="lg-parent">Parent Profile</Label>
-          <Select id="lg-parent" value={parentProfileId} onChange={(e) => setParentProfileId(e.target.value)} required>
-            <option value="">Select a parent…</option>
-            {parents.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.fullName} ({p.phoneNormalized}) — {p.relationshipType}
-              </option>
-            ))}
-          </Select>
-          {searching ? <p className="text-xs text-fk-muted">Searching parents…</p> : null}
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not link guardian" message={errorMsg} /> : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">1. Find the parent</h3>
+          <p className="text-xs text-fk-muted">Search by name or phone, then pick the matching parent profile.</p>
           <div className="space-y-1.5">
-            <Label htmlFor="lg-ver">Verification Status</Label>
-            <Select id="lg-ver" value={verificationStatus} onChange={(e) => setVerificationStatus(e.target.value)}>
-              <option value="VERIFIED">VERIFIED</option>
-              <option value="PENDING">PENDING</option>
-            </Select>
+            <Label htmlFor="lg-search">Search Parents (name or phone)</Label>
+            <Input
+              id="lg-search"
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Type name or phone…"
+            />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="lg-prim">Primary Contact</Label>
-            <Select id="lg-prim" value={isPrimary ? '1' : '0'} onChange={(e) => setIsPrimary(e.target.value === '1')}>
-              <option value="1">Yes</option>
-              <option value="0">No</option>
+            <Label htmlFor="lg-parent" required>Parent Profile</Label>
+            <Select id="lg-parent" value={parentProfileId} onChange={(e) => setParentProfileId(e.target.value)} required>
+              <option value="">Select a parent…</option>
+              {parents.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.fullName} ({p.phoneNormalized}) — {p.relationshipType}
+                </option>
+              ))}
             </Select>
+            {searching ? <p className="text-xs text-fk-muted">Searching parents…</p> : null}
           </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">2. Link settings</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="lg-ver">Verification Status</Label>
+              <Select id="lg-ver" value={verificationStatus} onChange={(e) => setVerificationStatus(e.target.value)}>
+                <option value="VERIFIED">Verified</option>
+                <option value="PENDING">Pending</option>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="lg-prim">Primary Contact</Label>
+              <Select id="lg-prim" value={isPrimary ? '1' : '0'} onChange={(e) => setIsPrimary(e.target.value === '1')}>
+                <option value="1">Yes</option>
+                <option value="0">No</option>
+              </Select>
+            </div>
+          </div>
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading || !parentProfileId}>
             {loading ? 'Linking…' : 'Link Guardian'}
@@ -1048,7 +1123,7 @@ function StudentSessionHistoryCard({ studentId, enrollments, sessionLabel, class
   const [historyError, setHistoryError] = useState('');
   const [attendance, setAttendance] = useState([]);
   const [examResults, setExamResults] = useState([]);
-  const [performance, setPerformance] = useState([]);
+  const [, setPerformance] = useState([]);
 
   const effectiveSessionId =
     selectedSessionId ||
@@ -1088,14 +1163,13 @@ function StudentSessionHistoryCard({ studentId, enrollments, sessionLabel, class
 
   if (!enrollments || enrollments.length === 0) return null;
 
-  const selectedEnrollment = enrollments.find((e) => e.academicSessionId === effectiveSessionId);
   const dailyAtt = attendance.filter((r) => r.registerType === 'DAILY' || !r.registerType);
   const presentCount = dailyAtt.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
-  const attPct = dailyAtt.length > 0 ? `${Math.round((presentCount / dailyAtt.length) * 100)}%` : '—';
+  const attPctNum = dailyAtt.length > 0 ? Math.round((presentCount / dailyAtt.length) * 100) : 0;
 
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
         <div>
           <CardTitle>Academic Session Records</CardTitle>
           <CardDescription>
@@ -1121,68 +1195,57 @@ function StudentSessionHistoryCard({ studentId, enrollments, sessionLabel, class
           <LoadingSkeleton rows={3} />
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <StatCard
-                title="Class & Roll"
-                value={selectedEnrollment ? `${classLabel(selectedEnrollment.classId)} (${selectedEnrollment.rollNumber || '—'})` : '—'}
-                subtitle={selectedEnrollment?.enrollmentStatus || '—'}
-              />
-              <StatCard
-                title="Daily Attendance"
-                value={attPct}
-                subtitle={`${presentCount} / ${dailyAtt.length} attended`}
-              />
-              <StatCard
-                title="Examinations"
-                value={examResults.length}
-                subtitle="Recorded in session"
-              />
-              <StatCard
-                title="Daily Evaluations"
-                value={performance.length}
-                subtitle="Performance notes"
-              />
-            </div>
+            {dailyAtt.length > 0 ? (
+              <div>
+                <div className="flex items-center justify-between text-xs text-fk-muted ">
+                  <span>Attendance</span>
+                  <span>
+                    {presentCount}/{dailyAtt.length} days
+                  </span>
+                </div>
+                <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-fk-tint">
+                  <div className="h-full rounded-full bg-fk-green" style={{ width: `${attPctNum}%` }} />
+                </div>
+              </div>
+            ) : null}
 
             {examResults.length > 0 ? (
-              <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
-                <table className="w-full min-w-full border-collapse text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                    <tr>
-                      <th className="px-3 py-2.5">Examination</th>
-                      <th className="px-3 py-2.5">Marks</th>
-                      <th className="px-3 py-2.5">Percentage</th>
-                      <th className="px-3 py-2.5">Grade</th>
-                      <th className="px-3 py-2.5">Outcome</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                    {examResults.map((res, idx) => (
-                      <tr key={res.examination?.id || idx}>
-                        <td className="px-3 py-2.5 font-medium text-slate-900 dark:text-slate-100">
-                          {res.examination?.name || 'Examination'}
-                        </td>
-                        <td className="px-3 py-2.5 font-mono text-xs text-slate-700 dark:text-slate-300">
-                          {res.totalMarksObtained ?? 0} / {res.gradedMaxMarks ?? 0}
-                        </td>
-                        <td className="px-3 py-2.5 font-mono text-xs text-slate-700 dark:text-slate-300">
-                          {res.percentage !== null && res.percentage !== undefined ? `${res.percentage}%` : '—'}
-                        </td>
-                        <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">
-                          {res.grade?.gradeLabel || res.grade?.label || '—'}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <Badge variant={res.overallPassed ? 'success' : res.incomplete ? 'warning' : 'danger'}>
-                            {res.overallPassed ? 'PASS' : res.incomplete ? 'INCOMPLETE' : 'FAIL'}
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Table variant="plain">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Examination</TableHead>
+                    <TableHead>Marks</TableHead>
+                    <TableHead>Percentage</TableHead>
+                    <TableHead>Grade</TableHead>
+                    <TableHead>Outcome</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {examResults.map((res, idx) => (
+                    <TableRow key={res.examination?.id || idx}>
+                      <TableCell className="font-medium text-fk-ink ">
+                        {res.examination?.name || 'Examination'}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-fk-muted ">
+                        {res.totalMarksObtained ?? 0} / {res.gradedMaxMarks ?? 0}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-fk-muted ">
+                        {res.percentage !== null && res.percentage !== undefined ? `${res.percentage}%` : '—'}
+                      </TableCell>
+                      <TableCell className="text-fk-ink ">
+                        {res.grade?.gradeLabel || res.grade?.label || '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={res.overallPassed ? 'success' : res.incomplete ? 'warning' : 'danger'}>
+                          {res.overallPassed ? 'PASS' : res.incomplete ? 'INCOMPLETE' : 'FAIL'}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             ) : (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-fk-muted ">
                 No examination results recorded for this academic session.
               </p>
             )}

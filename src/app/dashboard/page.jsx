@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
+import { StatStrip } from '@/components/data-display/stat-strip';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -68,23 +68,15 @@ export default function AuthenticatedDashboardPage() {
       onLogout={handleLogout}
     >
       <div className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <StatCard
-            title="Authenticated Phone"
-            value={sessionData.user.phoneNormalized}
-            subtitle="Verified via WhatsApp OTP"
-          />
-          <StatCard
-            title="Active Portal"
-            value={activePortal?.label ?? (activeRole ? activeRole.replace(/_/g, ' ') : 'None selected')}
-            subtitle={
-              assignedRoles.length > 1
-                ? `${assignedRoles.length} assigned roles`
-                : 'Server-side RBAC enforced'
-            }
-          />
-          <StatCard title="Session Status" value="Active" subtitle="HttpOnly cookie" />
-        </div>
+        <StatStrip
+          items={[
+            { label: 'Phone', value: sessionData.user.phoneNormalized, color: 'blue' },
+            { label: 'Active Portal', value: activePortal?.label ?? (activeRole ? activeRole.replace(/_/g, ' ') : 'None selected'), color: 'ink' },
+            { label: 'Roles', value: String(assignedRoles.length), color: 'ink' },
+            { label: 'Portals', value: String(availablePortals.length), color: 'blue' },
+            { label: 'Session', value: 'Active', color: 'green' },
+          ]}
+        />
 
         <Card>
           <CardHeader>

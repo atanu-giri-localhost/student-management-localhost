@@ -8,7 +8,6 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -19,8 +18,11 @@ import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
+import { normalizePhoneToE164 } from '@/lib/validation/common';
 
 const TODAY = new Date().toISOString().slice(0, 10);
+
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Other'];
 
 const EMPTY_FORM = {
   admissionNumber: '',
@@ -29,24 +31,42 @@ const EMPTY_FORM = {
   gender: 'Male',
   bloodGroup: '',
   contactPhone: '',
-  studentLoginPhone: '',
-  linkExistingStudentUser: false,
   emergencyContactName: '',
   emergencyContactPhone: '',
   admissionDate: TODAY,
   residentialAddress: '',
   lifecycleStatus: 'ACTIVE',
-  withEnrollment: true,
   academicSessionId: '',
   classId: '',
   rollNumber: '',
   enrollmentStartDate: TODAY,
-  withParent: false,
-  linkExistingParentUser: false,
   parentFullName: '',
   parentPhone: '',
+  parentEmail: '',
   parentRelationship: 'Father',
 };
+
+const FIELD_ALIAS = {
+  startDate: 'enrollmentStartDate',
+  phoneNormalized: 'parentPhone',
+};
+
+function suggestAdmissionNumber() {
+  const year = new Date().getFullYear();
+  const suffix = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
+  return `ADM-${year}-${suffix}`;
+}
+
+function dobPassword(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return '';
+  const [year, month, day] = dateStr.split('-');
+  return `${day}${month}${year}`;
+}
+
+function FieldError({ message }) {
+  if (!message) return null;
+  return <p className="text-xs font-medium text-fk-danger">{message}</p>;
+}
 
 export default function AdminNewStudentPage() {
   const {
@@ -67,20 +87,80 @@ export default function AdminNewStudentPage() {
   const activeSession = sessions.data.find((s) => s.isActive) || sessions.data[0] || null;
 
   const router = useRouter();
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, admissionNumber: suggestAdmissionNumber() }));
   const [validationMsg, setValidationMsg] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [createdStudentId, setCreatedStudentId] = useState('');
+  const [lastCreated, setLastCreated] = useState(null);
+  const [parentMatchNote, setParentMatchNote] = useState('');
+  const [parentChecking, setParentChecking] = useState(false);
   const { submit, loading: submitting, errorMsg: submitError } = useApiSubmit('POST');
+
+  function norm(value) {
+    return (value || '').trim().toLowerCase();
+  }
+
+  async function findExistingParent({ phone, email }) {
+    if (phone) {
+      try {
+        const res = await apiFetch(`/api/v1/parents?search=${encodeURIComponent(phone)}&pageSize=100`);
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        const byPhone = rows.find((p) => p.phoneNormalized === phone);
+        if (byPhone) return byPhone;
+      } catch {
+        /* fall through to email */
+      }
+    }
+    if (email) {
+      try {
+        const res = await apiFetch(`/api/v1/parents?search=${encodeURIComponent(email)}&pageSize=100`);
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        const byEmail = rows.find((p) => norm(p.email) === norm(email));
+        if (byEmail) return byEmail;
+      } catch {
+        /* ignore */
+      }
+    }
+    return null;
+  }
+
+  async function handleParentPhoneBlur() {
+    setParentMatchNote('');
+    const raw = form.parentPhone.trim();
+    if (!raw) return;
+    let phone;
+    try {
+      phone = normalizePhoneToE164(raw);
+    } catch {
+      return;
+    }
+    setParentChecking(true);
+    const existing = await findExistingParent({ phone, email: form.parentEmail.trim() || null });
+    setParentChecking(false);
+    if (!existing) return;
+    if (norm(form.parentFullName) && norm(existing.fullName) !== norm(form.parentFullName)) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        parentPhone: 'This number belongs to a different parent. Use another number.',
+      }));
+      return;
+    }
+    setParentMatchNote('Using existing parent account');
+  }
 
   function set(field, value) {
     setValidationMsg('');
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+    if (field === 'parentPhone' || field === 'parentEmail' || field === 'parentFullName') {
+      setParentMatchNote('');
+    }
     setForm((f) => ({ ...f, [field]: value }));
   }
 
   const effectiveSessionId = form.academicSessionId || activeSession?.id || '';
 
   useEffect(() => {
-    if (!isAuthorized || !form.withEnrollment || !effectiveSessionId || !form.classId) {
+    if (!isAuthorized || !effectiveSessionId || !form.classId) {
       return undefined;
     }
     let cancelled = false;
@@ -100,50 +180,32 @@ export default function AdminNewStudentPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthorized, form.withEnrollment, effectiveSessionId, form.classId]);
+  }, [isAuthorized, effectiveSessionId, form.classId]);
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const addAnother = event.nativeEvent?.submitter?.value === 'add-another';
     setValidationMsg('');
+    setFieldErrors({});
 
-    if (form.withEnrollment) {
-      if (!effectiveSessionId || !form.classId) {
-        setValidationMsg('Select both an academic session and a class for initial enrollment.');
-        return;
-      }
+    if (!effectiveSessionId || !form.classId) {
+      setValidationMsg('Select an academic session and a class.');
+      return;
     }
+
+    if (!form.parentFullName.trim() || !form.parentPhone.trim()) {
+      setValidationMsg('Enter the parent or guardian name and phone number.');
+      return;
+    }
+
+    const password = dobPassword(form.dateOfBirth);
 
     try {
       let studentId = createdStudentId;
 
       if (!studentId) {
-        const studentLoginPhone = form.studentLoginPhone.trim();
-        let studentAuthPayload = {};
-
-        if (studentLoginPhone) {
-          if (form.linkExistingStudentUser || !isSuperAdmin) {
-            studentAuthPayload = { loginPhone: studentLoginPhone };
-          } else {
-            try {
-              const studentUserRes = await submit('/api/v1/users', {
-                phone: studentLoginPhone,
-                email: null,
-                roles: ['STUDENT'],
-                isActive: true,
-              });
-              studentAuthPayload = { userId: studentUserRes.data.id };
-            } catch (err) {
-              if (err?.status !== 409) {
-                throw err;
-              }
-              studentAuthPayload = { loginPhone: studentLoginPhone };
-            }
-          }
-        }
-
         const studentRes = await submit('/api/v1/students', {
-          ...studentAuthPayload,
-          ...(!studentLoginPhone ? { autoCreateLogin: true } : {}),
+          autoCreateLogin: true,
           admissionNumber: form.admissionNumber.trim(),
           fullName: form.fullName.trim(),
           dateOfBirth: form.dateOfBirth,
@@ -161,60 +223,96 @@ export default function AdminNewStudentPage() {
         setCreatedStudentId(studentId);
       }
 
-      if (form.withEnrollment) {
-        await submit('/api/v1/enrollments', {
-          studentId,
-          academicSessionId: effectiveSessionId,
-          classId: form.classId,
-          rollNumber: form.rollNumber.trim() || null,
-          enrollmentStatus: 'ACTIVE',
-          startDate: form.enrollmentStartDate || form.admissionDate,
-        });
+      await submit('/api/v1/enrollments', {
+        studentId,
+        academicSessionId: effectiveSessionId,
+        classId: form.classId,
+        rollNumber: form.rollNumber.trim() || null,
+        enrollmentStatus: 'ACTIVE',
+        startDate: form.enrollmentStartDate || form.admissionDate,
+      });
+
+      const parentName = form.parentFullName.trim();
+      let parentPhone;
+      try {
+        parentPhone = normalizePhoneToE164(form.parentPhone.trim());
+      } catch {
+        setFieldErrors({ parentPhone: 'Enter a valid phone number.' });
+        return;
+      }
+      const parentEmail = form.parentEmail.trim() || null;
+
+      const existingParent = await findExistingParent({ phone: parentPhone, email: parentEmail });
+
+      const baseParentPayload = {
+        fullName: parentName,
+        phoneNormalized: parentPhone,
+        email: parentEmail,
+        relationshipType: form.parentRelationship,
+      };
+
+      let parentRes;
+      if (existingParent) {
+        if (norm(existingParent.fullName) !== norm(parentName)) {
+          setFieldErrors({ parentPhone: 'This number belongs to a different parent. Use another number.' });
+          return;
+        }
+        setParentMatchNote('Using existing parent account');
+        parentRes = existingParent;
+      } else if (!isSuperAdmin) {
+        parentRes = await submit('/api/v1/parents', baseParentPayload);
+      } else {
+        let parentUserId = null;
+        try {
+          const userRes = await submit('/api/v1/users', {
+            phone: parentPhone,
+            email: parentEmail,
+            roles: ['PARENT'],
+            isActive: true,
+          });
+          parentUserId = userRes?.data?.id ?? null;
+        } catch (err) {
+          if (err?.status !== 409) {
+            throw err;
+          }
+        }
+        parentRes = await submit(
+          '/api/v1/parents',
+          parentUserId ? { ...baseParentPayload, userId: parentUserId } : baseParentPayload
+        );
       }
 
-      if (form.withParent) {
-        const parentPhone = form.parentPhone.trim();
-        const parentPayload = {
-          fullName: form.parentFullName.trim(),
-          phoneNormalized: parentPhone,
-          email: null,
-          relationshipType: form.parentRelationship,
-        };
+      await submit(`/api/v1/parents/${parentRes.data.id}/students`, {
+        studentId,
+        isPrimary: true,
+        verificationStatus: 'VERIFIED',
+      });
 
-        let parentRes;
-        if (form.linkExistingParentUser || !isSuperAdmin) {
-          parentRes = await submit('/api/v1/parents', parentPayload);
-        } else {
-          let parentUserId = null;
-          try {
-            const userRes = await submit('/api/v1/users', {
-              phone: parentPhone,
-              email: null,
-              roles: ['PARENT'],
-              isActive: true,
-            });
-            parentUserId = userRes?.data?.id ?? null;
-          } catch (err) {
-            if (err?.status !== 409) {
-              throw err;
-            }
-          }
-          parentRes = await submit(
-            '/api/v1/parents',
-            parentUserId ? { ...parentPayload, userId: parentUserId } : parentPayload
-          );
-        }
-
-        await submit(`/api/v1/parents/${parentRes.data.id}/students`, {
-          studentId,
-          isPrimary: true,
-          verificationStatus: 'VERIFIED',
-        });
+      if (addAnother) {
+        setLastCreated({ id: studentId, name: form.fullName.trim(), password });
+        setCreatedStudentId('');
+        setParentMatchNote('');
+        setForm((f) => ({
+          ...EMPTY_FORM,
+          admissionNumber: suggestAdmissionNumber(),
+          academicSessionId: f.academicSessionId,
+          classId: f.classId,
+          enrollmentStartDate: f.enrollmentStartDate,
+        }));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
       }
 
       router.push(`/admin/students/${studentId}`);
-    } catch {
-      /* error shown inline */
+    } catch (err) {
+      const details = Array.isArray(err?.details) ? err.details : [];
+      const next = {};
+      for (const detail of details) {
+        if (!detail || !detail.field || !detail.message || detail.field === 'body') continue;
+        const key = FIELD_ALIAS[detail.field] || detail.field;
+        if (!next[key]) next[key] = detail.message;
+      }
+      setFieldErrors(next);
     }
   }
 
@@ -261,250 +359,206 @@ export default function AdminNewStudentPage() {
         />
       ) : (
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-            <SectionHeader
-              title="Register Student"
-              description="Admit a new student with optional initial class enrollment and guardian linking."
-              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
-            />
+          <div className="flex justify-start">
             <Link href="/admin/students" className="shrink-0 text-sm font-medium text-fk-blue hover:underline ">
               ← Back
             </Link>
           </div>
 
-          <div>
-            <Card>
+          <Card>
             <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>Student Details</CardTitle>
-              <CardDescription>Fields marked required must be completed. Upload photos/documents on the student detail page after saving.</CardDescription>
+              <CardDescription>Fields marked <span className="text-fk-danger">*</span> are required.</CardDescription>
             </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-5">
+            <CardContent className="px-3.5 py-4 sm:px-5">
+              <form onSubmit={handleSubmit} className="space-y-6">
                 {validationMsg || submitError ? (
                   <ErrorBanner title="Registration warning" message={validationMsg || submitError} />
                 ) : null}
+                {lastCreated ? (
+                  <div className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green   ">
+                    <span className="font-medium">{lastCreated.name}</span> registered successfully.
+                    {lastCreated.password ? (
+                      <span> Login password: <span className="font-mono font-semibold">{lastCreated.password}</span> (Date of Birth).</span>
+                    ) : null}
+                  </div>
+                ) : null}
                 {createdStudentId ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-fk-blue bg-fk-blue/10 px-3 py-2 text-sm text-fk-blue   ">
-                    <span>Student record was created ({createdStudentId}). You can fix the remaining step or open the profile directly.</span>
-                    <Link
-                      href={`/admin/students/${createdStudentId}`}
-                      className="font-semibold underline"
-                    >
+                    <span>Student saved. Finishing the remaining steps — if a step failed, press “Retry Remaining Steps” below.</span>
+                    <Link href={`/admin/students/${createdStudentId}`} className="font-semibold underline">
                       View Created Student →
                     </Link>
                   </div>
                 ) : null}
 
-                <div className="space-y-3 rounded-xl border border-fk-border bg-fk-canvas/70 p-4  ">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-fk-ink ">
-                        1. Class &amp; Auto Roll Number
-                      </p>
-                      <p className="text-xs text-fk-muted ">
-                        Select the class first. Roll number auto-fills as the next serial number in the class, and the initial login password is set to the student&apos;s Date of Birth (DDMMYYYY).
-                      </p>
+                <section className="space-y-3">
+                  <h3 className="text-sm font-semibold text-fk-ink ">1. Student details</h3>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="adm" required>Admission Number</Label>
+                      <Input id="adm" value={form.admissionNumber} onChange={(e) => set('admissionNumber', e.target.value)} hasError={Boolean(fieldErrors.admissionNumber)} required placeholder="ADM-2026-0001" disabled={Boolean(createdStudentId)} />
+                      <FieldError message={fieldErrors.admissionNumber} />
                     </div>
-                    <label className="flex items-center gap-2 text-xs font-medium text-fk-ink ">
-                      <input
-                        type="checkbox"
-                        checked={form.withEnrollment}
-                        onChange={(e) => set('withEnrollment', e.target.checked)}
-                        className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-                      />
-                      Enroll on registration
-                    </label>
-                  </div>
-
-                  {form.withEnrollment ? (
-                    <div className="grid gap-4 rounded-lg border border-fk-border bg-fk-surface p-4 sm:grid-cols-2  ">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="enr-session">Academic Session</Label>
-                        <Select
-                          id="enr-session"
-                          value={effectiveSessionId}
-                          onChange={(e) => set('academicSessionId', e.target.value)}
-                          required
-                        >
-                          <option value="">Select session…</option>
-                          {sessions.data.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}{s.isActive ? ' (Active)' : ''}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="enr-class">Class</Label>
-                        <Select
-                          id="enr-class"
-                          value={form.classId}
-                          onChange={(e) => set('classId', e.target.value)}
-                          required
-                        >
-                          <option value="">Select class…</option>
-                          {classes.data.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}{c.section ? ` - ${c.section}` : ''}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="enr-roll">Roll Number (Auto Serial)</Label>
-                        <Input
-                          id="enr-roll"
-                          value={form.rollNumber}
-                          onChange={(e) => set('rollNumber', e.target.value)}
-                          placeholder="Select class to auto-fill…"
-                          required
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="enr-start">Enrollment Start Date</Label>
-                        <Input
-                          id="enr-start"
-                          type="date"
-                          value={form.enrollmentStartDate}
-                          onChange={(e) => set('enrollmentStartDate', e.target.value)}
-                          required
-                        />
-                      </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="fn" required>Full Name</Label>
+                      <Input id="fn" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} hasError={Boolean(fieldErrors.fullName)} required disabled={Boolean(createdStudentId)} />
+                      <FieldError message={fieldErrors.fullName} />
                     </div>
-                  ) : null}
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="adm">Admission Number</Label>
-                    <Input id="adm" value={form.admissionNumber} onChange={(e) => set('admissionNumber', e.target.value)} required placeholder="ADM-2026-0001" disabled={Boolean(createdStudentId)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="fn">Full Name</Label>
-                    <Input id="fn" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} required disabled={Boolean(createdStudentId)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="dob">Date of Birth</Label>
-                    <Input id="dob" type="date" value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} required disabled={Boolean(createdStudentId)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="gen">Gender</Label>
-                    <Select id="gen" value={form.gender} onChange={(e) => set('gender', e.target.value)} disabled={Boolean(createdStudentId)}>
-                      <option>Male</option>
-                      <option>Female</option>
-                      <option>Other</option>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="bg">Blood Group</Label>
-                    <Input id="bg" value={form.bloodGroup} onChange={(e) => set('bloodGroup', e.target.value)} placeholder="O+" disabled={Boolean(createdStudentId)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="cp">Contact Phone</Label>
-                    <Input id="cp" value={form.contactPhone} onChange={(e) => set('contactPhone', e.target.value)} placeholder="+91…" disabled={Boolean(createdStudentId)} />
-                  </div>
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="slogin">Student Login Phone (optional)</Label>
-                    <Input
-                      id="slogin"
-                      value={form.studentLoginPhone}
-                      onChange={(e) => set('studentLoginPhone', e.target.value)}
-                      placeholder="+91… (links Student portal login)"
-                      disabled={Boolean(createdStudentId)}
-                    />
-                    {form.studentLoginPhone.trim() && isSuperAdmin && !createdStudentId ? (
-                      <label className="mt-1.5 flex items-center gap-2 text-xs font-medium text-fk-muted ">
-                        <input
-                          type="checkbox"
-                          checked={form.linkExistingStudentUser}
-                          onChange={(e) => set('linkExistingStudentUser', e.target.checked)}
-                          className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-                        />
-                        Link to existing registered user (skip creating new user)
-                      </label>
-                    ) : null}
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="ecn">Emergency Contact Name</Label>
-                    <Input id="ecn" value={form.emergencyContactName} onChange={(e) => set('emergencyContactName', e.target.value)} required disabled={Boolean(createdStudentId)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="ecp">Emergency Contact Phone</Label>
-                    <Input id="ecp" value={form.emergencyContactPhone} onChange={(e) => set('emergencyContactPhone', e.target.value)} required placeholder="+91…" disabled={Boolean(createdStudentId)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="ad">Admission Date</Label>
-                    <Input id="ad" type="date" value={form.admissionDate} onChange={(e) => set('admissionDate', e.target.value)} required disabled={Boolean(createdStudentId)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="ls">Lifecycle Status</Label>
-                    <Select id="ls" value={form.lifecycleStatus} onChange={(e) => set('lifecycleStatus', e.target.value)} disabled={Boolean(createdStudentId)}>
-                      <option>ACTIVE</option>
-                      <option>INACTIVE</option>
-                      <option>ALUMNI</option>
-                      <option>LEFT</option>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="ra">Residential Address</Label>
-                    <Input id="ra" value={form.residentialAddress} onChange={(e) => set('residentialAddress', e.target.value)} disabled={Boolean(createdStudentId)} />
-                  </div>
-                </div>
-
-                <div className="space-y-3 border-t border-fk-border pt-4 ">
-                  <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
-                    <input
-                      type="checkbox"
-                      checked={form.withParent}
-                      onChange={(e) => set('withParent', e.target.checked)}
-                      className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-                    />
-                    Also create and link a parent account
-                  </label>
-
-                  {form.withParent ? (
-                    <div className="grid gap-4 rounded-lg border border-fk-border p-4 sm:grid-cols-2 ">
-                      {isSuperAdmin ? (
-                        <label className="flex items-center gap-2 text-xs font-medium text-fk-ink sm:col-span-2 ">
-                          <input
-                            type="checkbox"
-                            checked={form.linkExistingParentUser}
-                            onChange={(e) => set('linkExistingParentUser', e.target.checked)}
-                            className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-                          />
-                          Link parent to existing registered user (by phone)
-                        </label>
-                      ) : null}
-                      <div className="space-y-1.5">
-                        <Label htmlFor="pfn">Parent Full Name</Label>
-                        <Input id="pfn" value={form.parentFullName} onChange={(e) => set('parentFullName', e.target.value)} required />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="pphone">Parent Phone (login)</Label>
-                        <Input id="pphone" value={form.parentPhone} onChange={(e) => set('parentPhone', e.target.value)} required placeholder="+91…" />
-                      </div>
-                      <div className="space-y-1.5 sm:col-span-2">
-                        <Label htmlFor="prel">Relationship</Label>
-                        <Select id="prel" value={form.parentRelationship} onChange={(e) => set('parentRelationship', e.target.value)}>
-                          <option>Father</option>
-                          <option>Mother</option>
-                          <option>Guardian</option>
-                        </Select>
-                      </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="dob" required>Date of Birth</Label>
+                      <Input id="dob" type="date" value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} max={TODAY} hasError={Boolean(fieldErrors.dateOfBirth)} required disabled={Boolean(createdStudentId)} />
+                      <FieldError message={fieldErrors.dateOfBirth} />
                     </div>
-                  ) : null}
-                </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="gen" required>Gender</Label>
+                      <Select id="gen" value={form.gender} onChange={(e) => set('gender', e.target.value)} hasError={Boolean(fieldErrors.gender)} disabled={Boolean(createdStudentId)}>
+                        <option>Male</option>
+                        <option>Female</option>
+                        <option>Other</option>
+                      </Select>
+                      <FieldError message={fieldErrors.gender} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="bg">Blood Group</Label>
+                      <Select id="bg" value={form.bloodGroup} onChange={(e) => set('bloodGroup', e.target.value)} hasError={Boolean(fieldErrors.bloodGroup)} disabled={Boolean(createdStudentId)}>
+                        <option value="">Select…</option>
+                        {BLOOD_GROUPS.map((b) => (
+                          <option key={b}>{b}</option>
+                        ))}
+                      </Select>
+                      <FieldError message={fieldErrors.bloodGroup} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="cp">Contact Phone</Label>
+                      <Input id="cp" value={form.contactPhone} onChange={(e) => set('contactPhone', e.target.value)} hasError={Boolean(fieldErrors.contactPhone)} placeholder="10-digit mobile or +91…" disabled={Boolean(createdStudentId)} />
+                      <FieldError message={fieldErrors.contactPhone} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ecn" required>Emergency Contact Name</Label>
+                      <Input id="ecn" value={form.emergencyContactName} onChange={(e) => set('emergencyContactName', e.target.value)} hasError={Boolean(fieldErrors.emergencyContactName)} required disabled={Boolean(createdStudentId)} />
+                      <FieldError message={fieldErrors.emergencyContactName} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ecp" required>Emergency Contact Phone</Label>
+                      <Input id="ecp" value={form.emergencyContactPhone} onChange={(e) => set('emergencyContactPhone', e.target.value)} hasError={Boolean(fieldErrors.emergencyContactPhone)} required placeholder="10-digit mobile or +91…" disabled={Boolean(createdStudentId)} />
+                      <FieldError message={fieldErrors.emergencyContactPhone} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ad" required>Admission Date</Label>
+                      <Input id="ad" type="date" value={form.admissionDate} onChange={(e) => set('admissionDate', e.target.value)} max={TODAY} hasError={Boolean(fieldErrors.admissionDate)} required disabled={Boolean(createdStudentId)} />
+                      <FieldError message={fieldErrors.admissionDate} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ls">Status</Label>
+                      <Select id="ls" value={form.lifecycleStatus} onChange={(e) => set('lifecycleStatus', e.target.value)} disabled={Boolean(createdStudentId)}>
+                        <option>ACTIVE</option>
+                        <option>INACTIVE</option>
+                        <option>ALUMNI</option>
+                        <option>LEFT</option>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label htmlFor="ra">Residential Address</Label>
+                      <Input id="ra" value={form.residentialAddress} onChange={(e) => set('residentialAddress', e.target.value)} hasError={Boolean(fieldErrors.residentialAddress)} disabled={Boolean(createdStudentId)} />
+                      <FieldError message={fieldErrors.residentialAddress} />
+                    </div>
+                  </div>
+                </section>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="border-t border-fk-border " />
+
+                <section className="space-y-3">
+                  <h3 className="text-sm font-semibold text-fk-ink ">2. Class &amp; roll number</h3>
+                  <p className="text-xs text-fk-muted ">
+                    Roll number auto-fills as the next serial in the class. The student signs in with Class + Roll Number + password (initial password is the Date of Birth, DDMMYYYY).
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="enr-session" required>Academic Session</Label>
+                      <Select id="enr-session" value={effectiveSessionId} onChange={(e) => set('academicSessionId', e.target.value)} hasError={Boolean(fieldErrors.academicSessionId)} required>
+                        <option value="">Select session…</option>
+                        {sessions.data.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}{s.isActive ? ' (Active)' : ''}
+                          </option>
+                        ))}
+                      </Select>
+                      <FieldError message={fieldErrors.academicSessionId} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="enr-class" required>Class</Label>
+                      <Select id="enr-class" value={form.classId} onChange={(e) => set('classId', e.target.value)} hasError={Boolean(fieldErrors.classId)} required>
+                        <option value="">Select class…</option>
+                        {classes.data.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}{c.section ? ` - ${c.section}` : ''}
+                          </option>
+                        ))}
+                      </Select>
+                      <FieldError message={fieldErrors.classId} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="enr-roll" required>Roll Number</Label>
+                      <Input id="enr-roll" value={form.rollNumber} onChange={(e) => set('rollNumber', e.target.value)} placeholder="Select class to auto-fill…" hasError={Boolean(fieldErrors.rollNumber)} required />
+                      <FieldError message={fieldErrors.rollNumber} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="enr-start" required>Enrollment Start Date (Class joining date)</Label>
+                      <Input id="enr-start" type="date" value={form.enrollmentStartDate} onChange={(e) => set('enrollmentStartDate', e.target.value)} hasError={Boolean(fieldErrors.enrollmentStartDate)} required />
+                      <FieldError message={fieldErrors.enrollmentStartDate} />
+                    </div>
+                  </div>
+                </section>
+
+                <div className="border-t border-fk-border " />
+
+                <section className="space-y-3">
+                  <h3 className="text-sm font-semibold text-fk-ink ">3. Parent / Guardian</h3>
+                  <p className="text-xs text-fk-muted ">
+                    The parent signs in with this WhatsApp number to view attendance, fees, and results.
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="pfn" required>Parent Full Name</Label>
+                      <Input id="pfn" value={form.parentFullName} onChange={(e) => set('parentFullName', e.target.value)} hasError={Boolean(fieldErrors.parentFullName)} required disabled={Boolean(createdStudentId)} />
+                      <FieldError message={fieldErrors.parentFullName} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="prel">Relationship</Label>
+                      <Select id="prel" value={form.parentRelationship} onChange={(e) => set('parentRelationship', e.target.value)} disabled={Boolean(createdStudentId)}>
+                        <option>Father</option>
+                        <option>Mother</option>
+                        <option>Guardian</option>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="pphone" required>Parent Phone (login)</Label>
+                      <Input id="pphone" value={form.parentPhone} onChange={(e) => set('parentPhone', e.target.value)} onBlur={handleParentPhoneBlur} hasError={Boolean(fieldErrors.parentPhone)} required placeholder="10-digit mobile or +91…" disabled={Boolean(createdStudentId)} />
+                      {parentChecking ? <p className="text-xs text-fk-muted">Checking…</p> : null}
+                      {parentMatchNote ? <p className="text-xs font-medium text-fk-green">{parentMatchNote}</p> : null}
+                      <FieldError message={fieldErrors.parentPhone} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="pemail">Parent Email</Label>
+                      <Input id="pemail" type="email" value={form.parentEmail} onChange={(e) => set('parentEmail', e.target.value)} hasError={Boolean(fieldErrors.parentEmail)} placeholder="name@example.com" disabled={Boolean(createdStudentId)} />
+                      <FieldError message={fieldErrors.parentEmail} />
+                    </div>
+                  </div>
+                </section>
+
+                <div className="flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end">
                   <Link href="/admin/students" className={buttonVariants({ variant: 'outline' })}>Cancel</Link>
-                  <Button type="submit" disabled={submitting}>
+                  <Button type="submit" value="add-another" variant="outline" disabled={submitting}>
+                    Save &amp; add another
+                  </Button>
+                  <Button type="submit" value="register" disabled={submitting}>
                     {submitting ? 'Registering…' : createdStudentId ? 'Retry Remaining Steps' : 'Register Student'}
                   </Button>
                 </div>
               </form>
             </CardContent>
           </Card>
-          </div>
         </div>
       )}
     </PortalShell>

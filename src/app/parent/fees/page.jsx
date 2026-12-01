@@ -4,8 +4,6 @@ import { useEffect, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { SectionHeader } from '@/components/layout/SectionHeader';
-import { StatCard } from '@/components/data-display/stat-card';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
@@ -35,7 +33,7 @@ export default function ParentFeesPage() {
   const { children, loading: childrenLoading, errorMsg: childrenError } = useParentChildren(isAuthorized);
 
   const [selectedId, setSelectedId] = useState('');
-  const [balance, setBalance] = useState(null);
+  const [, setBalance] = useState(null);
   const [invoices, setInvoices] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
@@ -128,7 +126,7 @@ export default function ParentFeesPage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader className="hidden sm:flex" title="Fee Status" description="Read-only fee balance and invoices for your verified children." />
+
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
 
@@ -151,13 +149,6 @@ export default function ParentFeesPage() {
                   <LoadingSkeleton rows={4} />
                 ) : (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-                      <StatCard title="Total Billed" value={balance ? formatINR(balance.totalBilledPaise) : '—'} subtitle="Invoices" />
-                      <StatCard title="Paid" value={balance ? formatINR(balance.totalPaidPaise) : '—'} subtitle="Posted payments" />
-                      <StatCard title="Adjustments" value={balance ? formatINR(balance.totalAdjustmentsPaise) : '—'} subtitle="Posted" />
-                      <StatCard title="Outstanding" value={balance ? formatINR(balance.outstandingPaise) : '—'} subtitle="Payable" />
-                    </div>
-
                     {invoices.length === 0 ? (
                       <EmptyState variant="plain" title="No invoices" description="Invoices will appear once generated for your child." />
                     ) : (

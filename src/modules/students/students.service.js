@@ -115,7 +115,7 @@ async function resolveStudentLinkedUserId(workerEnv, { userId, loginPhone }) {
  * @param {{ userId: string }} _actorSession
  * @param {Record<string, unknown>} input
  */
-export async function createStudentService(dbStudents, workerEnv, _actorSession, input) {
+export async function createStudentService(dbStudents, workerEnv, actorSession, input) {
   let resolvedUserId = await resolveStudentLinkedUserId(workerEnv, {
     userId: input.userId,
     loginPhone: input.loginPhone,
@@ -178,6 +178,7 @@ export async function createStudentService(dbStudents, workerEnv, _actorSession,
         lifecycleStatus: input.lifecycleStatus ?? 'ACTIVE',
         createdAt: timestamp,
         updatedAt: timestamp,
+        updatedBy: actorSession?.userId ?? null,
       },
     });
   } catch (error) {
@@ -232,7 +233,7 @@ export async function getStudentByIdService(dbStudents, studentId) {
 /**
  * Update student profile fields atomically in `DB_STUDENTS`.
  */
-export async function updateStudentService(dbStudents, _actorSession, studentId, input, meta) {
+export async function updateStudentService(dbStudents, actorSession, studentId, input, meta) {
   const existing = await findStudentById(dbStudents, studentId);
   if (!existing) {
     throw new StudentsServiceError('NOT_FOUND', 'Student not found.', 404);
@@ -265,6 +266,7 @@ export async function updateStudentService(dbStudents, _actorSession, studentId,
       studentId,
       fields: updateFields,
       nowIso: timestamp,
+      actorUserId: actorSession?.userId ?? null,
     });
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
@@ -285,7 +287,7 @@ export async function updateStudentService(dbStudents, _actorSession, studentId,
  */
 export async function updateStudentLifecycleService(
   dbStudents,
-  _actorSession,
+  actorSession,
   studentId,
   lifecycleStatus
 ) {
@@ -300,6 +302,7 @@ export async function updateStudentLifecycleService(
     studentId,
     fields: { lifecycleStatus },
     nowIso: timestamp,
+    actorUserId: actorSession?.userId ?? null,
   });
 
   return await findStudentById(dbStudents, studentId);

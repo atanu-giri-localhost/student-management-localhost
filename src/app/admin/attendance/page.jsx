@@ -1,17 +1,15 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DailyRegister } from '@/components/attendance/daily-register';
 import { PeriodRegister } from '@/components/attendance/period-register';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -149,6 +147,14 @@ export default function AdminAttendancePage() {
   const [periodLockBusyId, setPeriodLockBusyId] = useState('');
 
   // Roster for currently open Daily or Period register
+  const dailyDetailRef = useRef(null);
+
+  useEffect(() => {
+    if (activeDailyRegister?.id) {
+      dailyDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [activeDailyRegister?.id]);
+
   const openTargetScope =
     activeTab === 'period' && activePeriodRegister
       ? {
@@ -455,6 +461,7 @@ export default function AdminAttendancePage() {
   const avgPct = summary.data.length
     ? Math.round((summary.data.reduce((s, r) => s + r.attendancePercentage, 0) / summary.data.length) * 100) / 100
     : 0;
+  void avgPct;
 
   return (
     <PortalShell
@@ -478,25 +485,9 @@ export default function AdminAttendancePage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <SectionHeader className="hidden sm:flex"
-            title="Attendance"
-            description="Create, mark, lock/unlock, summarize, and audit dual daily & period attendance registers."
-          />
-
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-            <StatCard title="Daily Registers" value={dailyRegisters.loading ? '—' : dailyRegisters.total} subtitle="Institutional days" />
-            <StatCard title="Period Registers" value={periodRegisters.loading ? '—' : periodRegisters.total} subtitle="Subject sessions" />
-            <StatCard
-              title="Avg Attendance"
-              value={summary.loading || !effectiveSummarySessionId ? '—' : `${avgPct}%`}
-              subtitle={`${summaryRegisterType} (loaded page)`}
-            />
-            <StatCard title="Audit Corrections" value={corrections.loading ? '—' : corrections.total} subtitle="Logged overrides" />
-          </div>
 
           <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 " role="tablist" aria-label="Attendance workspace tabs">
             {TABS.map((tab) => {
@@ -607,6 +598,7 @@ export default function AdminAttendancePage() {
                   <Table variant="plain">
                     <TableHeader>
                       <TableRow className="hover:bg-transparent ">
+                        <TableHead>Sl No</TableHead>
                         <TableHead>Date</TableHead>
                         <TableHead>Class</TableHead>
                         <TableHead>Status</TableHead>
@@ -614,8 +606,9 @@ export default function AdminAttendancePage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {dailyRegisters.data.map((r) => (
+                      {dailyRegisters.data.map((r, i) => (
                         <TableRow key={r.id}>
+                          <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                           <TableCell className="font-mono text-xs">{r.attendanceDate}</TableCell>
                           <TableCell className="font-medium text-fk-ink ">{classLabel(r.classId)}</TableCell>
                           <TableCell>
@@ -661,7 +654,7 @@ export default function AdminAttendancePage() {
               {dailyDetailLoading ? (
                 <LoadingSkeleton rows={5} />
               ) : activeDailyRegister ? (
-                <Card>
+                <Card ref={dailyDetailRef}>
                   <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:items-start lg:border-b lg:border-fk-border lg:pb-4 lg:">
                     <div>
                       <CardTitle className="flex flex-wrap items-center gap-2 lg:text-lg">
@@ -846,6 +839,7 @@ export default function AdminAttendancePage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow className="hover:bg-transparent ">
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Date</TableHead>
                           <TableHead>Period</TableHead>
                           <TableHead>Class</TableHead>
@@ -855,8 +849,9 @@ export default function AdminAttendancePage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {periodRegisters.data.map((r) => (
+                        {periodRegisters.data.map((r, i) => (
                           <TableRow key={r.id}>
+                            <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                             <TableCell className="font-mono text-xs">{r.attendanceDate}</TableCell>
                             <TableCell className="font-mono text-xs tabular-nums">P{r.periodNumber}</TableCell>
                             <TableCell className="font-medium text-fk-ink ">{classLabel(r.classId)}</TableCell>
@@ -1053,6 +1048,7 @@ export default function AdminAttendancePage() {
                   <Table variant="plain">
                     <TableHeader>
                       <TableRow className="hover:bg-transparent ">
+                        <TableHead>Sl No</TableHead>
                         <TableHead>Student</TableHead>
                         <TableHead>Present</TableHead>
                         <TableHead>Absent</TableHead>
@@ -1063,8 +1059,9 @@ export default function AdminAttendancePage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {summary.data.map((r) => (
+                      {summary.data.map((r, i) => (
                         <TableRow key={r.enrollmentId}>
+                          <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                           <TableCell className="font-medium text-fk-ink ">
                             {r.studentName || enrollmentLabelMap.get(r.enrollmentId) || `${r.enrollmentId.slice(0, 8)}…`}
                           </TableCell>
@@ -1141,6 +1138,7 @@ export default function AdminAttendancePage() {
                   <Table variant="plain">
                     <TableHeader>
                       <TableRow className="hover:bg-transparent ">
+                        <TableHead>Sl No</TableHead>
                         <TableHead>Timestamp</TableHead>
                         <TableHead>Type</TableHead>
                         <TableHead>Student / Enrollment</TableHead>
@@ -1149,8 +1147,9 @@ export default function AdminAttendancePage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {corrections.data.map((c) => (
+                      {corrections.data.map((c, i) => (
                         <TableRow key={c.id}>
+                          <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                           <TableCell className="font-mono text-xs text-fk-muted ">
                             {c.createdAt?.slice(0, 19).replace('T', ' ')}
                           </TableCell>

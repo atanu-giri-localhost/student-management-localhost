@@ -5,16 +5,14 @@ import { useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { PlusIcon } from '@/components/ui/icons';
 import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useApiList } from '@/lib/auth/use-api-list';
@@ -29,7 +27,6 @@ function statusVariant(status) {
 const EMPTY_FILTERS = {
   academicSessionId: '',
   classId: '',
-  rollNumber: '',
   lifecycleStatus: '',
   gender: '',
   bloodGroup: '',
@@ -57,6 +54,7 @@ export default function AdminStudentsPage() {
   const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null);
   const classes = useApiList(isAuthorized ? '/api/v1/classes?pageSize=100' : null);
   const activeCount = useApiList(isAuthorized ? '/api/v1/students?lifecycleStatus=ACTIVE&pageSize=1' : null);
+  void activeCount;
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const list = usePaginatedList(isAuthorized ? '/api/v1/students' : null, {
     search: true,
@@ -74,6 +72,12 @@ export default function AdminStudentsPage() {
     const c = classes.data.find((x) => x.id === id);
     return c ? `${c.name}${c.section ? ` - ${c.section}` : ''}` : '—';
   };
+  const exportParams = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value) exportParams.set(key, value);
+  });
+  if (list.searchInput.trim()) exportParams.set('search', list.searchInput.trim());
+  const exportHref = `/api/v1/students/export?${exportParams.toString()}`;
 
   if (sessionLoading) {
     return (
@@ -118,53 +122,42 @@ export default function AdminStudentsPage() {
         />
       ) : (
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHeader
-              title="Students"
-              description="Manage student records, admissions, R2 documents, and session enrollments."
-              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
-            />
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {activeFilterCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="text-sm font-medium text-fk-muted hover:text-fk-ink hover:underline"
-                >
-                  Clear filters ({activeFilterCount})
-                </button>
-              ) : null}
-              <Link href="/admin/students/upgrade" className={buttonVariants({ variant: 'outline' })}>
-                Session Upgrade
-              </Link>
-              <Link href="/admin/students/new" className={buttonVariants({ variant: 'default' })}>
-                New Student
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
-            <StatCard
-              title="Matching Students"
-              value={list.loading ? '—' : list.total}
-              subtitle="Across selected filters"
-            />
-            <StatCard
-              title="Active Students"
-              value={activeCount.loading ? '—' : activeCount.total}
-              subtitle="Lifecycle status ACTIVE"
-            />
-            <StatCard title="Classes" value={classes.loading ? '—' : classes.total} subtitle="Configured grades" />
-          </div>
-
           <Card>
-            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-              <CardTitle>All Students</CardTitle>
-              <CardDescription>Student directory across all classes and academic sessions.</CardDescription>
+            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <div className="min-w-0">
+                <CardTitle>All Students</CardTitle>
+                <CardDescription className="text-xs sm:text-sm">Student directory across all classes and academic sessions.</CardDescription>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <a href={exportHref} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                  Export
+                </a>
+                {isSuperAdmin ? (
+                  <>
+                    <Link href="/admin/students/upgrade" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                      Session Upgrade
+                    </Link>
+                    <span className="hidden lg:block">
+                      <Link href="/admin/students/new" className={buttonVariants({ variant: 'default', size: 'sm' })}>
+                        New Student
+                      </Link>
+                    </span>
+                  </>
+                ) : null}
+              </div>
             </CardHeader>
             <ListControls
               filters={
                 <>
+                  {activeFilterCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="text-sm font-medium text-fk-muted hover:text-fk-ink hover:underline"
+                    >
+                      Clear filters ({activeFilterCount})
+                    </button>
+                  ) : null}
                   <Select
                     value={filters.academicSessionId}
                     onChange={(e) => setFilters((f) => ({ ...f, academicSessionId: e.target.value }))}
@@ -191,14 +184,6 @@ export default function AdminStudentsPage() {
                       </option>
                     ))}
                   </Select>
-                  <Input
-                    type="text"
-                    value={filters.rollNumber}
-                    onChange={(e) => setFilters((f) => ({ ...f, rollNumber: e.target.value }))}
-                    placeholder="Roll no."
-                    className="h-9 w-full sm:w-28"
-                    aria-label="Filter by roll number"
-                  />
                   <Select
                     value={filters.gender}
                     onChange={(e) => setFilters((f) => ({ ...f, gender: e.target.value }))}
@@ -237,7 +222,7 @@ export default function AdminStudentsPage() {
               }
               searchInput={list.searchInput}
               onSearchChange={list.setSearchInput}
-              searchPlaceholder="Search name, mobile, roll, admission no…"
+              searchPlaceholder="Search by name…"
               page={list.page}
               totalPages={list.totalPages}
               total={list.total}
@@ -258,57 +243,58 @@ export default function AdminStudentsPage() {
                   <EmptyState variant="plain" title="No students found" description="Student records will appear here once admitted." />
                 </div>
               ) : (
-                <Table variant="plain">
+                <Table variant="plain" className="text-xs">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Admission No</TableHead>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Class</TableHead>
-                      <TableHead>Roll</TableHead>
-                      <TableHead>Gender</TableHead>
-                      <TableHead>Date of Birth</TableHead>
-                      <TableHead>Blood Group</TableHead>
-                      <TableHead>Phone</TableHead>
-                      <TableHead>Admission Date</TableHead>
-                      <TableHead>Emergency Contact</TableHead>
-                      <TableHead>Status</TableHead>
+                      <TableHead className="px-2">Sl No</TableHead>
+                      <TableHead className="px-2">Adm. No</TableHead>
+                      <TableHead className="sticky left-0 z-10 bg-fk-surface px-2">Name</TableHead>
+                      <TableHead className="px-2">Class</TableHead>
+                      <TableHead className="px-2">Roll</TableHead>
+                      <TableHead className="px-2">Gender</TableHead>
+                      <TableHead className="px-2">DOB</TableHead>
+                      <TableHead className="px-2">Blood</TableHead>
+                      <TableHead className="px-2">Adm. Date</TableHead>
+                      <TableHead className="px-2">Emergency</TableHead>
+                      <TableHead className="px-2">Status</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
-                    {students.map((s) => (
+                  <TableBody className="text-xs">
+                    {students.map((s, i) => (
                       <TableRow key={s.id}>
-                        <TableCell className="font-mono text-xs text-fk-muted ">
+                        <TableCell className="whitespace-nowrap px-2 text-fk-muted">
+                          {(list.page - 1) * list.pageSize + i + 1}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-2 font-mono text-fk-muted ">
                           {s.admissionNumber}
                         </TableCell>
-                        <TableCell className="font-medium text-fk-ink ">
+                        <TableCell className="sticky left-0 z-10 whitespace-nowrap bg-fk-surface px-2 font-medium text-fk-ink ">
                           <Link
                             href={`/admin/students/${s.id}`}
-                            className="hover:text-fk-blue hover:underline "
+                            title={s.fullName}
+                            className="inline-block max-w-[10rem] truncate align-middle hover:text-fk-blue hover:underline "
                           >
                             {s.fullName}
                           </Link>
                         </TableCell>
-                        <TableCell>{classLabel(s.classId)}</TableCell>
-                        <TableCell>{s.rollNumber || '—'}</TableCell>
-                        <TableCell>{s.gender || '—'}</TableCell>
-                        <TableCell>{s.dateOfBirth || '—'}</TableCell>
-                        <TableCell>{s.bloodGroup || '—'}</TableCell>
-                        <TableCell className="font-mono text-xs text-fk-muted ">
-                          {s.contactPhone || '—'}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs text-fk-muted ">
+                        <TableCell className="whitespace-nowrap px-2">{classLabel(s.classId)}</TableCell>
+                        <TableCell className="whitespace-nowrap px-2 text-fk-muted ">{s.rollNumber || '—'}</TableCell>
+                        <TableCell className="whitespace-nowrap px-2">{s.gender || '—'}</TableCell>
+                        <TableCell className="whitespace-nowrap px-2">{s.dateOfBirth || '—'}</TableCell>
+                        <TableCell className="whitespace-nowrap px-2">{s.bloodGroup || '—'}</TableCell>
+                        <TableCell className="whitespace-nowrap px-2 font-mono text-fk-muted ">
                           {s.admissionDate || '—'}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-nowrap px-2">
                           {s.emergencyContactName || '—'}
                           {s.emergencyContactPhone ? (
-                            <span className="block font-mono text-xs text-fk-muted ">
+                            <span className="ml-1 font-mono text-fk-muted ">
                               {s.emergencyContactPhone}
                             </span>
                           ) : null}
                         </TableCell>
-                        <TableCell>
-                          <Badge variant={statusVariant(s.lifecycleStatus)}>{s.lifecycleStatus}</Badge>
+                        <TableCell className="whitespace-nowrap px-2">
+                          <Badge variant={statusVariant(s.lifecycleStatus)} className="px-1.5 py-0 text-[11px] leading-4">{s.lifecycleStatus}</Badge>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -330,6 +316,15 @@ export default function AdminStudentsPage() {
         </div>
       )}
 
+      {isSuperAdmin ? (
+        <Link
+          href="/admin/students/new"
+          aria-label="New Student"
+          className="fixed bottom-24 right-4 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 lg:hidden"
+        >
+          <PlusIcon className="h-5 w-5" />
+        </Link>
+      ) : null}
     </PortalShell>
   );
 }

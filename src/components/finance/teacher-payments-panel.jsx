@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -42,7 +41,7 @@ function monthLabel(m) {
 
 export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
   const now = new Date();
-  const teachers = useApiList('/api/v1/teachers?pageSize=200');
+  const teachers = useApiList('/api/v1/teachers?pageSize=100');
   const sessions = useApiList('/api/v1/academic-sessions?pageSize=50');
 
   const [filters, setFilters] = useState({
@@ -153,27 +152,10 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
   const totalPostedLoadedPaise = list.data
     .filter((p) => p.status === 'POSTED')
     .reduce((acc, p) => acc + Number(p.amountPaise || 0), 0);
+  void totalPostedLoadedPaise;
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <StatCard
-          title="Teacher Payouts (Page)"
-          value={list.loading ? '—' : formatINR(totalPostedLoadedPaise)}
-          subtitle="Excludes reversed payouts"
-        />
-        <StatCard
-          title="Total Payout Records"
-          value={list.loading ? '—' : list.total}
-          subtitle="Across selected filters"
-        />
-        <StatCard
-          title="Teachers"
-          value={teachers.loading ? '—' : teachers.total}
-          subtitle="Registered faculty"
-        />
-      </div>
-
       <Card>
         <CardHeader>
           <CardTitle>Record Teacher Payment</CardTitle>
@@ -386,6 +368,7 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>Sl No</TableHead>
                     <TableHead>Voucher #</TableHead>
                     <TableHead>Teacher</TableHead>
                     <TableHead>Period</TableHead>
@@ -397,8 +380,11 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {list.data.map((p) => (
+                  {list.data.map((p, i) => (
                     <TableRow key={p.id}>
+                      <TableCell className="whitespace-nowrap text-fk-muted">
+                        {(list.page - 1) * list.pageSize + i + 1}
+                      </TableCell>
                       <TableCell className="font-mono text-xs font-semibold">{p.voucherNumber}</TableCell>
                       <TableCell>
                         <div className="font-medium text-fk-ink">{p.teacherName || p.teacherProfileId}</div>

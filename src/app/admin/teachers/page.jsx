@@ -5,12 +5,10 @@ import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -483,6 +481,7 @@ export default function AdminTeachersPage() {
   const totalTeachers = totalLookup.total;
   const activeTeachers = activeLookup.total;
   const inactiveOrLeft = Math.max(0, totalTeachers - activeTeachers);
+  void inactiveOrLeft;
 
   return (
     <PortalShell
@@ -509,26 +508,19 @@ export default function AdminTeachersPage() {
         />
       ) : (
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHeader className="hidden sm:flex" title="Teachers" description="Manage faculty profiles, photos, and session-scoped class/subject assignments." />
-            <Button onClick={() => setDialogOpen(true)} className="shrink-0">Register Teacher</Button>
-          </div>
-
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-            <StatCard title="Total Teachers" value={totalLookup.loading ? '—' : totalTeachers} subtitle="Faculty profiles" />
-            <StatCard title="Active Faculty" value={activeLookup.loading ? '—' : activeTeachers} subtitle="Currently teaching" />
-            <StatCard title="Inactive / Left" value={totalLookup.loading || activeLookup.loading ? '—' : inactiveOrLeft} subtitle="Non-active status" />
-            <StatCard title="Assignments" value={assignmentsLookup.loading ? '—' : assignmentsLookup.total} subtitle="Across sessions" />
-          </div>
-
           <Card>
-            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-              <CardTitle>Faculty Directory</CardTitle>
-              <CardDescription>Click a teacher name to edit profile, upload R2 photo, or manage class/subject assignments.</CardDescription>
+            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <div className="min-w-0">
+                <CardTitle>Faculty Directory</CardTitle>
+                <CardDescription>Click a teacher name to edit profile, upload photo, or manage class/subject assignments.</CardDescription>
+              </div>
+              {isSuperAdmin ? (
+                <Button onClick={() => setDialogOpen(true)} size="sm" className="shrink-0">Register Teacher</Button>
+              ) : null}
             </CardHeader>
             <ListControls
               filters={
@@ -568,6 +560,7 @@ export default function AdminTeachersPage() {
                 <Table variant="plain">
                   <TableHeader>
                     <TableRow>
+                      <TableHead>Sl No</TableHead>
                       <TableHead>Employee Code</TableHead>
                       <TableHead>Name</TableHead>
                       <TableHead>Qualification</TableHead>
@@ -578,8 +571,11 @@ export default function AdminTeachersPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {teachers.map((t) => (
+                    {teachers.map((t, i) => (
                       <TableRow key={t.id}>
+                        <TableCell className="whitespace-nowrap text-fk-muted">
+                          {(list.page - 1) * list.pageSize + i + 1}
+                        </TableCell>
                         <TableCell className="font-mono text-xs text-fk-muted ">{t.employeeCode}</TableCell>
                         <TableCell className="font-medium text-fk-ink ">
                           <Link href={`/admin/teachers/${t.id}`} className="hover:text-fk-blue hover:underline ">

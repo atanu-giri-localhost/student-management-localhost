@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
+import { StatStrip } from '@/components/data-display/stat-strip';
 import { PaymentModal } from '@/components/finance/payment-modal';
 import { ReceiptView } from '@/components/finance/receipt-view';
 import { TeacherPaymentsPanel } from '@/components/finance/teacher-payments-panel';
@@ -12,7 +12,6 @@ import { ListControls, ListPagination } from '@/components/layout/list-controls'
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -484,6 +483,9 @@ export default function AdminFinancePage() {
           : inv.totalAmountPaise || 0),
     0
   );
+  void loadingStats;
+  void collectedPostedPaise;
+  void outstandingLoadedPaise;
   const todayIso = todayIsoDate();
   const activeSession = sessions.data.find((s) => s.isActive) || sessions.data[0] || null;
   const studentChoices = balanceStudentOptions.length > 0 ? balanceStudentOptions : students.data;
@@ -510,21 +512,6 @@ export default function AdminFinancePage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <SectionHeader
-            title="Finance & Mess Fees"
-            description="Manage fee structures, concessions, monthly invoices, payments, receipts, adjustments, and reversals (integer paise ledger)."
-            action={
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={() => setGenerateOpen(true)}>
-                  Generate Invoices
-                </Button>
-                <Button size="sm" onClick={() => setPaymentModalCtx({})}>
-                  Record Payment
-                </Button>
-              </div>
-            }
-          />
-
           {toast ? (
             <ToastBanner
               variant={toast.variant}
@@ -534,6 +521,7 @@ export default function AdminFinancePage() {
             />
           ) : null}
 
+          <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             role="tablist"
             aria-label="Primary finance sections"
@@ -566,26 +554,22 @@ export default function AdminFinancePage() {
               2. Teacher Payments
             </button>
           </div>
+          {isSuperAdmin && financeSection === 'students' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setGenerateOpen(true)}>
+                Generate Invoices
+              </Button>
+              <Button size="sm" onClick={() => setPaymentModalCtx({})}>
+                Record Payment
+              </Button>
+            </div>
+          ) : null}
+          </div>
 
           {financeSection === 'teachers' ? (
             <TeacherPaymentsPanel isSuperAdmin={isSuperAdmin} />
           ) : (
             <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-            <StatCard title="Invoices" value={loadingStats ? '—' : invoices.total} subtitle="Matching current filter" />
-            <StatCard title="Payments" value={loadingStats ? '—' : payments.total} subtitle="Total recorded" />
-            <StatCard
-              title="Collected (POSTED)"
-              value={loadingStats ? '—' : formatINR(collectedPostedPaise)}
-              subtitle="Excludes reversed payments"
-            />
-            <StatCard
-              title="Outstanding (loaded)"
-              value={loadingStats ? '—' : formatINR(outstandingLoadedPaise)}
-              subtitle="Net payable minus paid"
-            />
-          </div>
-
           <div
             role="tablist"
             aria-label="Finance management sections"
@@ -728,6 +712,7 @@ export default function AdminFinancePage() {
                   <Table variant="plain">
                     <TableHeader>
                       <TableRow>
+                        <TableHead>Sl No</TableHead>
                         <TableHead>Invoice</TableHead>
                         <TableHead>Student</TableHead>
                         <TableHead>Period / Type</TableHead>
@@ -740,7 +725,7 @@ export default function AdminFinancePage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {invoices.data.map((inv) => {
+                      {invoices.data.map((inv, i) => {
                         const netPayable =
                           typeof inv.netPayablePaise === 'number'
                             ? inv.netPayablePaise
@@ -755,6 +740,9 @@ export default function AdminFinancePage() {
                         const overdue = isInvoiceOverdue(inv, todayIso);
                         return (
                           <TableRow key={inv.id}>
+                            <TableCell className="whitespace-nowrap text-fk-muted">
+                              {(invoices.page - 1) * invoices.pageSize + i + 1}
+                            </TableCell>
                             <TableCell>
                               <button
                                 type="button"
@@ -1019,6 +1007,7 @@ export default function AdminFinancePage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Receipt #</TableHead>
                           <TableHead>Student</TableHead>
                           <TableHead className="text-right tabular-nums">Amount</TableHead>
@@ -1029,8 +1018,11 @@ export default function AdminFinancePage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {receipts.data.map((r) => (
+                        {receipts.data.map((r, i) => (
                           <TableRow key={r.id}>
+                            <TableCell className="whitespace-nowrap text-fk-muted">
+                              {(receipts.page - 1) * receipts.pageSize + i + 1}
+                            </TableCell>
                             <TableCell className="font-mono text-xs font-semibold">
                               <span className="text-fk-ink ">{r.receiptNumber}</span>
                             </TableCell>
@@ -1245,6 +1237,7 @@ export default function AdminFinancePage() {
                   <Table variant="plain">
                     <TableHeader>
                       <TableRow>
+                        <TableHead>Sl No</TableHead>
                         <TableHead>Student</TableHead>
                         <TableHead>Invoice</TableHead>
                         <TableHead>Type</TableHead>
@@ -1256,8 +1249,11 @@ export default function AdminFinancePage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {adjustments.data.map((adj) => (
+                      {adjustments.data.map((adj, i) => (
                         <TableRow key={adj.id}>
+                          <TableCell className="whitespace-nowrap text-fk-muted">
+                            {(adjustments.page - 1) * adjustments.pageSize + i + 1}
+                          </TableCell>
                           <TableCell>
                             <span className="text-fk-ink ">{studentLabel(adj.studentId)}</span>
                           </TableCell>
@@ -1362,13 +1358,15 @@ export default function AdminFinancePage() {
                     <ErrorBanner title="Could not load student balance" message={balanceError} />
                   ) : balanceSummary ? (
                     <div className="space-y-3">
-                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                        <StatCard title="Total Billed" value={formatINR(balanceSummary.totalBilledPaise)} />
-                        <StatCard title="Adjustments" value={formatINR(balanceSummary.totalAdjustmentsPaise)} />
-                        <StatCard title="Net Payable" value={formatINR(balanceSummary.netPayablePaise)} />
-                        <StatCard title="Total Paid" value={formatINR(balanceSummary.totalPaidPaise)} />
-                        <StatCard title="Outstanding" value={formatINR(balanceSummary.outstandingPaise)} />
-                      </div>
+                      <StatStrip
+                        items={[
+                          { label: 'Total Billed', value: formatINR(balanceSummary.totalBilledPaise), color: 'ink' },
+                          { label: 'Adjustments', value: formatINR(balanceSummary.totalAdjustmentsPaise), color: 'orange' },
+                          { label: 'Net Payable', value: formatINR(balanceSummary.netPayablePaise), color: 'blue' },
+                          { label: 'Total Paid', value: formatINR(balanceSummary.totalPaidPaise), color: 'green' },
+                          { label: 'Outstanding', value: formatINR(balanceSummary.outstandingPaise), color: 'danger' },
+                        ]}
+                      />
                       {balanceSummary.outstandingPaise > 0 ? (
                         <div className="flex justify-end">
                           <Button
@@ -2520,13 +2518,15 @@ function InvoiceDetailDialog({
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-5">
-            <StatCard title="Billed" value={formatINR(invoice.totalAmountPaise)} />
-            <StatCard title="Adjustments" value={formatINR(adjustmentTotal)} />
-            <StatCard title="Net Payable" value={formatINR(invoice.netPayablePaise)} />
-            <StatCard title="Paid" value={formatINR(invoice.paidPaise)} />
-            <StatCard title="Outstanding" value={formatINR(invoice.outstandingPaise)} />
-          </div>
+          <StatStrip
+            items={[
+              { label: 'Billed', value: formatINR(invoice.totalAmountPaise), color: 'ink' },
+              { label: 'Adjustments', value: formatINR(adjustmentTotal), color: 'orange' },
+              { label: 'Net Payable', value: formatINR(invoice.netPayablePaise), color: 'blue' },
+              { label: 'Paid', value: formatINR(invoice.paidPaise), color: 'green' },
+              { label: 'Outstanding', value: formatINR(invoice.outstandingPaise), color: 'danger' },
+            ]}
+          />
 
           <div className="space-y-2">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">

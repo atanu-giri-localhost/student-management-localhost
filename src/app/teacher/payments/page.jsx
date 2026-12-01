@@ -4,10 +4,8 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
@@ -30,7 +28,7 @@ export default function TeacherPaymentsPage() {
   } = useSession({ portalKey: 'teacher' });
 
   const [payments, setPayments] = useState([]);
-  const [totalPostedPaise, setTotalPostedPaise] = useState(0);
+  const [, setTotalPostedPaise] = useState(0);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
@@ -113,11 +111,6 @@ export default function TeacherPaymentsPage() {
         />
       ) : (
         <div className="space-y-4 sm:space-y-6">
-          <SectionHeader
-            title="My Payments"
-            description="Read-only record of your salary and remuneration payouts."
-            className="hidden sm:flex"
-          />
 
           {dataError ? <ErrorBanner title="Payments unavailable" message={dataError} /> : null}
 
@@ -128,19 +121,6 @@ export default function TeacherPaymentsPage() {
             />
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3">
-                <StatCard
-                  title="Total Received"
-                  value={dataLoading ? '—' : formatINR(totalPostedPaise)}
-                  subtitle="Posted payouts"
-                />
-                <StatCard
-                  title="Payout Vouchers"
-                  value={dataLoading ? '—' : payments.length}
-                  subtitle="Recorded entries"
-                />
-              </div>
-
               <Card>
                 <CardHeader>
                   <CardTitle>Payout History</CardTitle>

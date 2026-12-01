@@ -7,7 +7,6 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { useStudentSessions } from '@/components/student/student-session-selector';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -121,11 +120,6 @@ export default function StudentProfilePage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader
-          className="hidden sm:flex"
-          title="Student Profile"
-          description="Your institutional student record, enrollment details, and linked guardians."
-        />
 
         {dataError ? <ErrorBanner title="Profile unavailable" message={dataError} /> : null}
 

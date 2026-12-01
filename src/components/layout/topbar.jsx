@@ -39,14 +39,9 @@ export function Topbar({
             <MenuIcon className="h-4 w-4" />
           </button>
         ) : null}
-        <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-white sm:text-lg lg:hidden">
+        <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-white sm:text-lg">
           {title}
         </h1>
-        {roleLabel ? (
-          <p className="hidden truncate text-xs font-medium text-white/80 lg:block">
-            {roleLabel}
-          </p>
-        ) : null}
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">

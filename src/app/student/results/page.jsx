@@ -7,7 +7,6 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { ReportCardView } from '@/components/performance/report-card-view';
 import {
   StudentSessionSelector,
@@ -230,11 +229,6 @@ export default function StudentResultsPage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader
-          title="Exam Results"
-          description="Published examination results."
-          className="hidden sm:flex"
-        />
 
         <StudentSessionSelector
           enrollments={enrollments}

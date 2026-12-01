@@ -3,7 +3,6 @@
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -80,7 +79,7 @@ export default function TeacherAssignedFeesPage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader className="hidden sm:flex" title="Assigned Fees" description="Fee visibility for teachers." />
+
 
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">

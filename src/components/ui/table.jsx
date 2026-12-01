@@ -17,7 +17,7 @@ const TABLE_WRAPPER_VARIANTS = {
 export function Table({ className, variant = 'default', children, ...props }) {
   return (
     <div className={TABLE_WRAPPER_VARIANTS[variant] ?? TABLE_WRAPPER_VARIANTS.default}>
-      <table className={cn('w-full min-w-full border-collapse text-left text-sm', className)} {...props}>
+      <table className={cn('w-full min-w-full border-collapse text-left text-xs', className)} {...props}>
         {children}
       </table>
     </div>
@@ -50,7 +50,7 @@ export function TableRow({ className, children, ...props }) {
 
 export function TableHead({ className, children, ...props }) {
   return (
-    <th scope="col" className={cn('px-4 py-3 whitespace-nowrap', className)} {...props}>
+    <th scope="col" className={cn('whitespace-nowrap px-2 py-2.5', className)} {...props}>
       {children}
     </th>
   );
@@ -58,7 +58,7 @@ export function TableHead({ className, children, ...props }) {
 
 export function TableCell({ className, children, ...props }) {
   return (
-    <td className={cn('px-4 py-3 text-fk-ink ', className)} {...props}>
+    <td className={cn('whitespace-nowrap px-2 py-2.5 text-fk-ink ', className)} {...props}>
       {children}
     </td>
   );

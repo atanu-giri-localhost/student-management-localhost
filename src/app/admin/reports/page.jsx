@@ -4,12 +4,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -308,6 +306,7 @@ export default function AdminReportsPage() {
     );
     contextStat = { title: 'Outstanding (loaded)', value: outstandingReport.loading ? '—' : formatINR(outstandingPaise), subtitle: 'Current page total' };
   }
+  void contextStat;
 
   return (
     <PortalShell
@@ -331,20 +330,10 @@ export default function AdminReportsPage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-3.5 sm:space-y-6">
-          <SectionHeader
-            title="Reports & CSV Exports"
-            description="Preview live institutional reports with filters and export formula-safe RFC 4180 CSV files."
-            action={
-              <a href={csvDownloadHref} className={buttonVariants({ variant: 'default', size: 'sm' })}>
-                Export CSV
-              </a>
-            }
-          />
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
-            <StatCard title="Active Report" value={currentTabMeta.label} subtitle="Formula-safe CSV" />
-            <StatCard title="Matching Records" value={activeList.loading ? '—' : activeList.total} subtitle="Server total" />
-            <StatCard title={contextStat.title} value={contextStat.value} subtitle={contextStat.subtitle} />
+          <div className="flex justify-end">
+            <a href={csvDownloadHref} className={buttonVariants({ variant: 'default', size: 'sm' })}>
+              Export CSV
+            </a>
           </div>
 
           <div
@@ -691,6 +680,7 @@ export default function AdminReportsPage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Admission #</TableHead>
                           <TableHead>Full Name</TableHead>
                           <TableHead>Class</TableHead>
@@ -701,8 +691,9 @@ export default function AdminReportsPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {studentsReport.data.map((st) => (
+                        {studentsReport.data.map((st, i) => (
                           <TableRow key={st.id}>
+                            <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                             <TableCell className="font-mono text-xs">{st.admissionNumber}</TableCell>
                             <TableCell className="font-medium text-fk-ink ">{st.fullName}</TableCell>
                             <TableCell>{classLabel(st.classId)}</TableCell>
@@ -724,6 +715,7 @@ export default function AdminReportsPage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Student / Enrollment</TableHead>
                           <TableHead className="lg:text-right">Total</TableHead>
                           <TableHead className="lg:text-right">Present</TableHead>
@@ -734,8 +726,9 @@ export default function AdminReportsPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {attendanceReport.data.map((row) => (
+                        {attendanceReport.data.map((row, i) => (
                           <TableRow key={row.enrollmentId}>
+                            <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                             <TableCell className="text-fk-ink ">
                               {enrollmentLabel(row.enrollmentId)}
                             </TableCell>
@@ -761,6 +754,7 @@ export default function AdminReportsPage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Exam Name</TableHead>
                           <TableHead>Type</TableHead>
                           <TableHead>Session</TableHead>
@@ -770,8 +764,9 @@ export default function AdminReportsPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {examsReport.data.map((ex) => (
+                        {examsReport.data.map((ex, i) => (
                           <TableRow key={ex.id}>
+                            <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                             <TableCell className="font-medium text-fk-ink ">{ex.name}</TableCell>
                             <TableCell>{ex.examType}</TableCell>
                             <TableCell>{sessionLabel(ex.academicSessionId)}</TableCell>
@@ -792,6 +787,7 @@ export default function AdminReportsPage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Student</TableHead>
                           <TableHead className="lg:text-right">Amount</TableHead>
                           <TableHead>Method</TableHead>
@@ -801,8 +797,9 @@ export default function AdminReportsPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {collectionReport.data.map((p) => (
+                        {collectionReport.data.map((p, i) => (
                           <TableRow key={p.id}>
+                            <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                             <TableCell className="text-fk-ink ">{studentLabel(p.studentId)}</TableCell>
                             <TableCell className="font-semibold text-fk-ink  lg:text-right tabular-nums">{formatINR(p.amountPaidPaise)}</TableCell>
                             <TableCell>{p.paymentMethod}</TableCell>
@@ -821,6 +818,7 @@ export default function AdminReportsPage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Invoice #</TableHead>
                           <TableHead>Student</TableHead>
                           <TableHead>Period / Type</TableHead>
@@ -832,7 +830,7 @@ export default function AdminReportsPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {outstandingReport.data.map((inv) => {
+                        {outstandingReport.data.map((inv, i) => {
                           const netPayable = typeof inv.netPayablePaise === 'number' ? inv.netPayablePaise : inv.totalAmountPaise;
                           const paid = typeof inv.paidPaise === 'number' ? inv.paidPaise : 0;
                           const outstanding =
@@ -847,6 +845,7 @@ export default function AdminReportsPage() {
                               : outstanding > 0 && Boolean(inv.dueDate) && inv.dueDate < todayIso;
                           return (
                             <TableRow key={inv.id}>
+                              <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                               <TableCell className="font-mono text-xs text-fk-ink ">{inv.invoiceNumber}</TableCell>
                               <TableCell className="text-fk-ink ">{studentLabel(inv.studentId)}</TableCell>
                               <TableCell className="text-xs text-fk-muted ">

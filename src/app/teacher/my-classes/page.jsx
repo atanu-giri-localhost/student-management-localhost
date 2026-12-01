@@ -4,8 +4,6 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { SectionHeader } from '@/components/layout/SectionHeader';
-import { StatCard } from '@/components/data-display/stat-card';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
@@ -108,14 +106,9 @@ export default function TeacherMyClassesPage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader className="hidden sm:flex" title="My Classes" description="Active class and subject assignments for the current academic session." />
+
 
         {dataError ? <ErrorBanner title="Unable to load classes" message={dataError} /> : null}
-
-        <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-2">
-          <StatCard title="Assignments" value={dataLoading ? '…' : String(assignments.length)} subtitle="Active mappings" />
-          <StatCard title="Scope" value="Session" subtitle="Active session" />
-        </div>
 
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">

@@ -5,11 +5,10 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
+import { StatStrip } from '@/components/data-display/stat-strip';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
@@ -135,12 +134,6 @@ export default function StudentDashboardPage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader
-          className="hidden sm:flex"
-          title="Student Dashboard"
-          description="View your attendance, performance, published exam results, and weekly timetable."
-        />
-
         {dataError ? <ErrorBanner title="Data unavailable" message={dataError} /> : null}
 
         {!studentId ? (
@@ -186,21 +179,16 @@ export default function StudentDashboardPage() {
               </Card>
             </div>
 
-            <div className="hidden lg:grid lg:grid-cols-3 lg:gap-4">
-              <StatCard
-                title="Attendance"
-                value={dataLoading ? '...' : `${presentCount}/${attendanceRecords.length}`}
-                subtitle="Recent present entries"
-              />
-              <StatCard
-                title="Exams"
-                value={dataLoading ? '...' : String(examResults.length)}
-                subtitle="Available result sheets"
-              />
-              <StatCard
-                title="Timetable"
-                value={dataLoading ? '...' : String(timetableSlots.length)}
-                subtitle="Scheduled class periods"
+            <div className="hidden lg:block">
+              <StatStrip
+                items={[
+                  { label: 'Attendance', value: dataLoading ? '...' : `${presentCount}/${attendanceRecords.length}`, color: 'green' },
+                  { label: 'Present', value: dataLoading ? '...' : String(presentCount), color: 'green' },
+                  { label: 'Absent', value: dataLoading ? '...' : String(attendanceRecords.length - presentCount), color: 'danger' },
+                  { label: 'Exams', value: dataLoading ? '...' : String(examResults.length), color: 'blue' },
+                  { label: 'Timetable', value: dataLoading ? '...' : String(timetableSlots.length), color: 'ink' },
+                  { label: 'Days', value: dataLoading ? '...' : String(new Set(timetableSlots.map((s) => s.dayOfWeek)).size), color: 'orange' },
+                ]}
               />
             </div>
 

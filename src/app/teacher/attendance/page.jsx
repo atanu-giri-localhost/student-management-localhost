@@ -4,12 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { DailyRegister } from '@/components/attendance/daily-register';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -220,20 +218,10 @@ export default function TeacherAttendancePage() {
       onLogout={handleLogout}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader className="hidden sm:flex" title="Attendance" description="Mark daily attendance for your assigned classes." />
+
 
         {assignmentsError ? <ErrorBanner title="Unable to load classes" message={assignmentsError} /> : null}
         {dataError ? <ErrorBanner title="Attendance error" message={dataError} /> : null}
-
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
-          <StatCard title="Classes" value={assignmentsLoading ? '…' : String(assignments.length)} subtitle="Assigned" />
-          <StatCard title="Roster" value={dataLoading ? '…' : String(students.length)} subtitle="Active" />
-          <StatCard
-            title="Register"
-            value={register ? (register.isLocked ? 'Locked' : 'Open') : 'None'}
-            subtitle={attendanceDate}
-          />
-        </div>
 
         {assignmentsLoading ? (
           <LoadingSkeleton rows={3} />

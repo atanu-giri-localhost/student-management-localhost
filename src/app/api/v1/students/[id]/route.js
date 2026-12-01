@@ -36,6 +36,20 @@ export async function GET(request, context) {
 
   try {
     const student = await getStudentByIdService(dbStudents, parsedId.data);
+    if (student.updatedBy) {
+      try {
+        const dbIdentity = getDomainDb(auth.workerEnv, D1_BINDINGS.IDENTITY);
+        const editor = await dbIdentity
+          .prepare('SELECT phone_normalized FROM users WHERE id = ? LIMIT 1')
+          .bind(student.updatedBy)
+          .first();
+        if (editor?.phone_normalized) {
+          student.updatedByLabel = editor.phone_normalized;
+        }
+      } catch {
+        /* editor label is best-effort */
+      }
+    }
     return jsonOk(student, { requestId });
   } catch (error) {
     if (error instanceof StudentsServiceError) {

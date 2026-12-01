@@ -5,10 +5,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
+import { StatStrip } from '@/components/data-display/stat-strip';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -107,10 +106,10 @@ export default function AdminStudentUpgradePage() {
     async (sessId, clsId) => {
       const [enrRes, stuRes] = await Promise.all([
         apiFetch(
-          `/api/v1/enrollments?academicSessionId=${encodeURIComponent(sessId)}&classId=${encodeURIComponent(clsId)}&enrollmentStatus=ACTIVE&pageSize=200`
+          `/api/v1/enrollments?academicSessionId=${encodeURIComponent(sessId)}&classId=${encodeURIComponent(clsId)}&enrollmentStatus=ACTIVE&pageSize=100`
         ),
         apiFetch(
-          `/api/v1/students?academicSessionId=${encodeURIComponent(sessId)}&classId=${encodeURIComponent(clsId)}&pageSize=200`
+          `/api/v1/students?academicSessionId=${encodeURIComponent(sessId)}&classId=${encodeURIComponent(clsId)}&pageSize=100`
         ),
       ]);
 
@@ -368,12 +367,7 @@ export default function AdminStudentUpgradePage() {
         />
       ) : (
         <div className="space-y-4 sm:space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHeader
-              title="Session-End Student Upgradation"
-              description="Upgrade passing students to the upper class, keep failing students in the same class, assign updated roll numbers, and preserve existing login passwords and previous session history."
-              className="mb-0 flex-1 border-b-0 pb-0"
-            />
+          <div className="flex justify-start">
             <Link href="/admin/students" className={buttonVariants({ variant: 'outline' })}>
               Back to Students
             </Link>
@@ -471,11 +465,13 @@ export default function AdminStudentUpgradePage() {
           </Card>
 
           {rows.length > 0 ? (
-            <div className="grid grid-cols-3 gap-2 sm:gap-4">
-              <StatCard title="Selected Students" value={selectedCount} subtitle={`Out of ${rows.length} active`} />
-              <StatCard title="Pass (Upgrade)" value={passCount} subtitle="PROMOTED to next class" />
-              <StatCard title="Fail (Repeat)" value={failCount} subtitle="REPEATED in same class" />
-            </div>
+            <StatStrip
+              items={[
+                { label: 'Selected', value: selectedCount, color: 'blue' },
+                { label: 'Pass', value: passCount, color: 'green' },
+                { label: 'Repeat', value: failCount, color: 'orange' },
+              ]}
+            />
           ) : null}
 
           {submitResult ? (

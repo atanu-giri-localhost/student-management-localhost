@@ -3,8 +3,6 @@
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { SectionHeader } from '@/components/layout/SectionHeader';
-import { StatCard } from '@/components/data-display/stat-card';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
@@ -88,12 +86,7 @@ export default function TeacherPerformancePage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader className="hidden sm:flex" title="Performance Records" description="Performance evaluations you have recorded for your classes." />
 
-        <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-2">
-          <StatCard title="Total" value={list.loading ? '—' : list.total} subtitle="Records" />
-          <StatCard title="Loaded" value={list.loading ? '—' : records.length} subtitle="On this page" />
-        </div>
 
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">

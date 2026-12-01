@@ -5,11 +5,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChartPanel } from '@/components/dashboard/chart-panel';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
+import { StatStrip } from '@/components/data-display/stat-strip';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -343,16 +342,7 @@ export default function AdminDashboardPage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHeader
-              title={isSuperAdmin ? 'Super Admin Dashboard' : 'Admin Dashboard'}
-              description={
-                isSuperAdmin
-                  ? 'Full institutional overview: users, fees, attendance, and collections.'
-                  : 'Manage students, staff, academics, attendance, and fees.'
-              }
-              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
-            />
+          <div className="flex justify-end">
             <Button variant="outline" size="sm" onClick={retryAllCounts} className="h-10 w-full shrink-0 sm:h-8 sm:w-auto">
               Refresh Overview
             </Button>
@@ -366,26 +356,21 @@ export default function AdminDashboardPage() {
             />
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
-            <StatCard
-              title="Students"
-              value={listLoading ? '—' : students.total}
-              subtitle={activeStudents.loading ? 'All statuses' : `${activeStudents.total} active`}
-            />
-            <StatCard title="Teachers" value={listLoading ? '—' : teachers.total} subtitle="Faculty profiles" />
-            {isSuperAdmin ? (
-              <StatCard title="Users" value={listLoading ? '—' : users.total} subtitle="Login accounts" />
-            ) : (
-              <StatCard title="Parents" value={listLoading ? '—' : parents.total} subtitle="Guardian profiles" />
-            )}
-            <StatCard title="Examinations" value={listLoading ? '—' : exams.total} subtitle="Scheduled exams" />
-            <StatCard title="Invoices" value={listLoading ? '—' : invoices.total} subtitle="All generated" />
-            <StatCard
-              title="Outstanding"
-              value={feeSummary.loading ? '—' : formatINR(feeSummary.outstandingPaise)}
-              subtitle={`${feeSummary.overdueCount} overdue`}
-            />
-          </div>
+          <StatStrip
+            items={[
+              { label: 'Students', value: listLoading ? '—' : students.total, color: 'blue' },
+              { label: 'Active', value: listLoading ? '—' : activeStudents.total, color: 'green' },
+              { label: 'Teachers', value: listLoading ? '—' : teachers.total, color: 'ink' },
+              isSuperAdmin
+                ? { label: 'Users', value: listLoading ? '—' : users.total, color: 'ink' }
+                : { label: 'Parents', value: listLoading ? '—' : parents.total, color: 'ink' },
+              { label: 'Classes', value: listLoading ? '—' : classes.total, color: 'ink' },
+              { label: 'Exams', value: listLoading ? '—' : exams.total, color: 'ink' },
+              { label: 'Invoices', value: listLoading ? '—' : invoices.total, color: 'ink' },
+              { label: 'Overdue', value: feeSummary.loading ? '—' : feeSummary.overdueCount, color: 'orange' },
+              { label: 'Outstanding', value: feeSummary.loading ? '—' : formatINR(feeSummary.outstandingPaise), color: 'danger' },
+            ]}
+          />
 
           <Card>
             <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4 lg:flex-row lg:items-center lg:justify-between">

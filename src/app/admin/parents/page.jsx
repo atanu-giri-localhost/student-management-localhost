@@ -5,12 +5,10 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -568,6 +566,7 @@ export default function AdminParentsPage() {
   const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
   const canManage = isAuthorized;
   const linkedOnPage = parents.filter((p) => Number(p.linkedChildrenCount ?? 0) > 0).length;
+  void linkedOnPage;
 
   return (
     <PortalShell
@@ -589,26 +588,15 @@ export default function AdminParentsPage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <SectionHeader
-              title="Parents"
-              description="Manage guardian profiles, linked children, and verification status."
-              className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
-            />
-            {canManage ? (
-              <Button onClick={() => setRegisterOpen(true)} className="shrink-0">Register Parent</Button>
-            ) : null}
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <StatCard title="Total Parents" value={list.loading ? '—' : list.total} subtitle="Guardian profiles" />
-            <StatCard title="With Children" value={list.loading ? '—' : linkedOnPage} subtitle="On current page" />
-          </div>
-
           <Card>
-            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-              <CardTitle>Parent Directory</CardTitle>
-              <CardDescription>Guardian accounts. Inspect or manage linked students and verification status.</CardDescription>
+            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <div className="min-w-0">
+                <CardTitle>Parent Directory</CardTitle>
+                <CardDescription>Guardian accounts. Inspect or manage linked students and verification status.</CardDescription>
+              </div>
+              {isSuperAdmin ? (
+                <Button onClick={() => setRegisterOpen(true)} size="sm" className="shrink-0">Register Parent</Button>
+              ) : null}
             </CardHeader>
             <ListControls
               searchInput={list.searchInput}
@@ -637,6 +625,7 @@ export default function AdminParentsPage() {
                 <Table variant="plain">
                   <TableHeader>
                     <TableRow>
+                      <TableHead>Sl No</TableHead>
                       <TableHead>Name</TableHead>
                       <TableHead>Phone</TableHead>
                       <TableHead>Email</TableHead>
@@ -646,10 +635,13 @@ export default function AdminParentsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {parents.map((p) => {
+                    {parents.map((p, i) => {
                       const childCount = p.linkedChildrenCount;
                       return (
                         <TableRow key={p.id}>
+                          <TableCell className="whitespace-nowrap text-fk-muted">
+                            {(list.page - 1) * list.pageSize + i + 1}
+                          </TableCell>
                           <TableCell className="font-medium text-fk-ink ">{p.fullName}</TableCell>
                           <TableCell className="font-mono text-xs text-fk-muted ">{p.phoneNormalized}</TableCell>
                           <TableCell>{p.email || '—'}</TableCell>

@@ -4,11 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { ChildSwitcher } from '@/components/parent/child-switcher';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -172,7 +170,6 @@ export default function ParentProfilePage() {
   }
 
   const enrollments = Array.isArray(profile?.enrollments) ? profile.enrollments : [];
-  const activeEnrollment = enrollments.find((item) => item.enrollmentStatus === 'ACTIVE') ?? null;
 
   return (
     <PortalShell
@@ -188,11 +185,6 @@ export default function ParentProfilePage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader className="hidden sm:flex"
-          title="Child Profile"
-          description="Student record, personal details, and session-scoped enrollments for your verified children."
-        />
-
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
 
         <Card>
@@ -225,33 +217,6 @@ export default function ParentProfilePage() {
                   />
                 ) : (
                   <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
-                      <StatCard
-                        title="Student Name"
-                        value={profile.fullName || '—'}
-                        subtitle={`Admission: ${profile.admissionNumber || '—'}`}
-                        className="col-span-2 sm:col-span-1"
-                      />
-                      <StatCard
-                        title="Current Class"
-                        value={
-                          activeEnrollment
-                            ? classMap.get(activeEnrollment.classId) || activeEnrollment.classId
-                            : 'Unassigned'
-                        }
-                        subtitle={
-                          activeEnrollment?.rollNumber
-                            ? `Roll No: ${activeEnrollment.rollNumber}`
-                            : 'Active enrollment'
-                        }
-                      />
-                      <StatCard
-                        title="Lifecycle Status"
-                        value={profile.lifecycleStatus || 'ACTIVE'}
-                        subtitle={`${enrollments.length} enrollment record${enrollments.length === 1 ? '' : 's'}`}
-                      />
-                    </div>
-
                     <div className="rounded-xl border border-fk-border p-3.5 sm:p-4 lg:p-5 ">
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-sm font-semibold text-fk-ink ">

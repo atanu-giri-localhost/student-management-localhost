@@ -4,12 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { WeeklyMatrix } from '@/components/timetable/weekly-matrix';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -339,21 +337,9 @@ export default function AdminTimetablePage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <SectionHeader className="hidden sm:flex"
-            title="Timetable & Academic Calendar"
-            description="Configure weekly Mon–Sat schedules with conflict detection, manage rooms, and maintain holiday calendars."
-          />
-
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-            <StatCard title="Active Session" value={activeSession?.name || 'None'} subtitle="Timetable scope" />
-            <StatCard title="Scheduled Slots" value={sessionSlots.loading ? '—' : sessionSlots.total} subtitle="In selected session" />
-            <StatCard title="Rooms" value={rooms.loading ? '—' : rooms.total} subtitle="Classrooms & labs" />
-            <StatCard title="Calendar Events" value={calendar.loading ? '—' : calendar.total} subtitle="Holidays & working days" />
-          </div>
 
           <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 " role="tablist" aria-label="Timetable sections">
             {TABS.map((tab) => {
@@ -539,6 +525,7 @@ export default function AdminTimetablePage() {
                   <Table variant="plain">
                     <TableHeader>
                       <TableRow className="hover:bg-transparent ">
+                        <TableHead>Sl No</TableHead>
                         <TableHead>Code</TableHead>
                         <TableHead>Name</TableHead>
                         <TableHead>Capacity</TableHead>
@@ -548,8 +535,9 @@ export default function AdminTimetablePage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {rooms.data.map((r) => (
+                      {rooms.data.map((r, i) => (
                         <TableRow key={r.id}>
+                          <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                           <TableCell className="font-mono text-xs text-fk-muted ">{r.code}</TableCell>
                           <TableCell className="font-medium text-fk-ink ">{r.name}</TableCell>
                           <TableCell className="tabular-nums">{r.capacity ?? '—'}</TableCell>
@@ -669,6 +657,7 @@ export default function AdminTimetablePage() {
                   <Table variant="plain">
                     <TableHeader>
                       <TableRow className="hover:bg-transparent ">
+                        <TableHead>Sl No</TableHead>
                         <TableHead>Date</TableHead>
                         <TableHead>Session</TableHead>
                         <TableHead>Day Type</TableHead>
@@ -678,8 +667,9 @@ export default function AdminTimetablePage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {calendar.data.map((c) => (
+                      {calendar.data.map((c, i) => (
                         <TableRow key={c.id}>
+                          <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
                           <TableCell className="font-mono text-xs text-fk-muted ">{c.calendarDate}</TableCell>
                           <TableCell className="text-xs text-fk-muted ">
                             {sessionMap.get(c.academicSessionId) || (c.academicSessionId ? `${c.academicSessionId.slice(0, 8)}…` : '—')}

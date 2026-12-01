@@ -4,11 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatCard } from '@/components/data-display/stat-card';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -231,28 +229,9 @@ export default function AdminTeacherAttendancePage() {
         />
       ) : (
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <SectionHeader
-            title="Teacher Attendance"
-            description="Mark and review daily attendance for teaching staff."
-            className="mb-0 hidden flex-1 border-b-0 pb-0 sm:flex"
-          />
 
           {teachersError ? <ErrorBanner title="Unable to load teachers" message={teachersError} /> : null}
           {errorMsg ? <ErrorBanner title="Attendance error" message={errorMsg} /> : null}
-
-          <div className="grid grid-cols-3 gap-2 sm:gap-4">
-            <StatCard title="Teachers" value={teachersLoading ? '…' : String(teachers.length)} subtitle="Active" />
-            <StatCard
-              title="Present"
-              value={recordsLoading ? '…' : String(counts.PRESENT + counts.LATE)}
-              subtitle="On time or late"
-            />
-            <StatCard
-              title="Unmarked"
-              value={recordsLoading ? '…' : String(counts.unmarked)}
-              subtitle="Needs marking"
-            />
-          </div>
 
           <Card>
             <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">

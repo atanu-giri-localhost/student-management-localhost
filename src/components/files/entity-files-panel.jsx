@@ -150,7 +150,7 @@ export function EntityFilesPanel({
         await onPhotoUpdated(uploaded.id);
       }
 
-      setActionSuccess('File uploaded to private R2 storage.');
+      setActionSuccess('File uploaded.');
       loadFiles();
     } catch (err) {
       setActionError(err?.message || 'Unable to upload file.');
@@ -195,7 +195,7 @@ export function EntityFilesPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Photos &amp; Documents (R2)</CardTitle>
+        <CardTitle>Photos &amp; Documents</CardTitle>
         <CardDescription>
           Private storage attachments (JPEG, PNG, WebP, or PDF up to 5 MB).
         </CardDescription>
