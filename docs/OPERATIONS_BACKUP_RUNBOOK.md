@@ -45,7 +45,7 @@ non-empty. Record the export timestamp and operator in the operations log.
 ## Backup procedure (R2)
 
 ```bash
-npx wrangler r2 object <bucket> --remote --file <local-artifact> --path "backups/$(date +%Y%m%d)/<name>"
+npx wrangler r2 object get "<bucket>/<key>" --remote --file "<local-artifact>"
 ```
 
 For a full bucket copy, use `r2 object` sync tooling or the Cloudflare dashboard export to
@@ -73,8 +73,13 @@ Restore order when rebuilding from empty (respect soft cross-D1 references):
 7. `sms-d1-timetable`
 8. `sms-d1-audit`
 
-After restore, run `npm run db:verify:local`-style table checks against the restored
-instance and reconcile `audit_outbox` via `POST /api/v1/admin/audit/reconcile` (Super Admin).
+After restoring into isolated staging bindings, verify `PRAGMA quick_check`,
+`PRAGMA foreign_key_check`, and row counts against the backup manifest for all eight
+databases. Compare posted payment totals and invoice balances, confirm a private
+R2 document opens through its authorized file route, and check Worker readiness.
+Run `POST /api/v1/admin/audit/reconcile` as Super Admin to reconcile the outboxes.
+Include `{"retryFailed":true}` to retry events after resolving a delivery outage.
+The Worker also reconciles pending events every five minutes.
 
 ## Restore procedure (R2)
 
@@ -91,7 +96,7 @@ in `DB_STUDENTS.file_objects`. Object keys must match exactly or file links will
 
 ## Notes
 
-- D1 has no point-in-time restore; the daily export is the recovery point.
+- [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can restore an individual production-backed D1 to a prior point in time. Coordinate a recovery point across the eight databases and the R2 export. Use SQL exports when rehearsing a restore into separate staging resources.
 - Production migrations must be preceded by a fresh D1 export (see `db:migrate:prod` guard
   requiring `CONFIRM_REMOTE_D1_MIGRATE=true`).
 - Historical academic and financial records are never cascade-deleted; restores must

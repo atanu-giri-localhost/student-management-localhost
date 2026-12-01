@@ -57,12 +57,6 @@ function suggestAdmissionNumber() {
   return `ADM-${year}-${suffix}`;
 }
 
-function dobPassword(dateStr) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return '';
-  const [year, month, day] = dateStr.split('-');
-  return `${day}${month}${year}`;
-}
-
 function FieldError({ message }) {
   if (!message) return null;
   return <p className="text-xs font-medium text-fk-danger">{message}</p>;
@@ -198,8 +192,6 @@ export default function AdminNewStudentPage() {
       return;
     }
 
-    const password = dobPassword(form.dateOfBirth);
-
     try {
       let studentId = createdStudentId;
 
@@ -289,7 +281,7 @@ export default function AdminNewStudentPage() {
       });
 
       if (addAnother) {
-        setLastCreated({ id: studentId, name: form.fullName.trim(), password });
+        setLastCreated({ id: studentId, name: form.fullName.trim() });
         setCreatedStudentId('');
         setParentMatchNote('');
         setForm((f) => ({
@@ -378,9 +370,7 @@ export default function AdminNewStudentPage() {
                 {lastCreated ? (
                   <div className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green   ">
                     <span className="font-medium">{lastCreated.name}</span> registered successfully.
-                    {lastCreated.password ? (
-                      <span> Login password: <span className="font-mono font-semibold">{lastCreated.password}</span> (Date of Birth).</span>
-                    ) : null}
+                    {' '}Open the student profile to issue a setup code.
                   </div>
                 ) : null}
                 {createdStudentId ? (
@@ -471,7 +461,7 @@ export default function AdminNewStudentPage() {
                 <section className="space-y-3">
                   <h3 className="text-sm font-semibold text-fk-ink ">2. Class &amp; roll number</h3>
                   <p className="text-xs text-fk-muted ">
-                    Roll number auto-fills as the next serial in the class. The student signs in with Class + Roll Number + password (initial password is the Date of Birth, DDMMYYYY).
+                    Roll number auto-fills as the next serial in the class. Issue a one-time account setup code from the student profile after registration.
                   </p>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">

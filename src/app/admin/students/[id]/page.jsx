@@ -61,8 +61,8 @@ export default function AdminStudentDetailPage() {
   const [lifecycle, setLifecycle] = useState('');
   const [editOpen, setEditOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const [customPassword, setCustomPassword] = useState('');
-  const [passwordMsg, setPasswordMsg] = useState('');
+  const [identityVerified, setIdentityVerified] = useState(false);
+  const [setup, setSetup] = useState(null);
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordErr, setPasswordErr] = useState('');
   const [enrollOpen, setEnrollOpen] = useState(false);
@@ -232,12 +232,12 @@ export default function AdminStudentDetailPage() {
                       size="sm"
                       onClick={() => {
                         setPasswordErr('');
-                        setPasswordMsg('');
-                        setCustomPassword('');
+                        setSetup(null);
+                        setIdentityVerified(false);
                         setPasswordOpen(true);
                       }}
                     >
-                      Password
+                      Account Setup
                     </Button>
                   ) : null}
                   <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
@@ -249,85 +249,53 @@ export default function AdminStudentDetailPage() {
           {passwordOpen && student ? (
             <Dialog
               open
-              onClose={() => setPasswordOpen(false)}
-              title="Reset Password"
+              onClose={() => {
+                if (passwordBusy) return;
+                setSetup(null);
+                setIdentityVerified(false);
+                setPasswordOpen(false);
+              }}
+              title="Student Account Setup"
               titleClassName="text-base"
-              description="Set a new password or reset to date of birth."
+              description="Issue a one-time code for activation or account recovery."
             >
-              <div className="space-y-6">
-                {passwordErr ? <ErrorBanner title="Password update failed" message={passwordErr} /> : null}
-                {passwordMsg ? (
-                  <div className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green">
-                    {passwordMsg}
+              <div className="space-y-4">
+                {passwordErr ? <ErrorBanner title="Setup code unavailable" message={passwordErr} /> : null}
+                {setup ? (
+                  <div className="space-y-2" role="status">
+                    <p className="text-sm">Share this code privately with the student or their verified guardian. It expires in 24 hours.</p>
+                    <code className="block break-all rounded bg-fk-canvas p-3 text-sm select-all">{setup.setupCode}</code>
+                    <p className="text-sm text-fk-muted">On the student sign-in screen, choose “Set up or recover account.”</p>
                   </div>
-                ) : null}
-                <section className="space-y-3">
-                  <p className="text-xs text-fk-muted">
-                    Leave blank to keep the current password, or enter at least 6 characters.
-                  </p>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="stu-new-pass">New Password</Label>
-                    <Input
-                      id="stu-new-pass"
-                      type="password"
-                      minLength={6}
-                      value={customPassword}
-                      onChange={(e) => setCustomPassword(e.target.value)}
-                      placeholder="At least 6 characters"
-                    />
-                  </div>
-                </section>
-                <div className={FORM_FOOTER}>
-                  <Button type="button" variant="outline" onClick={() => setPasswordOpen(false)}>
-                    Close
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={passwordBusy}
-                    onClick={async () => {
-                      setPasswordBusy(true);
-                      setPasswordErr('');
-                      setPasswordMsg('');
-                      try {
-                        await apiFetch(`/api/v1/students/${student.id}/password`, {
-                          method: 'POST',
-                          body: JSON.stringify({ resetToDob: true }),
-                        });
-                        setPasswordMsg('Password reset to DOB (DDMMYYYY).');
-                      } catch (err) {
-                        setPasswordErr(err?.message || 'Unable to reset password.');
-                      } finally {
-                        setPasswordBusy(false);
-                      }
-                    }}
-                  >
-                    Reset to Date of Birth
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={passwordBusy || customPassword.length < 6}
-                    onClick={async () => {
-                      setPasswordBusy(true);
-                      setPasswordErr('');
-                      setPasswordMsg('');
-                      try {
-                        await apiFetch(`/api/v1/students/${student.id}/password`, {
-                          method: 'POST',
-                          body: JSON.stringify({ password: customPassword }),
-                        });
-                        setCustomPassword('');
-                        setPasswordMsg('Custom password saved.');
-                      } catch (err) {
-                        setPasswordErr(err?.message || 'Unable to update password.');
-                      } finally {
-                        setPasswordBusy(false);
-                      }
-                    }}
-                  >
-                    {passwordBusy ? 'Saving…' : 'Save Password'}
-                  </Button>
-                </div>
+                ) : (
+                  <>
+                    <p className="text-sm">Issuing a code replaces the current password and signs the student out.</p>
+                    <label className="flex items-start gap-2 text-sm">
+                      <input type="checkbox" checked={identityVerified}
+                        onChange={(event) => setIdentityVerified(event.target.checked)} />
+                      I verified the student or guardian against the admission record.
+                    </label>
+                    <div className={FORM_FOOTER}>
+                      <Button type="button" disabled={passwordBusy || !identityVerified} onClick={async () => {
+                        setPasswordBusy(true);
+                        setPasswordErr('');
+                        try {
+                          const result = await apiFetch(`/api/v1/students/${student.id}/password`, {
+                            method: 'POST',
+                            body: JSON.stringify({ identityVerified }),
+                          });
+                          setSetup(result.data);
+                        } catch (err) {
+                          setPasswordErr(err?.message || 'Unable to issue a setup code.');
+                        } finally {
+                          setPasswordBusy(false);
+                        }
+                      }}>
+                        {passwordBusy ? 'Issuing…' : 'Issue Setup Code'}
+                      </Button>
+                    </div>
+                  </>
+                )}
               </div>
             </Dialog>
           ) : null}
@@ -660,13 +628,13 @@ export default function AdminStudentDetailPage() {
                     className="justify-start gap-2 whitespace-nowrap text-xs"
                     onClick={() => {
                       setPasswordErr('');
-                      setPasswordMsg('');
-                      setCustomPassword('');
+                      setSetup(null);
+                      setIdentityVerified(false);
                       setPasswordOpen(true);
                     }}
                   >
                     <LockIcon className="h-4 w-4" />
-                    Reset Password
+                    Set Up or Recover Account
                   </Button>
                 ) : null}
               </div>

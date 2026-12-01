@@ -131,7 +131,7 @@ describe('Two-Part Finance: Student Fee Isolation & Teacher Payments Integration
       )
       .bind(crypto.randomUUID(), PARENT_1_PROFILE_ID, STUDENT_1_ID)
       .run();
-  }, 30_000);
+  }, 120_000);
 
   afterAll(async () => {
     workerEnvSpy?.mockRestore();

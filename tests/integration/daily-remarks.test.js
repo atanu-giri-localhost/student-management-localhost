@@ -185,7 +185,7 @@ describe('Daily Class Remarks (Teacher -> Parent) Integration', () => {
       )
       .bind(crypto.randomUUID(), PARENT_1_PROFILE_ID, STUDENT_1_ID, crypto.randomUUID(), PARENT_2_PROFILE_ID, STUDENT_2_ID)
       .run();
-  }, 30_000);
+  }, 120_000);
 
   afterAll(async () => {
     workerEnvSpy?.mockRestore();

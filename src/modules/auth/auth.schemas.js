@@ -24,7 +24,7 @@ export const sessionRevokeSchema = z.object({
   userId: uuidSchema,
 });
 
-export const studentLoginSchema = z.object({
+const studentLoginCredentialsSchema = z.strictObject({
   classId: uuidSchema,
   rollNumber: z
     .string()
@@ -37,11 +37,13 @@ export const studentLoginSchema = z.object({
     .max(128, 'Password is too long.'),
 });
 
-export const resetStudentPasswordSchema = z.object({
-  password: z
-    .string()
-    .min(6, 'Password must be at least 6 characters.')
-    .max(128, 'Password must be at most 128 characters.')
-    .optional(),
-  resetToDob: z.boolean().optional(),
+const studentSetupSchema = studentLoginCredentialsSchema.extend({
+  password: z.string().min(12, 'Use at least 12 characters.').max(128),
+  setupCode: z.string().trim().regex(/^[A-Za-z0-9_-]{43}$/, 'Enter your setup code.'),
 });
+
+export const studentLoginSchema = z.union([studentLoginCredentialsSchema, studentSetupSchema]);
+
+export const issueStudentSetupSchema = z.object({
+  identityVerified: z.literal(true),
+}).strict();

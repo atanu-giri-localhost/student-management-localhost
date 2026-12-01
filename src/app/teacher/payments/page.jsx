@@ -12,7 +12,7 @@ import { useSession } from '@/lib/auth/use-session';
 import { formatDisplayDate } from '@/lib/dates/format';
 import { apiFetch } from '@/lib/http/api-client';
 import { formatINR } from '@/lib/money/format';
-import { hasAnyRole } from '@/lib/portals';
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 const MONTH_NAMES = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -92,7 +92,7 @@ export default function TeacherPaymentsPage() {
       roleLabel="Teacher"
       pageTitle="My Payments"
       activePath="/teacher/payments"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
       activeRole={sessionData.activeRole}

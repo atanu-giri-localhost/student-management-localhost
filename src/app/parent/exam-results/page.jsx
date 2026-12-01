@@ -16,7 +16,7 @@ import { ChildSwitcher } from '@/components/parent/child-switcher';
 import { useSession } from '@/lib/auth/use-session';
 import { useParentChildren, childId } from '@/lib/auth/use-parent-children';
 import { apiFetch } from '@/lib/http/api-client';
-import { hasAnyRole } from '@/lib/portals';
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 const SUBJECT_STATUS_VARIANT = { PASS: 'success', FAIL: 'danger', ABSENT: 'warning', MISSING: 'default' };
 
@@ -119,7 +119,7 @@ export default function ParentExamResultsPage() {
         roleLabel="Parent"
         pageTitle="Exam Results"
         activePath="/parent/exam-results"
-        userLabel={sessionData.user.phoneNormalized}
+        userLabel={getSessionDisplayName(sessionData)}
         onLogout={handleLogout}
         assignedRoles={sessionData.assignedRoles}
         activeRole={sessionData.activeRole}
@@ -148,7 +148,7 @@ export default function ParentExamResultsPage() {
       roleLabel="Parent"
       pageTitle="Exam Results"
       activePath="/parent/exam-results"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
       activeRole={sessionData.activeRole}

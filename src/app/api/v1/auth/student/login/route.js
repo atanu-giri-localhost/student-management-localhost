@@ -34,6 +34,8 @@ export async function POST(request) {
       classId: parsed.data.classId,
       rollNumber: parsed.data.rollNumber,
       password: parsed.data.password,
+      setupCode: parsed.data.setupCode,
+      requestId,
       userAgent,
       clientIp,
     });

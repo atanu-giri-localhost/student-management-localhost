@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
@@ -63,6 +63,8 @@ function buildInitialMaps(initialRecords) {
  *     statuses: Record<string, 'PRESENT' | 'ABSENT' | 'LATE' | 'LEAVE'>,
  *     details?: { records: Array<{ enrollmentId: string, status: 'PRESENT' | 'ABSENT' | 'LATE' | 'LEAVE', remarks: string | null }> }
  *   ) => Promise<void> | void,
+ *   pageScoped?: boolean,
+ *   onDirtyChange?: (dirty: boolean) => void,
  *   disabled?: boolean,
  *   saving?: boolean,
  *   className?: string,
@@ -72,6 +74,8 @@ export function DailyRegister({
   students = [],
   initialRecords,
   onSave,
+  onDirtyChange,
+  pageScoped = false,
   disabled = false,
   saving = false,
   className,
@@ -80,6 +84,10 @@ export function DailyRegister({
   const [remarksById, setRemarksById] = useState(() => buildInitialMaps(initialRecords).remarks);
   const [hasChanges, setHasChanges] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    onDirtyChange?.(hasChanges);
+  }, [hasChanges, onDirtyChange]);
   const [brokenPhotos, setBrokenPhotos] = useState({});
 
   const rowButtonRefs = useRef([]);
@@ -199,7 +207,7 @@ export function DailyRegister({
               onClick={() => markAll('PRESENT')}
               className="inline-flex h-11 items-center justify-center rounded-lg border border-fk-green bg-fk-green/10 px-3 text-xs font-medium text-fk-green transition-colors hover:bg-fk-green/10 disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:min-w-[7.5rem]    "
             >
-              All Present
+              {pageScoped ? 'Mark Page Present' : 'All Present'}
             </button>
             <button
               type="button"
@@ -207,7 +215,7 @@ export function DailyRegister({
               onClick={() => markAll('ABSENT')}
               className="inline-flex h-11 items-center justify-center rounded-lg border border-fk-danger bg-fk-danger/10 px-3 text-xs font-medium text-fk-danger transition-colors hover:bg-fk-danger/10 disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:min-w-[7.5rem]    "
             >
-              All Absent
+              {pageScoped ? 'Mark Page Absent' : 'All Absent'}
             </button>
           </div>
         </div>

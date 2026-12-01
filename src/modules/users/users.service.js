@@ -1,5 +1,6 @@
 import { hydrateUserProfiles } from '@/lib/auth/profile-hydration';
 import { nowIso } from '@/lib/dates/format';
+import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   createUserBatch,
   deactivateUserBatch,
@@ -48,14 +49,14 @@ export async function listUsersService(db, query) {
 }
 
 /**
- * Create a new user account with assigned roles.
+ * Create a new user account with assigned roles and audit event.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
- * @param {{ userId: string }} _actorSession
+ * @param {{ userId: string }} actorSession
  * @param {{ phone: string, email?: string | null, roles: string[], isActive: boolean }} input
- * @param {{ workerEnv?: Record<string, unknown> }} meta
+ * @param {{ clientIp: string, requestId: string }} meta
  */
-export async function createUserService(db, _actorSession, input, meta) {
+export async function createUserService(db, actorSession, input, meta) {
   const matchedRoles = await findRolesByNames(db, input.roles);
   const uniqueRequested = Array.from(new Set(input.roles));
   if (matchedRoles.length !== uniqueRequested.length) {
@@ -69,6 +70,22 @@ export async function createUserService(db, _actorSession, input, meta) {
     roleId: role.id,
   }));
 
+  const auditStatement = createAuditOutboxStatement(db, {
+    actorUserId: actorSession.userId,
+    action: 'CREATE',
+    entityType: 'USER',
+    entityId: newUserId,
+    newValues: {
+      phoneNormalized: input.phone,
+      email: input.email ?? null,
+      roles: uniqueRequested,
+      isActive: input.isActive,
+    },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: timestamp,
+  });
+
   try {
     await createUserBatch(db, {
       user: {
@@ -80,6 +97,7 @@ export async function createUserService(db, _actorSession, input, meta) {
         updatedAt: timestamp,
       },
       userRoleRows,
+      auditStatement,
     });
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
@@ -122,12 +140,12 @@ export async function getUserByIdService(db, userId, workerEnv = {}) {
  * Sensitive changes (phone or role changes) revoke all active sessions for the target user.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
- * @param {{ userId: string }} _actorSession
+ * @param {{ userId: string }} actorSession
  * @param {string} targetUserId
  * @param {{ phone?: string, email?: string | null, roles?: string[] }} input
- * @param {{ workerEnv?: Record<string, unknown> }} meta
+ * @param {{ clientIp: string, requestId: string }} meta
  */
-export async function updateUserService(db, _actorSession, targetUserId, input, meta) {
+export async function updateUserService(db, actorSession, targetUserId, input, meta) {
   const existing = await findUserDetailById(db, targetUserId);
   if (!existing) {
     throw new UsersServiceError('NOT_FOUND', 'User not found.', 404);
@@ -151,6 +169,26 @@ export async function updateUserService(db, _actorSession, targetUserId, input, 
     Array.isArray(input.roles);
 
   const timestamp = nowIso();
+  const auditStatement = createAuditOutboxStatement(db, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'USER',
+    entityId: targetUserId,
+    oldValues: {
+      phoneNormalized: existing.phoneNormalized,
+      email: existing.email,
+      roles: existing.roles,
+    },
+    newValues: {
+      phoneNormalized: input.phone ?? existing.phoneNormalized,
+      email: input.email !== undefined ? input.email : existing.email,
+      roles: input.roles ? Array.from(new Set(input.roles)) : existing.roles,
+      sessionsRevoked: shouldRevokeSessions,
+    },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: timestamp,
+  });
 
   try {
     await updateUserAndRolesBatch(db, {
@@ -161,6 +199,7 @@ export async function updateUserService(db, _actorSession, targetUserId, input, 
       newRoleRows,
       shouldRevokeSessions,
       nowIso: timestamp,
+      auditStatement,
     });
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
@@ -177,12 +216,12 @@ export async function updateUserService(db, _actorSession, targetUserId, input, 
 }
 
 /**
- * Deactivate a user account (`is_active = 0`) and revoke active sessions.
+ * Deactivate a user account (`is_active = 0`), revoke active sessions, and write `audit_outbox` entry.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
  * @param {{ userId: string }} actorSession
  * @param {string} targetUserId
- * @param {{ workerEnv?: Record<string, unknown> }} meta
+ * @param {{ clientIp: string, requestId: string, workerEnv?: Record<string, unknown> }} meta
  */
 export async function deactivateUserService(db, actorSession, targetUserId, meta) {
   const existing = await findUserDetailById(db, targetUserId);
@@ -194,34 +233,62 @@ export async function deactivateUserService(db, actorSession, targetUserId, meta
   }
 
   const timestamp = nowIso();
+  const auditStatement = createAuditOutboxStatement(db, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'USER',
+    entityId: targetUserId,
+    oldValues: { isActive: existing.isActive },
+    newValues: { isActive: false, sessionsRevoked: true },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: timestamp,
+  });
 
   await deactivateUserBatch(db, {
     userId: targetUserId,
     nowIso: timestamp,
+    auditStatement,
   });
 
   return await getUserByIdService(db, targetUserId, meta.workerEnv);
 }
 
 /**
- * Reactivate a deactivated user account.
+ * Reactivate a deactivated user account and record an `audit_outbox` `UPDATE` event.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
- * @param {{ userId: string }} _actorSession
+ * @param {{ userId: string }} actorSession
  * @param {string} targetUserId
- * @param {{ workerEnv?: Record<string, unknown> }} [meta]
+ * @param {{ clientIp?: string, requestId?: string, workerEnv?: Record<string, unknown> }} [meta]
  */
-export async function reactivateUserService(db, _actorSession, targetUserId, meta = {}) {
+export async function reactivateUserService(db, actorSession, targetUserId, meta = {}) {
   const existing = await findUserDetailById(db, targetUserId);
   if (!existing) {
     throw new UsersServiceError('NOT_FOUND', 'User not found.', 404);
   }
 
   const timestamp = nowIso();
+  const auditStatement = createAuditOutboxStatement(db, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'USER',
+    entityId: targetUserId,
+    oldValues: {
+      isActive: existing.isActive,
+    },
+    newValues: {
+      isActive: true,
+    },
+    ipAddress: meta?.clientIp ?? null,
+    requestId: meta?.requestId ?? null,
+    createdAt: timestamp,
+  });
 
   await reactivateUserBatch(db, {
     userId: targetUserId,
     nowIso: timestamp,
+    auditStatement,
   });
 
   return await getUserByIdService(db, targetUserId, meta?.workerEnv);

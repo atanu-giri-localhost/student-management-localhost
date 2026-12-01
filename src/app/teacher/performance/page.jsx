@@ -21,7 +21,7 @@ import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { useSession } from '@/lib/auth/use-session';
 import { todayIsoDate } from '@/lib/dates/format';
 import { apiFetch } from '@/lib/http/api-client';
-import { hasAnyRole } from '@/lib/portals';
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 const CATEGORIES = [
   { value: 'GENERAL', label: 'Daily Remark (General)' },
@@ -131,7 +131,7 @@ export default function TeacherPerformancePage() {
       setRosterError('');
       try {
         const res = await apiFetch(
-          `/api/v1/teachers/me/classes/${encodeURIComponent(effectiveClassId)}/roster?page=1&pageSize=200`
+          `/api/v1/teachers/me/classes/${encodeURIComponent(effectiveClassId)}/roster?page=1&pageSize=100`
         );
         if (!cancelled) {
           const rows = Array.isArray(res?.data) ? res.data : [];
@@ -240,7 +240,7 @@ export default function TeacherPerformancePage() {
         roleLabel="Teacher"
         pageTitle="Daily Remarks & Performance"
         activePath="/teacher/performance"
-        userLabel={sessionData.user.phoneNormalized}
+        userLabel={getSessionDisplayName(sessionData)}
         onLogout={handleLogout}
         assignedRoles={sessionData.assignedRoles}
         activeRole={sessionData.activeRole}
@@ -266,7 +266,7 @@ export default function TeacherPerformancePage() {
       roleLabel="Teacher"
       pageTitle="Daily Remarks & Performance"
       activePath="/teacher/performance"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
       activeRole={sessionData.activeRole}

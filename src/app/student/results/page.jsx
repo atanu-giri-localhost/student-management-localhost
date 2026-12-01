@@ -15,7 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
-import { hasAnyRole } from '@/lib/portals';
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 const SUBJECT_STATUS_VARIANT = {
   PASS: 'success',
@@ -195,7 +195,7 @@ export default function StudentResultsPage() {
         roleLabel="Student"
         pageTitle="Exam Results"
         activePath="/student/results"
-        userLabel={sessionData.user.phoneNormalized}
+        userLabel={getSessionDisplayName(sessionData)}
         onLogout={handleLogout}
         assignedRoles={sessionData.assignedRoles}
         activeRole={sessionData.activeRole}
@@ -221,7 +221,7 @@ export default function StudentResultsPage() {
       roleLabel="Student"
       pageTitle="Exam Results"
       activePath="/student/results"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
       activeRole={sessionData.activeRole}

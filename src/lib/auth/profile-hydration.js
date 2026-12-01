@@ -4,6 +4,9 @@ const EMPTY_PROFILES = Object.freeze({
   parentProfileId: null,
   teacherProfileId: null,
   studentId: null,
+  parentFullName: null,
+  teacherFullName: null,
+  studentFullName: null,
 });
 
 /**
@@ -28,6 +31,9 @@ export async function hydrateUserProfiles(workerEnv, { userId, roles }) {
   let parentProfileId = null;
   let studentId = null;
   let teacherProfileId = null;
+  let parentFullName = null;
+  let studentFullName = null;
+  let teacherFullName = null;
 
   const tasks = [];
 
@@ -38,15 +44,16 @@ export async function hydrateUserProfiles(workerEnv, { userId, roles }) {
           const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
           if (needsParent) {
             const parentRow = await dbStudents
-              .prepare('SELECT id FROM parent_profiles WHERE user_id = ? LIMIT 1')
+              .prepare('SELECT id, full_name FROM parent_profiles WHERE user_id = ? LIMIT 1')
               .bind(userId)
               .first();
             parentProfileId = parentRow?.id ?? null;
+            parentFullName = parentRow?.full_name ?? null;
           }
           if (needsStudent) {
             const studentRow = await dbStudents
               .prepare(
-                `SELECT id
+                `SELECT id, full_name
                  FROM students
                  WHERE user_id = ?
                    AND lifecycle_status IN ('ACTIVE', 'ALUMNI')
@@ -55,6 +62,7 @@ export async function hydrateUserProfiles(workerEnv, { userId, roles }) {
               .bind(userId)
               .first();
             studentId = studentRow?.id ?? null;
+            studentFullName = studentRow?.full_name ?? null;
           }
         } catch {
           // Degrade gracefully when DB_STUDENTS is unavailable; identity/roles from DB_IDENTITY remain authoritative.
@@ -70,7 +78,7 @@ export async function hydrateUserProfiles(workerEnv, { userId, roles }) {
           const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
           const teacherRow = await dbAcademics
             .prepare(
-              `SELECT id
+              `SELECT id, full_name
                FROM teacher_profiles
                WHERE user_id = ?
                  AND employment_status = 'ACTIVE'
@@ -79,6 +87,7 @@ export async function hydrateUserProfiles(workerEnv, { userId, roles }) {
             .bind(userId)
             .first();
           teacherProfileId = teacherRow?.id ?? null;
+          teacherFullName = teacherRow?.full_name ?? null;
         } catch {
           // Degrade gracefully when DB_ACADEMICS is unavailable; identity/roles from DB_IDENTITY remain authoritative.
         }
@@ -92,5 +101,8 @@ export async function hydrateUserProfiles(workerEnv, { userId, roles }) {
     parentProfileId,
     teacherProfileId,
     studentId,
+    parentFullName,
+    teacherFullName,
+    studentFullName,
   };
 }

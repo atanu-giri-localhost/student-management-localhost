@@ -1,5 +1,6 @@
 import { nowIso } from '@/lib/dates/format';
 import { readConfigString } from '@/lib/whatsapp/provider';
+import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   DEFAULT_INSTITUTE_SETTINGS_ID,
   findInstituteSettings,
@@ -76,7 +77,7 @@ export async function getInstituteSettingsService(dbIdentity, workerEnv = {}) {
 }
 
 /**
- * Update singleton institute settings.
+ * Update singleton institute settings atomically with an `audit_outbox` event.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbIdentity
  * @param {Record<string, unknown>} workerEnv
@@ -89,12 +90,14 @@ export async function getInstituteSettingsService(dbIdentity, workerEnv = {}) {
  *   supportEmail?: string | null,
  *   address?: string | null
  * }} input
+ * @param {{ clientIp?: string, requestId?: string }} meta
  */
 export async function updateInstituteSettingsService(
   dbIdentity,
   workerEnv,
   actorSession,
-  input
+  input,
+  meta
 ) {
   const existing = (await findInstituteSettings(dbIdentity)) || buildFallbackSettings(workerEnv);
   const timestamp = nowIso();
@@ -112,10 +115,30 @@ export async function updateInstituteSettingsService(
     address: input.address !== undefined ? input.address : existing.address,
   };
 
+  const auditStatement = createAuditOutboxStatement(dbIdentity, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'INSTITUTE_SETTINGS',
+    entityId: DEFAULT_INSTITUTE_SETTINGS_ID,
+    oldValues: {
+      instituteName: existing.instituteName,
+      tagline: existing.tagline,
+      defaultDueDayOfMonth: existing.defaultDueDayOfMonth,
+      supportPhone: existing.supportPhone,
+      supportEmail: existing.supportEmail,
+      address: existing.address,
+    },
+    newValues: nextSettings,
+    ipAddress: meta?.clientIp ?? null,
+    requestId: meta?.requestId ?? null,
+    createdAt: timestamp,
+  });
+
   await updateInstituteSettingsBatch(dbIdentity, {
     ...nextSettings,
     updatedByUserId: actorSession.userId,
     updatedAt: timestamp,
+    auditStatement,
   });
 
   const saved = await findInstituteSettings(dbIdentity);

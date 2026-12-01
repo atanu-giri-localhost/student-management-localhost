@@ -53,7 +53,7 @@ export async function findInstituteSettings(dbIdentity) {
 }
 
 /**
- * Persist the singleton `institute_settings` row in `DB_IDENTITY`.
+ * Persist the singleton `institute_settings` row together with an `audit_outbox` entry.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbIdentity
  * @param {{
@@ -64,7 +64,8 @@ export async function findInstituteSettings(dbIdentity) {
  *   supportEmail: string | null,
  *   address: string | null,
  *   updatedByUserId: string,
- *   updatedAt: string
+ *   updatedAt: string,
+ *   auditStatement: import('@cloudflare/workers-types').D1PreparedStatement
  * }} params
  */
 export async function updateInstituteSettingsBatch(
@@ -78,6 +79,7 @@ export async function updateInstituteSettingsBatch(
     address,
     updatedByUserId,
     updatedAt,
+    auditStatement,
   }
 ) {
   const upsertStmt = dbIdentity
@@ -108,5 +110,5 @@ export async function updateInstituteSettingsBatch(
       updatedAt
     );
 
-  return await dbIdentity.batch([upsertStmt]);
+  return await dbIdentity.batch([upsertStmt, auditStatement]);
 }

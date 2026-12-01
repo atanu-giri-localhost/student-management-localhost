@@ -12,7 +12,7 @@ import { ChildSwitcher } from '@/components/parent/child-switcher';
 import { useSession } from '@/lib/auth/use-session';
 import { useParentChildren, childId } from '@/lib/auth/use-parent-children';
 import { apiFetch } from '@/lib/http/api-client';
-import { hasAnyRole } from '@/lib/portals';
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 const DAY_ORDER = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 const DAY_LABELS = ['', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
@@ -90,7 +90,7 @@ export default function ParentTimetablePage() {
         roleLabel="Parent"
         pageTitle="Timetable"
         activePath="/parent/timetable"
-        userLabel={sessionData.user.phoneNormalized}
+        userLabel={getSessionDisplayName(sessionData)}
         onLogout={handleLogout}
         assignedRoles={sessionData.assignedRoles}
         activeRole={sessionData.activeRole}
@@ -123,7 +123,7 @@ export default function ParentTimetablePage() {
       roleLabel="Parent"
       pageTitle="Timetable"
       activePath="/parent/timetable"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
       activeRole={sessionData.activeRole}

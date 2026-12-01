@@ -1,3 +1,4 @@
+import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso, todayIsoDate } from '@/lib/dates/format';
 
@@ -624,7 +625,7 @@ export async function listAttendanceCorrectionsService(dbAttendance, query) {
  * Atomically apply an attendance correction:
  * 1. Update `daily_attendance_records` or `period_attendance_records`
  * 2. Insert into `attendance_corrections`
- * 3. Persist the correction in `attendance_corrections`
+ * 3. Queue the correction for central audit delivery
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
  * @param {{ userId: string }} actorSession
@@ -684,9 +685,22 @@ export async function createAttendanceCorrectionService(dbAttendance, actorSessi
     createdAt,
   };
 
-  await createAttendanceCorrectionBatch(dbAttendance, {
-    correction,
+  const auditStatement = createAuditOutboxStatement(dbAttendance, {
+    actorUserId: actorSession.userId,
+    action: 'CORRECTION',
+    entityType: isDaily ? 'DAILY_ATTENDANCE' : 'PERIOD_ATTENDANCE',
+    entityId: correction.recordId,
+    oldValues: { status: correction.previousStatus },
+    newValues: { status: correction.newStatus, correctionId },
+    ipAddress: meta?.clientIp,
+    requestId: meta?.requestId,
+    createdAt,
+    onlyIfChanged: true,
   });
+  const [updated] = await createAttendanceCorrectionBatch(dbAttendance, { correction, auditStatement });
+  if (updated.meta.changes !== 1) {
+    throw new AttendanceServiceError('CONFLICT', 'The attendance status changed. Refresh and try again.', 409);
+  }
 
   return correction;
 }
@@ -798,7 +812,7 @@ export async function updateDailyRegisterLockService(
   actorSession,
   registerId,
   input,
-  _meta
+  meta
 ) {
   const existing = await findDailyRegisterById(dbAttendance, registerId);
   if (!existing) {
@@ -808,6 +822,16 @@ export async function updateDailyRegisterLockService(
   await updateDailyRegisterLockBatch(dbAttendance, {
     registerId,
     isLockedInt: input.isLocked ? 1 : 0,
+    auditStatement: createAuditOutboxStatement(dbAttendance, {
+      actorUserId: actorSession.userId,
+      action: 'UPDATE',
+      entityType: 'DAILY_REGISTER',
+      entityId: registerId,
+      newValues: { isLocked: input.isLocked },
+      ipAddress: meta?.clientIp,
+      requestId: meta?.requestId,
+      onlyIfChanged: true,
+    }),
   });
 
   return await getDailyRegisterByIdService(dbAttendance, registerId);
@@ -827,7 +851,7 @@ export async function updatePeriodRegisterLockService(
   actorSession,
   registerId,
   input,
-  _meta
+  meta
 ) {
   const existing = await findPeriodRegisterById(dbAttendance, registerId);
   if (!existing) {
@@ -837,6 +861,16 @@ export async function updatePeriodRegisterLockService(
   await updatePeriodRegisterLockBatch(dbAttendance, {
     registerId,
     isLockedInt: input.isLocked ? 1 : 0,
+    auditStatement: createAuditOutboxStatement(dbAttendance, {
+      actorUserId: actorSession.userId,
+      action: 'UPDATE',
+      entityType: 'PERIOD_REGISTER',
+      entityId: registerId,
+      newValues: { isLocked: input.isLocked },
+      ipAddress: meta?.clientIp,
+      requestId: meta?.requestId,
+      onlyIfChanged: true,
+    }),
   });
 
   return await getPeriodRegisterByIdService(dbAttendance, registerId);

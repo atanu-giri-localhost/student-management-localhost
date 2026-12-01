@@ -51,7 +51,7 @@ export async function resolveWorkerEnv(explicitEnv) {
 }
 
 /**
- * Canonical 7-D1 domain binding names.
+ * Canonical 8-D1 domain binding names.
  */
 export const D1_BINDINGS = Object.freeze({
   IDENTITY: 'DB_IDENTITY',
@@ -61,13 +61,14 @@ export const D1_BINDINGS = Object.freeze({
   PERFORMANCE: 'DB_PERFORMANCE',
   FINANCE: 'DB_FINANCE',
   TIMETABLE: 'DB_TIMETABLE',
+  AUDIT: 'DB_AUDIT',
 });
 
 const VALID_D1_BINDING_NAMES = new Set(Object.values(D1_BINDINGS));
 
 /**
  * Return a named request-scoped Cloudflare D1 domain binding.
- * Validates that `bindingName` is one of the 7 canonical `D1_BINDINGS` and never falls back to `env.DB`.
+ * Validates that `bindingName` is one of the 8 canonical `D1_BINDINGS` and never falls back to `env.DB`.
  *
  * @param {Record<string, unknown>} env
  * @param {string} bindingName
@@ -86,7 +87,7 @@ export function getDomainDb(env, bindingName) {
 }
 
 /**
- * Resolve all 7 request-scoped Cloudflare D1 domain bindings.
+ * Resolve all 8 request-scoped Cloudflare D1 domain bindings.
  * Fails clearly if any required binding is missing and never substitutes legacy `env.DB`.
  *
  * @param {Record<string, unknown>} env
@@ -101,6 +102,7 @@ export function getAllDomainDbs(env) {
     [D1_BINDINGS.PERFORMANCE]: getDomainDb(env, D1_BINDINGS.PERFORMANCE),
     [D1_BINDINGS.FINANCE]: getDomainDb(env, D1_BINDINGS.FINANCE),
     [D1_BINDINGS.TIMETABLE]: getDomainDb(env, D1_BINDINGS.TIMETABLE),
+    [D1_BINDINGS.AUDIT]: getDomainDb(env, D1_BINDINGS.AUDIT),
   };
 }
 

@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { useSession } from '@/lib/auth/use-session';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
-import { hasAnyRole } from '@/lib/portals';
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 export default function TeacherExaminationsPage() {
   const {
@@ -57,7 +57,7 @@ export default function TeacherExaminationsPage() {
         roleLabel="Teacher"
         pageTitle="Examinations"
         activePath="/teacher/examinations"
-        userLabel={sessionData.user.phoneNormalized}
+        userLabel={getSessionDisplayName(sessionData)}
         onLogout={handleLogout}
         assignedRoles={sessionData.assignedRoles}
         activeRole={sessionData.activeRole}
@@ -83,7 +83,7 @@ export default function TeacherExaminationsPage() {
       roleLabel="Teacher"
       pageTitle="Examinations"
       activePath="/teacher/examinations"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
       activeRole={sessionData.activeRole}

@@ -455,3 +455,11 @@ export async function updateSubject(dbAcademics, subjectId, updates) {
     .bind(updates.name, updates.code, subjectId)
     .run();
 }
+
+/** Return the catalog labels needed to join class totals across D1 databases. */
+export async function listClassLabels(dbAcademics) {
+  const { results } = await dbAcademics.prepare(
+    'SELECT id, name, grade_level, section FROM classes ORDER BY grade_level, name, section, id'
+  ).all();
+  return results.map(mapClassRow);
+}

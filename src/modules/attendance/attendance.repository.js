@@ -575,7 +575,7 @@ export async function markPeriodRecordsBatch(
  */
 export async function createAttendanceCorrectionBatch(
   dbAttendance,
-  { correction }
+  { correction, auditStatement }
 ) {
   const updateRecordStmt =
     correction.registerType === 'DAILY'
@@ -583,16 +583,16 @@ export async function createAttendanceCorrectionBatch(
           .prepare(
             `UPDATE daily_attendance_records
              SET status = ?
-             WHERE id = ? AND attendance_day_id = ?`
+             WHERE id = ? AND attendance_day_id = ? AND status = ?`
           )
-          .bind(correction.newStatus, correction.recordId, correction.registerId)
+          .bind(correction.newStatus, correction.recordId, correction.registerId, correction.previousStatus)
       : dbAttendance
           .prepare(
             `UPDATE period_attendance_records
              SET status = ?
-             WHERE id = ? AND register_id = ?`
+             WHERE id = ? AND register_id = ? AND status = ?`
           )
-          .bind(correction.newStatus, correction.recordId, correction.registerId);
+          .bind(correction.newStatus, correction.recordId, correction.registerId, correction.previousStatus);
 
   const insertCorrectionStmt = dbAttendance
     .prepare(
@@ -600,7 +600,7 @@ export async function createAttendanceCorrectionBatch(
          id, register_type, register_id, record_id, enrollment_id,
          previous_status, new_status, reason, corrected_by_user_id,
          request_id, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`
     )
     .bind(
       correction.id,
@@ -616,7 +616,7 @@ export async function createAttendanceCorrectionBatch(
       correction.createdAt
     );
 
-  return await dbAttendance.batch([updateRecordStmt, insertCorrectionStmt]);
+  return await dbAttendance.batch([updateRecordStmt, insertCorrectionStmt, auditStatement]);
 }
 
 /**
@@ -932,12 +932,13 @@ export async function summarizeAttendancePaginated(dbAttendance, filters) {
  */
 export async function updateDailyRegisterLockBatch(
   dbAttendance,
-  { registerId, isLockedInt }
+  { registerId, isLockedInt, auditStatement }
 ) {
   return await dbAttendance.batch([
     dbAttendance
-      .prepare('UPDATE attendance_days SET is_locked = ? WHERE id = ?')
-      .bind(isLockedInt, registerId),
+      .prepare('UPDATE attendance_days SET is_locked = ? WHERE id = ? AND is_locked <> ?')
+      .bind(isLockedInt, registerId, isLockedInt),
+    auditStatement,
   ]);
 }
 
@@ -949,12 +950,13 @@ export async function updateDailyRegisterLockBatch(
  */
 export async function updatePeriodRegisterLockBatch(
   dbAttendance,
-  { registerId, isLockedInt }
+  { registerId, isLockedInt, auditStatement }
 ) {
   return await dbAttendance.batch([
     dbAttendance
-      .prepare('UPDATE period_attendance_registers SET is_locked = ? WHERE id = ?')
-      .bind(isLockedInt, registerId),
+      .prepare('UPDATE period_attendance_registers SET is_locked = ? WHERE id = ? AND is_locked <> ?')
+      .bind(isLockedInt, registerId, isLockedInt),
+    auditStatement,
   ]);
 }
 
@@ -1061,4 +1063,18 @@ export async function upsertTeacherAttendanceBatch(dbAttendance, { records }) {
   );
 
   return await dbAttendance.batch(statements);
+}
+
+/** Count all official daily attendance marks for the selected academic session. */
+export async function getDailyAttendanceStatusTotals(dbAttendance, academicSessionId) {
+  const { results } = await dbAttendance.prepare(
+    `SELECT record.status, COUNT(*) AS total
+     FROM attendance_days day
+     INNER JOIN daily_attendance_records record ON record.attendance_day_id = day.id
+     WHERE day.academic_session_id = ?
+     GROUP BY record.status`
+  ).bind(academicSessionId).all();
+  return { PRESENT: 0, ABSENT: 0, LATE: 0, LEAVE: 0, ...Object.fromEntries(
+    results.map(({ status, total }) => [status, total])
+  ) };
 }

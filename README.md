@@ -44,7 +44,7 @@ The application delivers tailored, role-specific portals with strict, server-sid
 * **Language:** **JavaScript / JSX (`.js`, `.jsx`)** across application code (Zod for runtime validation, JSDoc for typing).
 * **Runtime Requirement:** **Node.js `>= 22` LTS** (required by `vinext` and `.github/workflows/ci.yml`).
 * **Edge Runtime:** Cloudflare Workers (deployed via **vinext** baseline; OpenNext documented fallback).
-* **Database:** **7× Cloudflare D1 (SQLite)** domain databases (**45 tables** total, including `institute_settings` added in `0003_institute_settings.sql`) across `DB_IDENTITY`, `DB_STUDENTS`, `DB_ACADEMICS`, `DB_ATTENDANCE`, `DB_PERFORMANCE`, `DB_FINANCE`, and `DB_TIMETABLE`, accessed directly via request-scoped Workers bindings (`db.prepare().bind()` and atomic `db.batch([...])` — **no ORM**).
+* **Database:** **8× Cloudflare D1 (SQLite)** domain databases (**48 tables** total) across `DB_IDENTITY`, `DB_STUDENTS`, `DB_ACADEMICS`, `DB_ATTENDANCE`, `DB_PERFORMANCE`, `DB_FINANCE`, `DB_TIMETABLE`, and `DB_AUDIT`, accessed directly via request-scoped Workers bindings (`db.prepare().bind()` and atomic `db.batch([...])` — **no ORM**).
 * **Migrations:** **Native Wrangler D1 SQL migrations** (`migrations/<domain>/*.sql`, tracked in per-DB `d1_migrations`). Legacy single-D1 files are archived in `docs/archive/single-d1/`.
 * **File Storage:** **Cloudflare R2** (`env.STORAGE`) for student/staff photographs and document attachments, with metadata tracked in `file_objects`.
 * **Financial Storage:** **Integer Paise (`amount_paise INTEGER`)** for all INR monetary calculations.
@@ -65,14 +65,14 @@ The application delivers tailored, role-specific portals with strict, server-sid
 
 ## 📚 Technical Documentation Suite
 
-All architectural blueprints, database schemas, and guides in `docs/` are aligned with the Phase 0 Architecture Pack and 7-D1 Workers implementation:
+All architectural blueprints, database schemas, and guides in `docs/` are aligned with the Phase 0 Architecture Pack and 8-D1 Workers implementation:
 
 | Document | Purpose & Summary | Direct Link |
 | :--- | :--- | :--- |
 | **Development Roadmap** | Phase 0 through Phase 10 execution plan: file paths, `npm`/`wrangler` commands, OPEN gates, and exit criteria. | [docs/DEVELOPMENT_ROADMAP.md](./docs/DEVELOPMENT_ROADMAP.md) |
 | **System Architecture** | Modular Monolith layout, Cloudflare Workers execution model, request-scoped D1 bindings, R2 storage, and security layers. | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
 | **Database Schema** | Cloudflare D1 (SQLite) relational schema, ER diagram, integer paise rules, session-based enrollments, and SQLite DDL / D1 patterns. | [docs/DATABASE_SCHEMA.md](./docs/DATABASE_SCHEMA.md) |
-| **SQL DDL Blueprint** | Physical 7-D1 SQLite DDL reference (`PHASE_A_DATABASE_ARCHITECTURE_PROPOSAL.md`, 45 tables with `0003_institute_settings.sql`), indexes, and synthetic seed reference. | [docs/SQL_DDL_BLUEPRINT.md](./docs/SQL_DDL_BLUEPRINT.md) |
+| **SQL DDL Blueprint** | Physical 8-D1 SQLite DDL reference (`PHASE_A_DATABASE_ARCHITECTURE_PROPOSAL.md`, 48 tables), indexes, and synthetic seed reference. | [docs/SQL_DDL_BLUEPRINT.md](./docs/SQL_DDL_BLUEPRINT.md) |
 | **Security & RBAC Spec** | Request pipeline, CSRF/Origin checks, Web Crypto WhatsApp OTP state machine, exact SQL isolation predicates, R2 & `audit_logs`. | [docs/SECURITY_AND_RBAC_SPEC.md](./docs/SECURITY_AND_RBAC_SPEC.md) |
 | **RESTful API Spec** | Next.js App Router Route Handlers (`/api/v1/*`), WhatsApp OTP lifecycle, integer paise payloads, and response envelopes. | [docs/API_SPECIFICATION.md](./docs/API_SPECIFICATION.md) |
 | **Business Rules & Logic** | Domain logic: fee invoicing, payment allocations, dual attendance registers, teacher scoping, and list of 15 OPEN decisions. | [docs/BUSINESS_RULES_AND_LOGIC.md](./docs/BUSINESS_RULES_AND_LOGIC.md) |
@@ -98,10 +98,10 @@ npm install
 cp .env.example .env.local
 cp .dev.vars.example .dev.vars
 
-# 4. Apply native SQL migrations (migrations/<domain>/*.sql) to all 7 local Cloudflare D1 databases
+# 4. Apply native SQL migrations (migrations/<domain>/*.sql) to all 8 local Cloudflare D1 databases
 npm run db:migrate:local
 
-# 5. Optional: seed synthetic development data from local-only seeds/ (never run against production)
+# 5. Optional: seed synthetic development data from tests/fixtures/d1/ (never run against production)
 npm run db:seed:local
 
 # 6. Start the vinext development server
@@ -112,17 +112,29 @@ npm run dev
 * **Deployed Worker URL:** `<your-worker-url>`
 * **Verification & Worker Build:**
   * `npm run lint` — ESLint check across the codebase
-  * `npm test` — Vitest suite covering unit tests and 7-D1 integration suites
+  * `npm test` — Vitest suite covering unit tests and 8-D1 integration suites
   * `npm run build` — Production `vinext build`
   * `npm run preview` — Run the compiled Cloudflare Worker locally via `vite preview`
 
 ---
 
+### Student activation and recovery
+
+After registration and enrollment, an admin opens **Account Setup** on the student profile,
+verifies the student or guardian against the admission record, and privately hands over the
+one-time code. The student selects **Set up or recover account** on the student sign-in page
+and creates a password. Codes expire after 24 hours. Issuing a replacement code revokes student
+sessions and invalidates the previous password and setup code.
+
+Identity migration `0005_student_account_setup.sql` invalidates legacy student password hashes
+and revokes associated student sessions. Staff must issue setup codes to existing password users.
+Keep this migration and the Worker release coordinated.
+
 ## 👥 Synthetic Demo Accounts (Local Development)
 
-In local development, set `WHATSAPP_PROVIDER="MOCK"` to test the WhatsApp OTP login flow without external API charges. **OTPs are generated dynamically per challenge** (check the local server/console output in `MOCK` mode to retrieve the generated OTP for verification).
+The automated OTP tests use `WHATSAPP_PROVIDER="MOCK"` with an in-process test callback. The mock provider masks the phone and does not print OTP codes. The fixtures below are for local development and tests.
 
-The following synthetic development phone numbers are seeded in `seeds/01_identity.sql`:
+The following synthetic development phone numbers are seeded in `tests/fixtures/d1/01_identity.sql`:
 
 | Role | Normalized Phone Number | Target Portal Route |
 | :--- | :--- | :--- |

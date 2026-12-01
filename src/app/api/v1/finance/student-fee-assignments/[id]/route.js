@@ -15,7 +15,7 @@ import {
   updateStudentFeeAssignmentService,
 } from '@/modules/finance/finance.service';
 import {
-
+  buildAuditMeta,
   handleFinanceError,
   isParentOnlySession,
   parsePathParam,
@@ -85,7 +85,7 @@ export async function PATCH(request, context) {
       auth.session,
       idParam.value,
       body.data,
-
+      buildAuditMeta(request, requestId)
     );
     return jsonOk(updated, { requestId });
   } catch (err) {

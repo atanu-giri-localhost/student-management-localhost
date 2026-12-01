@@ -1,5 +1,6 @@
 import { D1_BINDINGS, getDomainDb, WorkerBindingError } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
+import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   deleteFileObjectBatch,
   findFileObjectById,
@@ -43,7 +44,7 @@ export function toPublicFileDto(fileRecord) {
 }
 
 /**
- * Validate file binary, upload to private R2 (`STORAGE`), persist `DB_STUDENTS.file_objects`,
+ * Validate file binary, upload to private R2 (`STORAGE`), persist `DB_STUDENTS.file_objects` + `audit_outbox`,
  * and compensate by deleting the R2 object if D1 persistence fails.
  */
 export async function uploadFileService(
@@ -164,6 +165,23 @@ export async function uploadFileService(
     throw new FilesServiceError('STORAGE_UNAVAILABLE', 'Unable to store uploaded file.', 503);
   }
 
+  const auditStatement = createAuditOutboxStatement(dbStudents, {
+    actorUserId: actorSession.userId,
+    action: 'CREATE',
+    entityType: 'FILE_OBJECT',
+    entityId: fileId,
+    newValues: {
+      category,
+      mimeType: verifiedMime,
+      sizeBytes: bytes.byteLength,
+      ownerEntityType: ownerEntityType ?? null,
+      ownerEntityId: ownerEntityId ?? null,
+    },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: timestamp,
+  });
+
   try {
     await insertFileObjectBatch(dbStudents, {
       fileRecord: {
@@ -177,6 +195,7 @@ export async function uploadFileService(
         uploadedByUserId: actorSession.userId,
         createdAt: timestamp,
       },
+      auditStatement,
     });
   } catch {
     try {
@@ -234,10 +253,27 @@ export async function downloadFileFromStorage(storage, fileRecord) {
   };
 }
 
-export async function deleteFileService(dbStudents, storage, _actorSession, fileId, meta) {
+export async function deleteFileService(dbStudents, storage, actorSession, fileId, meta) {
   const existing = await getFileRecordOrThrow(dbStudents, fileId);
+  const timestamp = nowIso();
 
-  await deleteFileObjectBatch(dbStudents, { fileId });
+  const auditStatement = createAuditOutboxStatement(dbStudents, {
+    actorUserId: actorSession.userId,
+    action: 'DELETE',
+    entityType: 'FILE_OBJECT',
+    entityId: fileId,
+    oldValues: {
+      category: existing.category,
+      mimeType: existing.mimeType,
+      ownerEntityType: existing.ownerEntityType,
+      ownerEntityId: existing.ownerEntityId,
+    },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: timestamp,
+  });
+
+  await deleteFileObjectBatch(dbStudents, { fileId, auditStatement });
   try {
     await storage.delete(existing.r2ObjectKey);
   } catch {

@@ -14,6 +14,7 @@ import { getSessionSecret, SESSION_MAX_AGE_SECONDS } from '@/lib/auth/session';
 import { addDaysIso, addMinutesIso, isExpiredIso, nowIso } from '@/lib/dates/format';
 import { resolveRoleForPortal, sortRolesCanonically } from '@/lib/portals';
 import { createWhatsAppProvider, readConfigString } from '@/lib/whatsapp/provider';
+import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   consumeOtpAndCreateSessionBatch,
   countRecentOtpRequestsByIp,
@@ -31,7 +32,7 @@ import {
   revokeSessionById,
   updateOtpChallengeDelivery,
   updateSessionActiveRole,
-  updateUserPasswordBatch,
+  issueStudentSetupBatch,
 } from '@/modules/auth/auth.repository';
 
 const GENERIC_OTP_RESPONSE_MESSAGE =
@@ -335,22 +336,37 @@ export async function logoutService(db, { sessionId, nowDate = new Date() }) {
 }
 
 /**
- * Administratively revoke all active sessions for a target user.
+ * Administratively revoke all active sessions for a target user with immutable audit log.
  *
- * @param {import('@cloudflare/workers-types').D1Database} identityDb
+ * @param {import('@cloudflare/workers-types').D1Database} db
  * @param {{
+ *   actorSession: { userId: string },
  *   targetUserId: string,
+ *   clientIp: string,
+ *   requestId: string,
  *   nowDate?: Date,
  * }} params
  */
 export async function revokeUserSessionsService(
   identityDb,
-  { targetUserId, nowDate = new Date() }
+  { actorSession, targetUserId, clientIp, requestId, nowDate = new Date() }
 ) {
   const currentIso = nowIso(nowDate);
+  const auditStatement = createAuditOutboxStatement(identityDb, {
+    actorUserId: actorSession.userId,
+    action: 'REVOKE',
+    entityType: 'SESSION',
+    entityId: targetUserId,
+    newValues: { revokedAllActiveSessions: true, targetUserId },
+    ipAddress: clientIp,
+    requestId,
+    createdAt: currentIso,
+  });
+
   const [revokeResult] = await revokeAllSessionsForUserBatch(identityDb, {
     targetUserId,
     nowIso: currentIso,
+    auditStatement,
   });
 
   return {
@@ -371,6 +387,8 @@ const PASSWORD_LOCKOUT_MINUTES = 15;
  *   classId: string,
  *   rollNumber: string,
  *   password: string,
+ *   setupCode?: string,
+ *   requestId?: string,
  *   userAgent: string | null,
  *   clientIp: string,
  *   nowDate?: Date,
@@ -378,7 +396,7 @@ const PASSWORD_LOCKOUT_MINUTES = 15;
  */
 export async function studentPasswordLoginService(
   workerEnv,
-  { classId, rollNumber, password, userAgent, clientIp, nowDate = new Date() }
+  { classId, rollNumber, password, setupCode, userAgent, clientIp, requestId, nowDate = new Date() }
 ) {
   const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
   const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
@@ -436,28 +454,28 @@ export async function studentPasswordLoginService(
   }
 
   const currentIso = nowIso(nowDate);
-  let passwordMatched = false;
-  let initialPasswordHash = null;
+  const attemptedSetupHash = setupCode ? await hashSessionToken(setupCode) : null;
+  const passwordMatchesDob =
+    password === formatDobPassword(studentMatch.date_of_birth) || password === studentMatch.date_of_birth;
+  const credentialMatched = attemptedSetupHash
+    ? user.student_setup_hash && user.student_setup_expires_at > currentIso &&
+      timingSafeEqualHex(attemptedSetupHash, user.student_setup_hash)
+    : user.password_hash && !user.student_setup_hash && !passwordMatchesDob &&
+      await verifyPassword(password, user.password_hash);
 
-  const dobPassword = formatDobPassword(studentMatch.date_of_birth);
-  if (user.password_hash) {
-    passwordMatched = await verifyPassword(password, user.password_hash);
-  } else if (dobPassword && password === dobPassword) {
-    passwordMatched = true;
-    initialPasswordHash = await hashPassword(dobPassword);
-  }
-
-  if (!passwordMatched) {
-    const nextAttempts = Number(user.failed_login_attempts ?? 0) + 1;
-    const lockedUntil =
-      nextAttempts >= MAX_PASSWORD_FAILURES ? addMinutesIso(PASSWORD_LOCKOUT_MINUTES, nowDate) : null;
+  if (!credentialMatched) {
     await recordFailedPasswordAttempt(dbIdentity, {
       userId: user.id,
-      nextAttempts,
-      lockedUntil,
+      passwordHash: user.password_hash,
+      setupHash: user.student_setup_hash,
+      maxAttempts: MAX_PASSWORD_FAILURES,
+      lockedUntil: addMinutesIso(PASSWORD_LOCKOUT_MINUTES, nowDate),
       nowIso: currentIso,
     });
-    throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid class, roll number, or password.', 401);
+    throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid class, roll number, or credential.', 401);
+  }
+  if (attemptedSetupHash && passwordMatchesDob) {
+    throw new AuthServiceError('VALIDATION_ERROR', 'Choose a password other than your date of birth.', 400);
   }
 
   const sessionId = crypto.randomUUID();
@@ -466,10 +484,26 @@ export async function studentPasswordLoginService(
   const sessionExpiresAt = addDaysIso(SESSION_MAX_AGE_SECONDS / 86_400, nowDate);
   const activeRole = 'STUDENT';
 
-  await resetPasswordAttemptsAndCreateSessionBatch(dbIdentity, {
+  const auditStatement = attemptedSetupHash
+    ? createAuditOutboxStatement(dbIdentity, {
+        actorUserId: user.id,
+        action: 'UPDATE',
+        entityType: 'USER_PASSWORD',
+        entityId: user.id,
+        newValues: { setupCompleted: true },
+        ipAddress: clientIp,
+        requestId,
+        createdAt: currentIso,
+        onlyIfChanged: true,
+      })
+    : null;
+  const [, insertedSession] = await resetPasswordAttemptsAndCreateSessionBatch(dbIdentity, {
     userId: user.id,
-    initialPasswordHash,
+    passwordHash: user.password_hash,
+    setupHash: attemptedSetupHash,
+    nextPasswordHash: attemptedSetupHash ? await hashPassword(password) : null,
     nowIso: currentIso,
+    auditStatement,
     session: {
       id: sessionId,
       userId: user.id,
@@ -481,6 +515,9 @@ export async function studentPasswordLoginService(
     },
   });
 
+  if (insertedSession.meta.changes !== 1) {
+    throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid class, roll number, or credential.', 401);
+  }
   const identitySession = await findActiveSessionByTokenHash(dbIdentity, tokenHash, currentIso);
   if (!identitySession) {
     throw new AuthServiceError('UNAUTHENTICATED', 'Failed to establish active user session.', 401);
@@ -505,59 +542,47 @@ export async function studentPasswordLoginService(
 }
 
 /**
- * Admin-initiated student password set/reset (either to a custom password or back to DOB `YYYY-MM-DD`).
- *
- * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} _actorSession
- * @param {string} studentId
- * @param {{ password?: string, resetToDob?: boolean }} input
+ * Issue a one-time setup code after an authorized admin verifies the student against admission records.
+ * The raw code is returned only to the issuing administrator for private handoff.
  */
-export async function setStudentPasswordService(
-  workerEnv,
-  _actorSession,
-  studentId,
-  input
-) {
+export async function issueStudentSetupService(workerEnv, actorSession, studentId, meta = {}) {
   const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
   const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
-
   const student = await dbStudents
-    .prepare('SELECT id, user_id, date_of_birth, full_name FROM students WHERE id = ? LIMIT 1')
+    .prepare("SELECT user_id FROM students WHERE id = ? AND lifecycle_status = 'ACTIVE'")
     .bind(studentId)
     .first();
 
-  if (!student) {
-    throw new AuthServiceError('NOT_FOUND', 'Student not found.', 404);
-  }
-  if (!student.user_id) {
-    throw new AuthServiceError(
-      'VALIDATION_ERROR',
-      'Student does not have a linked login user account.',
-      400
-    );
+  if (!student?.user_id) {
+    throw new AuthServiceError('NOT_FOUND', 'Active student login account not found.', 404);
   }
 
-  const targetPassword = input.resetToDob ? formatDobPassword(student.date_of_birth) : input.password;
-  if (!targetPassword || targetPassword.length < 6) {
-    throw new AuthServiceError(
-      'VALIDATION_ERROR',
-      'Provide a password of at least 6 characters or choose Reset to DOB.',
-      400
-    );
-  }
-
-  const passwordHash = await hashPassword(targetPassword);
-  const currentIso = nowIso();
-
-  await updateUserPasswordBatch(dbIdentity, {
-    userId: student.user_id,
-    passwordHash,
-    nowIso: currentIso,
+  const issuedAt = new Date();
+  const currentIso = nowIso(issuedAt);
+  const expiresAt = addDaysIso(1, issuedAt);
+  const setupCode = generateSessionToken();
+  const setupHash = await hashSessionToken(setupCode);
+  const auditStatement = createAuditOutboxStatement(dbIdentity, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'USER_PASSWORD',
+    entityId: student.user_id,
+    newValues: { setupIssued: true, verification: 'ADMIN_ADMISSION_RECORD' },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: currentIso,
+    onlyIfChanged: true,
   });
 
-  return {
-    studentId,
+  const [issued] = await issueStudentSetupBatch(dbIdentity, {
     userId: student.user_id,
-    resetToDob: Boolean(input.resetToDob),
-  };
+    setupHash,
+    expiresAt,
+    nowIso: currentIso,
+    auditStatement,
+  });
+  if (issued.meta.changes !== 1) {
+    throw new AuthServiceError('NOT_FOUND', 'Active student login account not found.', 404);
+  }
+  return { setupCode, expiresAt };
 }

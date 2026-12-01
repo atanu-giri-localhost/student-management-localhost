@@ -252,3 +252,14 @@ export function hasAssignedRole(sessionData, allowedRoles) {
       : [];
   return allowedRoles.some((role) => roles.includes(role));
 }
+
+/**
+ * Return the human-friendly display name for the current portal session,
+ * falling back to the normalized phone number when a profile name is absent.
+ *
+ * @param {{ user?: { fullName?: string | null, phoneNormalized?: string | null } } | null | undefined} sessionData
+ * @returns {string}
+ */
+export function getSessionDisplayName(sessionData) {
+  return sessionData?.user?.fullName || sessionData?.user?.phoneNormalized || '';
+}

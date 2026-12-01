@@ -330,12 +330,12 @@ export default function AdminSettingsPage() {
 
                 <Card className="lg:col-span-5">
                   <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                    <CardTitle>Live 7-D1 Health &amp; Runtime Diagnostics</CardTitle>
+                    <CardTitle>Live 8-D1 Health &amp; Runtime Diagnostics</CardTitle>
                     <CardDescription>Worker bindings and non-secret runtime environment status.</CardDescription>
                   </CardHeader>
                   <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4 lg:grid-cols-2 lg:gap-3">
                     <div className="min-w-0 rounded-lg border border-fk-border p-3 ">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">7-D1 Readiness</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">8-D1 Readiness</p>
                       <Badge variant={health.ok ? 'success' : 'danger'} className="mt-1.5">
                         {health.ok ? `Connected (${health.bindings} D1s)` : 'Degraded'}
                       </Badge>

@@ -1,5 +1,5 @@
 /**
- * Direct Cloudflare D1 (`DB_FINANCE`) repository for all 11 finance tables.
+ * Direct Cloudflare D1 (`DB_FINANCE`) repository for the finance ledger.
  * Uses strictly integer paise and parameterized prepared statements.
  */
 
@@ -45,16 +45,16 @@ export async function findFeeComponentById(dbFinance, id) {
   return r ? { id: r.id, code: r.code, name: r.name, description: r.description ?? null } : null;
 }
 
-export async function createFeeComponentBatch(dbFinance, { component }) {
+export async function createFeeComponentBatch(dbFinance, { component, auditStatement }) {
   return await dbFinance.batch([
     dbFinance
       .prepare('INSERT INTO fee_components (id, code, name, description) VALUES (?, ?, ?, ?)')
       .bind(component.id, component.code, component.name, component.description ?? null),
-
+    auditStatement,
   ]);
 }
 
-export async function updateFeeComponentBatch(dbFinance, { id, fields }) {
+export async function updateFeeComponentBatch(dbFinance, { id, fields, auditStatement }) {
   const sets = [];
   const params = [];
   if (fields.name !== undefined) {
@@ -68,7 +68,7 @@ export async function updateFeeComponentBatch(dbFinance, { id, fields }) {
   params.push(id);
   return await dbFinance.batch([
     dbFinance.prepare(`UPDATE fee_components SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
-
+    auditStatement,
   ]);
 }
 
@@ -137,7 +137,7 @@ export async function findFeeStructureById(dbFinance, id) {
   };
 }
 
-export async function createFeeStructureBatch(dbFinance, { structure }) {
+export async function createFeeStructureBatch(dbFinance, { structure, auditStatement }) {
   return await dbFinance.batch([
     dbFinance
       .prepare(
@@ -152,11 +152,11 @@ export async function createFeeStructureBatch(dbFinance, { structure }) {
         structure.defaultAmountPaise,
         structure.effectiveFrom
       ),
-
+    auditStatement,
   ]);
 }
 
-export async function updateFeeStructureBatch(dbFinance, { id, fields }) {
+export async function updateFeeStructureBatch(dbFinance, { id, fields, auditStatement }) {
   const sets = [];
   const params = [];
   if (fields.defaultAmountPaise !== undefined) {
@@ -170,7 +170,7 @@ export async function updateFeeStructureBatch(dbFinance, { id, fields }) {
   params.push(id);
   return await dbFinance.batch([
     dbFinance.prepare(`UPDATE fee_structures SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
-
+    auditStatement,
   ]);
 }
 
@@ -248,7 +248,7 @@ export async function findStudentFeeAssignmentById(dbFinance, id, dbStudents = n
   };
 }
 
-export async function createStudentFeeAssignmentBatch(dbFinance, { assignment }) {
+export async function createStudentFeeAssignmentBatch(dbFinance, { assignment, auditStatement }) {
   return await dbFinance.batch([
     dbFinance
       .prepare(
@@ -263,11 +263,11 @@ export async function createStudentFeeAssignmentBatch(dbFinance, { assignment })
         assignment.reason ?? null,
         assignment.effectiveFrom
       ),
-
+    auditStatement,
   ]);
 }
 
-export async function updateStudentFeeAssignmentBatch(dbFinance, { id, fields }) {
+export async function updateStudentFeeAssignmentBatch(dbFinance, { id, fields, auditStatement }) {
   const sets = [];
   const params = [];
   if (fields.customAmountPaise !== undefined) {
@@ -285,7 +285,7 @@ export async function updateStudentFeeAssignmentBatch(dbFinance, { id, fields })
   params.push(id);
   return await dbFinance.batch([
     dbFinance.prepare(`UPDATE student_fee_assignments SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
-
+    auditStatement,
   ]);
 }
 
@@ -473,7 +473,7 @@ export async function findExistingBilledStudentIds(
   return billed;
 }
 
-export function buildCreateInvoiceStatements(dbFinance, { invoice, items }) {
+export function buildCreateInvoiceStatements(dbFinance, { invoice, items, auditStatement }) {
   return [
     dbFinance
       .prepare(
@@ -502,7 +502,7 @@ export function buildCreateInvoiceStatements(dbFinance, { invoice, items }) {
         )
         .bind(item.id, invoice.id, item.feeComponentId, item.description, item.amountPaise)
     ),
-
+    auditStatement,
   ];
 }
 
@@ -707,8 +707,8 @@ export async function listInvoicesPaginated(dbFinance, filters) {
   };
 }
 
-export async function createInvoiceBatch(dbFinance, { invoice, items }) {
-  const statements = buildCreateInvoiceStatements(dbFinance, { invoice, items });
+export async function createInvoiceBatch(dbFinance, { invoice, items, auditStatement }) {
+  const statements = buildCreateInvoiceStatements(dbFinance, { invoice, items, auditStatement });
   return await dbFinance.batch(statements);
 }
 
@@ -858,12 +858,17 @@ export async function listPaymentsPaginated(
     dbFinance.prepare(`SELECT COUNT(*) AS total FROM payments ${clause}`).bind(...params),
     dbFinance
       .prepare(
-        `SELECT id, student_id, amount_paid_paise, payment_method, transaction_reference,
-                status, payment_date, created_at
-         FROM payments
-         ${clause}
-         ORDER BY payment_date DESC, created_at DESC
-         LIMIT ? OFFSET ?`
+        `WITH payment_page AS (
+           SELECT id, student_id, amount_paid_paise, payment_method, transaction_reference,
+                  status, payment_date, created_at
+           FROM payments ${clause}
+           ORDER BY payment_date DESC, created_at DESC, id DESC
+           LIMIT ? OFFSET ?
+         )
+         SELECT p.*, r.id AS receipt_id, r.receipt_number, r.status AS receipt_status
+         FROM payment_page p
+         LEFT JOIN receipts r ON r.payment_id = p.id
+         ORDER BY p.payment_date DESC, p.created_at DESC, p.id DESC`
       )
       .bind(...params, limit, offset),
     dbFinance
@@ -886,13 +891,18 @@ export async function listPaymentsPaginated(
       status: r.status,
       paymentDate: r.payment_date,
       createdAt: r.created_at,
+      receipt: r.receipt_id ? {
+        id: r.receipt_id,
+        receiptNumber: r.receipt_number,
+        status: r.receipt_status,
+      } : null,
     })),
   };
 }
 
 export async function createPaymentBatch(
   dbFinance,
-  { payment, allocations, receipt, invoiceStatusUpdates }
+  { payment, allocations, receipt, auditStatement }
 ) {
   const statements = [
     dbFinance
@@ -931,10 +941,7 @@ export async function createPaymentBatch(
             .bind(receipt.id, receipt.receiptNumber, payment.id, receipt.issuedDate, receipt.createdAt),
         ]
       : []),
-    ...invoiceStatusUpdates.map((u) =>
-      dbFinance.prepare('UPDATE invoices SET status = ? WHERE id = ?').bind(u.status, u.invoiceId)
-    ),
-
+    auditStatement,
   ];
   return await dbFinance.batch(statements);
 }
@@ -978,7 +985,7 @@ export async function listAllocationsPaginated(dbFinance, { paymentId, invoiceId
   };
 }
 
-export async function createAllocationBatch(dbFinance, { allocation, invoiceStatusUpdate }) {
+export async function createAllocationBatch(dbFinance, { allocation, auditStatement }) {
   return await dbFinance.batch([
     dbFinance
       .prepare(
@@ -991,10 +998,7 @@ export async function createAllocationBatch(dbFinance, { allocation, invoiceStat
         allocation.allocatedAmountPaise,
         allocation.createdAt
       ),
-    dbFinance
-      .prepare('UPDATE invoices SET status = ? WHERE id = ?')
-      .bind(invoiceStatusUpdate.status, invoiceStatusUpdate.invoiceId),
-
+    auditStatement,
   ]);
 }
 
@@ -1077,7 +1081,7 @@ export async function listAdjustmentsPaginated(dbFinance, { studentId, invoiceId
   };
 }
 
-export async function createAdjustmentBatch(dbFinance, { adjustment, invoiceStatusUpdate }) {
+export async function createAdjustmentBatch(dbFinance, { adjustment, auditStatement }) {
   return await dbFinance.batch([
     dbFinance
       .prepare(
@@ -1102,16 +1106,13 @@ export async function createAdjustmentBatch(dbFinance, { adjustment, invoiceStat
         adjustment.requestId ?? null,
         adjustment.createdAt
       ),
-    dbFinance
-      .prepare('UPDATE invoices SET status = ? WHERE id = ?')
-      .bind(invoiceStatusUpdate.status, invoiceStatusUpdate.invoiceId),
-
+    auditStatement,
   ]);
 }
 
 export async function voidAdjustmentBatch(
   dbFinance,
-  { id, voidedByUserId, voidedAt, voidReason, invoiceStatusUpdate }
+  { id, voidedByUserId, voidedAt, voidReason, auditStatement }
 ) {
   return await dbFinance.batch([
     dbFinance
@@ -1121,10 +1122,7 @@ export async function voidAdjustmentBatch(
          WHERE id = ? AND status = 'POSTED'`
       )
       .bind(voidedByUserId, voidedAt, voidReason, id),
-    dbFinance
-      .prepare('UPDATE invoices SET status = ? WHERE id = ?')
-      .bind(invoiceStatusUpdate.status, invoiceStatusUpdate.invoiceId),
-
+    auditStatement,
   ]);
 }
 
@@ -1179,7 +1177,7 @@ export async function listReversalsPaginated(dbFinance, { paymentId, limit, offs
 
 export async function reversePaymentBatch(
   dbFinance,
-  { reversal, invoiceStatusUpdates }
+  { reversal, auditStatement }
 ) {
   return await dbFinance.batch([
     dbFinance
@@ -1205,37 +1203,52 @@ export async function reversePaymentBatch(
     dbFinance
       .prepare("UPDATE receipts SET status = 'VOIDED', voided_at = ? WHERE payment_id = ? AND status = 'ISSUED'")
       .bind(reversal.createdAt, reversal.paymentId),
-    ...invoiceStatusUpdates.map((u) =>
-      dbFinance.prepare('UPDATE invoices SET status = ? WHERE id = ?').bind(u.status, u.invoiceId)
-    ),
-
+    auditStatement,
   ]);
 }
 
 export async function findReceiptById(dbFinance, id) {
-  const r = await dbFinance
-    .prepare(
+  const [receiptResult, allocationResult] = await dbFinance.batch([
+    dbFinance.prepare(
       `SELECT r.id, r.receipt_number, r.payment_id, r.status, r.voided_at, r.issued_date, r.created_at,
-              p.student_id, p.amount_paid_paise, p.payment_method, p.status AS payment_status
+              p.student_id, p.amount_paid_paise, p.payment_method, p.status AS payment_status,
+              p.transaction_reference
        FROM receipts r
        INNER JOIN payments p ON p.id = r.payment_id
-       WHERE r.id = ? LIMIT 1`
-    )
-    .bind(id)
-    .first();
-  if (!r) return null;
+       WHERE r.id = ?`
+    ).bind(id),
+    dbFinance.prepare(
+      `SELECT a.id, i.id AS invoice_id, i.invoice_number, a.allocated_amount_paise
+       FROM receipts r
+       INNER JOIN payments p ON p.id = r.payment_id
+       INNER JOIN payment_allocations a ON a.payment_id = p.id
+       INNER JOIN invoices i ON i.id = a.invoice_id AND i.student_id = p.student_id
+       WHERE r.id = ?
+       ORDER BY i.billing_year, i.billing_month, i.invoice_number`
+    ).bind(id),
+  ]);
+  const row = receiptResult.results?.[0];
+  if (!row) return null;
+
   return {
-    id: r.id,
-    receiptNumber: r.receipt_number,
-    paymentId: r.payment_id,
-    studentId: r.student_id,
-    amountPaidPaise: Number(r.amount_paid_paise),
-    paymentMethod: r.payment_method,
-    paymentStatus: r.payment_status,
-    status: r.status,
-    voidedAt: r.voided_at ?? null,
-    issuedDate: r.issued_date,
-    createdAt: r.created_at,
+    id: row.id,
+    receiptNumber: row.receipt_number,
+    paymentId: row.payment_id,
+    studentId: row.student_id,
+    amountPaidPaise: Number(row.amount_paid_paise),
+    paymentMethod: row.payment_method,
+    transactionReference: row.transaction_reference ?? null,
+    paymentStatus: row.payment_status,
+    status: row.status,
+    voidedAt: row.voided_at ?? null,
+    issuedDate: row.issued_date,
+    createdAt: row.created_at,
+    allocations: allocationResult.results.map((allocation) => ({
+      id: allocation.id,
+      invoiceId: allocation.invoice_id,
+      invoiceNumber: allocation.invoice_number,
+      allocatedAmountPaise: Number(allocation.allocated_amount_paise),
+    })),
   };
 }
 
@@ -1283,39 +1296,64 @@ export async function listReceiptsPaginated(dbFinance, { paymentId, status, limi
   };
 }
 
+/** Keep balances invoice-scoped so a credit on one invoice cannot hide another invoice's dues. */
 export async function getStudentBalanceAggregate(dbFinance, studentId) {
-  const [invRow, adjRow, paidRow] = await dbFinance.batch([
-    dbFinance
-      .prepare('SELECT COALESCE(SUM(total_amount_paise), 0) AS total_billed_paise FROM invoices WHERE student_id = ?')
-      .bind(studentId),
-    dbFinance
-      .prepare(
-        `SELECT COALESCE(SUM(amount_paise), 0) AS total_adjustments_paise
-         FROM fee_adjustments WHERE student_id = ? AND status = 'POSTED'`
-      )
-      .bind(studentId),
-    dbFinance
-      .prepare(
-        `SELECT COALESCE(SUM(pa.allocated_amount_paise), 0) AS total_paid_paise
-         FROM payment_allocations pa
-         INNER JOIN payments p ON p.id = pa.payment_id
-         INNER JOIN invoices i ON i.id = pa.invoice_id
-         WHERE i.student_id = ? AND p.status = 'POSTED'`
-      )
-      .bind(studentId),
-  ]);
-  const totalBilledPaise = Number(invRow.results?.[0]?.total_billed_paise ?? 0);
-  const totalAdjustmentsPaise = Number(adjRow.results?.[0]?.total_adjustments_paise ?? 0);
-  const totalPaidPaise = Number(paidRow.results?.[0]?.total_paid_paise ?? 0);
-  const netPayablePaise = Math.max(0, totalBilledPaise + totalAdjustmentsPaise);
-  const outstandingPaise = Math.max(0, netPayablePaise - totalPaidPaise);
+  const row = await dbFinance.prepare(
+    `SELECT COALESCE(SUM(i.total_amount_paise), 0) AS billed_paise,
+            COALESCE(SUM(ledger.net_paise), 0) AS net_paise,
+            COALESCE(SUM(ledger.paid_paise), 0) AS paid_paise,
+            COALESCE(SUM(MAX(0, ledger.net_paise - ledger.paid_paise)), 0) AS outstanding_paise,
+            (SELECT COALESCE(SUM(amount_paise), 0) FROM fee_adjustments
+             WHERE student_id = ? AND status = 'POSTED') AS adjustments_paise
+     FROM invoices i
+     INNER JOIN invoice_ledger_amounts ledger ON ledger.id = i.id
+     WHERE i.student_id = ?`
+  ).bind(studentId, studentId).first();
+
   return {
     studentId,
-    totalBilledPaise,
-    totalAdjustmentsPaise,
-    netPayablePaise,
-    totalPaidPaise,
-    outstandingPaise,
+    totalBilledPaise: Number(row.billed_paise),
+    totalAdjustmentsPaise: Number(row.adjustments_paise),
+    netPayablePaise: Number(row.net_paise),
+    totalPaidPaise: Number(row.paid_paise),
+    outstandingPaise: Number(row.outstanding_paise),
+  };
+}
+
+/** Aggregate the entire invoice ledger and posted payments independently of list pagination. */
+export async function getFinanceDashboardTotals(dbFinance, { fromDate, throughDate }) {
+  const [invoices, payments, months] = await dbFinance.batch([
+    dbFinance.prepare(
+      `SELECT COUNT(*) AS invoice_count,
+              COALESCE(SUM(ledger.net_paise), 0) AS net_billed_paise,
+              COALESCE(SUM(MIN(ledger.net_paise, ledger.paid_paise)), 0) AS applied_paise,
+              COALESCE(SUM(MAX(0, ledger.net_paise - ledger.paid_paise)), 0) AS outstanding_paise,
+              COUNT(CASE WHEN i.due_date < ? AND ledger.net_paise > ledger.paid_paise THEN 1 END) AS overdue_count
+       FROM invoices i
+       INNER JOIN invoice_ledger_amounts ledger ON ledger.id = i.id`
+    ).bind(throughDate),
+    dbFinance.prepare(
+      `SELECT COUNT(*) AS posted_payment_count, COALESCE(SUM(amount_paid_paise), 0) AS collected_paise
+       FROM payments WHERE status = 'POSTED'`
+    ),
+    dbFinance.prepare(
+      `SELECT SUBSTR(payment_date, 1, 7) AS month, SUM(amount_paid_paise) AS amount_paise
+       FROM payments WHERE status = 'POSTED' AND payment_date BETWEEN ? AND ?
+       GROUP BY SUBSTR(payment_date, 1, 7)`
+    ).bind(fromDate, throughDate),
+  ]);
+
+  const invoice = invoices.results[0];
+  const payment = payments.results[0];
+  return {
+    invoiceCount: invoice.invoice_count,
+    netBilledPaise: invoice.net_billed_paise,
+    appliedPaise: invoice.applied_paise,
+    outstandingPaise: invoice.outstanding_paise,
+    overdueCount: invoice.overdue_count,
+    postedPaymentCount: payment.posted_payment_count,
+    collectedPaise: payment.collected_paise,
+    monthlyPayments: months.results.map((row) => ({ month: row.month, amountPaise: row.amount_paise })),
   };
 }
 
@@ -1444,7 +1482,7 @@ export async function getNextTeacherVoucherNumber(dbFinance, billingYear, billin
   return `${prefix}${String(nextSeq).padStart(4, '0')}`;
 }
 
-export async function createTeacherPaymentBatch(dbFinance, payment) {
+export async function createTeacherPaymentBatch(dbFinance, payment, auditStatement) {
   return await dbFinance.batch([
     dbFinance
       .prepare(
@@ -1470,12 +1508,13 @@ export async function createTeacherPaymentBatch(dbFinance, payment) {
         payment.recordedByUserId,
         payment.createdAt
       ),
+    auditStatement,
   ]);
 }
 
 export async function reverseTeacherPaymentBatch(
   dbFinance,
-  { id, reversedByUserId, reversedAt, reversalReason }
+  { id, reversedByUserId, reversedAt, reversalReason, auditStatement }
 ) {
   return await dbFinance.batch([
     dbFinance
@@ -1488,5 +1527,6 @@ export async function reverseTeacherPaymentBatch(
          WHERE id = ? AND status = 'POSTED'`
       )
       .bind(reversedByUserId, reversedAt, reversalReason, id),
+    auditStatement,
   ]);
 }

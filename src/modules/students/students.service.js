@@ -1,4 +1,4 @@
-import { formatDobPassword, hashPassword } from '@/lib/auth/crypto';
+import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
 import {
@@ -115,11 +115,33 @@ async function resolveStudentLinkedUserId(workerEnv, { userId, loginPhone }) {
  * @param {{ userId: string }} _actorSession
  * @param {Record<string, unknown>} input
  */
-export async function createStudentService(dbStudents, workerEnv, actorSession, input) {
+function studentAudit(db, actorSession, meta, action, entityType, entityId, newValues) {
+  return createAuditOutboxStatement(db, {
+    actorUserId: actorSession?.userId,
+    action,
+    entityType,
+    entityId,
+    newValues,
+    ipAddress: meta?.clientIp,
+    requestId: meta?.requestId,
+  });
+}
+
+export async function createStudentService(dbStudents, workerEnv, actorSession, input, meta = {}) {
   let resolvedUserId = await resolveStudentLinkedUserId(workerEnv, {
     userId: input.userId,
     loginPhone: input.loginPhone,
   });
+
+  if (input.photoFileId) {
+    const fileRow = await dbStudents
+      .prepare('SELECT id FROM file_objects WHERE id = ? LIMIT 1')
+      .bind(input.photoFileId)
+      .first();
+    if (!fileRow) {
+      throw new StudentsServiceError('VALIDATION_ERROR', 'Referenced photo file does not exist.', 400);
+    }
+  }
 
   if (resolvedUserId === undefined && input.autoCreateLogin) {
     const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
@@ -134,34 +156,23 @@ export async function createStudentService(dbStudents, workerEnv, actorSession, 
     const randomSuffix = String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10, '0');
     const syntheticPhone = `+99${Date.now().toString().slice(-6)}${randomSuffix.slice(0, 7)}`;
     const timestampNow = nowIso();
-    const dobPassword = formatDobPassword(input.dateOfBirth);
-    const initialPasswordHash = dobPassword ? await hashPassword(dobPassword) : null;
 
     await dbIdentity.batch([
       dbIdentity
         .prepare(
           `INSERT INTO users (id, phone_normalized, email, is_active, password_hash, created_at, updated_at)
-           VALUES (?, ?, NULL, 1, ?, ?, ?)`
+           VALUES (?, ?, NULL, 1, NULL, ?, ?)`
         )
-        .bind(newUserId, syntheticPhone, initialPasswordHash, timestampNow, timestampNow),
+        .bind(newUserId, syntheticPhone, timestampNow, timestampNow),
       dbIdentity
         .prepare(
           `INSERT INTO user_roles (id, user_id, role_id, created_at)
            VALUES (?, ?, ?, ?)`
         )
         .bind(crypto.randomUUID(), newUserId, studentRole.id, timestampNow),
+      studentAudit(dbIdentity, actorSession, meta, 'CREATE', 'USER', newUserId, { roles: ['STUDENT'] }),
     ]);
     resolvedUserId = newUserId;
-  }
-
-  if (input.photoFileId) {
-    const fileRow = await dbStudents
-      .prepare('SELECT id FROM file_objects WHERE id = ? LIMIT 1')
-      .bind(input.photoFileId)
-      .first();
-    if (!fileRow) {
-      throw new StudentsServiceError('VALIDATION_ERROR', 'Referenced photo file does not exist.', 400);
-    }
   }
 
   const timestamp = nowIso();
@@ -171,6 +182,8 @@ export async function createStudentService(dbStudents, workerEnv, actorSession, 
 
   try {
     await createStudentBatch(dbStudents, {
+      auditStatement: studentAudit(dbStudents, actorSession, meta, 'CREATE', 'STUDENT', studentId,
+        { userId: resolvedUserId ?? null }),
       student: {
         id: studentId,
         ...studentFields,
@@ -190,27 +203,6 @@ export async function createStudentService(dbStudents, workerEnv, actorSession, 
       );
     }
     throw error;
-  }
-
-  if (resolvedUserId && studentFields.dateOfBirth) {
-    try {
-      const dobPassword = formatDobPassword(studentFields.dateOfBirth);
-      if (dobPassword) {
-        const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
-        const initialHash = await hashPassword(dobPassword);
-        await dbIdentity
-          .prepare(
-            `UPDATE users
-             SET password_hash = COALESCE(password_hash, ?),
-                 updated_at = ?
-             WHERE id = ?`
-          )
-          .bind(initialHash, timestamp, resolvedUserId)
-          .run();
-      }
-    } catch {
-      /* Student record is already persisted; login also supports lazy DOB verification. */
-    }
   }
 
   return await findStudentById(dbStudents, studentId);
@@ -265,6 +257,8 @@ export async function updateStudentService(dbStudents, actorSession, studentId, 
     await updateStudentBatch(dbStudents, {
       studentId,
       fields: updateFields,
+      auditStatement: studentAudit(dbStudents, actorSession, meta, 'UPDATE', 'STUDENT', studentId,
+        { changedFields: Object.keys(updateFields) }),
       nowIso: timestamp,
       actorUserId: actorSession?.userId ?? null,
     });
@@ -289,7 +283,8 @@ export async function updateStudentLifecycleService(
   dbStudents,
   actorSession,
   studentId,
-  lifecycleStatus
+  lifecycleStatus,
+  meta
 ) {
   const existing = await findStudentById(dbStudents, studentId);
   if (!existing) {
@@ -301,6 +296,8 @@ export async function updateStudentLifecycleService(
   await updateStudentBatch(dbStudents, {
     studentId,
     fields: { lifecycleStatus },
+    auditStatement: studentAudit(dbStudents, actorSession, meta, 'UPDATE', 'STUDENT', studentId,
+      { lifecycleStatus }),
     nowIso: timestamp,
     actorUserId: actorSession?.userId ?? null,
   });
@@ -355,7 +352,7 @@ async function assertEnrollmentReferences(dbStudents, workerEnv, { studentId, ac
 /**
  * Create a session-scoped enrollment for a student.
  */
-export async function createEnrollmentService(dbStudents, workerEnv, _actorSession, input) {
+export async function createEnrollmentService(dbStudents, workerEnv, actorSession, input, meta) {
   await assertEnrollmentReferences(dbStudents, workerEnv, input);
 
   const timestamp = nowIso();
@@ -363,6 +360,8 @@ export async function createEnrollmentService(dbStudents, workerEnv, _actorSessi
 
   try {
     await createEnrollmentBatch(dbStudents, {
+      auditStatement: studentAudit(dbStudents, actorSession, meta, 'CREATE', 'ENROLLMENT', enrollmentId,
+        { studentId: input.studentId, academicSessionId: input.academicSessionId, classId: input.classId }),
       enrollment: {
         id: enrollmentId,
         ...input,
@@ -388,7 +387,7 @@ export async function createEnrollmentService(dbStudents, workerEnv, _actorSessi
  * Promote a student from their current enrollment into a new academic session/class.
  * Closes the current enrollment (`PROMOTED`/`REPEATED`) and opens the new one atomically.
  */
-export async function promoteEnrollmentService(dbStudents, workerEnv, _actorSession, enrollmentId, input) {
+export async function promoteEnrollmentService(dbStudents, workerEnv, actorSession, enrollmentId, input, meta) {
   const existing = await findEnrollmentById(dbStudents, enrollmentId);
   if (!existing) {
     throw new StudentsServiceError('NOT_FOUND', 'Enrollment not found.', 404);
@@ -406,6 +405,8 @@ export async function promoteEnrollmentService(dbStudents, workerEnv, _actorSess
   try {
     await promoteEnrollmentBatch(dbStudents, {
       enrollmentId,
+      auditStatement: studentAudit(dbStudents, actorSession, meta, 'UPDATE', 'ENROLLMENT', enrollmentId,
+        { newEnrollmentId, academicSessionId: input.academicSessionId, classId: input.classId }),
       closeStatus: input.newStatus === 'REPEATED' ? 'REPEATED' : 'PROMOTED',
       newEnrollment: {
         id: newEnrollmentId,
@@ -438,7 +439,7 @@ export async function promoteEnrollmentService(dbStudents, workerEnv, _actorSess
  * academic session into a target academic session with updated roll numbers.
  * Preserves all historical session data and leaves student login passwords untouched.
  */
-export async function bulkPromoteEnrollmentsService(dbStudents, workerEnv, _actorSession, input, _meta) {
+export async function bulkPromoteEnrollmentsService(dbStudents, workerEnv, actorSession, input, meta) {
   const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
 
   const [sourceSession, targetSession] = await Promise.all([
@@ -590,6 +591,8 @@ export async function bulkPromoteEnrollmentsService(dbStudents, workerEnv, _acto
     return {
       enrollmentId: item.enrollmentId,
       closeStatus,
+      auditStatement: studentAudit(dbStudents, actorSession, meta, 'UPDATE', 'ENROLLMENT', item.enrollmentId,
+        { newEnrollmentId, closeStatus, academicSessionId: input.targetSessionId, classId: item.targetClassId }),
       newEnrollment: {
         id: newEnrollmentId,
         studentId: src.student_id,

@@ -3,7 +3,7 @@ import { GET as getStudentLoginClassesRoute } from '@/app/api/v1/auth/student/cl
 import { POST as studentLoginRoute } from '@/app/api/v1/auth/student/login/route';
 import { POST as createEnrollmentRoute } from '@/app/api/v1/enrollments/route';
 import { GET as getNextRollRoute } from '@/app/api/v1/enrollments/next-roll/route';
-import { POST as resetStudentPasswordRoute } from '@/app/api/v1/students/[id]/password/route';
+import { POST as issueStudentSetupRoute } from '@/app/api/v1/students/[id]/password/route';
 import { POST as createStudentRoute } from '@/app/api/v1/students/route';
 import { hashSessionToken } from '@/lib/auth/crypto';
 import * as bindings from '@/lib/cloudflare/bindings';
@@ -97,115 +97,67 @@ describe('Student Class + Roll Number + Password Auth Integration', () => {
     expect(body.data[0]).toHaveProperty('name');
   });
 
-  it('logs in student with Class + Roll Number + initial DOB password, supports admin reset, and locks after 5 failures', async () => {
-    expect(aaravRoll).not.toBe('');
-
-    // 1. Initial login using student DOB (2011-05-14 -> 14052011)
-    const dobRes = await studentLoginRoute(
+  it('requires verified setup, consumes a code only once, and revokes student sessions on recovery', async () => {
+    const login = (password, setupCode) => studentLoginRoute(
       makeRequest('http://localhost:3000/api/v1/auth/student/login', {
         method: 'POST',
-        body: {
-          classId: CLASS_10_ID,
-          rollNumber: aaravRoll,
-          password: '14052011',
-        },
+        body: { classId: CLASS_10_ID, rollNumber: aaravRoll, password, setupCode },
       })
     );
-    expect(dobRes.status).toBe(200);
-    expect(dobRes.headers.get('set-cookie')).toContain('sms_session=');
-    const dobBody = await dobRes.json();
-    expect(dobBody.data.activeRole).toBe('STUDENT');
-    expect(dobBody.data.profiles.studentId).toBe(STUDENT_AARAV_ID);
-
-    // 2. Admin sets a custom password
-    const resetRes = await resetStudentPasswordRoute(
+    const issue = (identityVerified, token = ADMIN_TOKEN) => issueStudentSetupRoute(
       makeRequest(`http://localhost:3000/api/v1/students/${STUDENT_AARAV_ID}/password`, {
-        method: 'POST',
-        token: ADMIN_TOKEN,
-        body: { password: 'NewSecret123' },
+        method: 'POST', token, body: { identityVerified },
       }),
       { params: Promise.resolve({ id: STUDENT_AARAV_ID }) }
     );
-    expect(resetRes.status).toBe(200);
+    const userId = '11000000-0000-4000-8000-000000000005';
 
-    // Old DOB password now fails
-    const oldFailRes = await studentLoginRoute(
-      makeRequest('http://localhost:3000/api/v1/auth/student/login', {
-        method: 'POST',
-        body: {
-          classId: CLASS_10_ID,
-          rollNumber: aaravRoll,
-          password: '14052011',
-        },
-      })
-    );
-    expect(oldFailRes.status).toBe(401);
+    expect((await login('14052011')).status).toBe(401);
+    expect((await issue(false)).status).toBe(400);
+    expect((await issue(true, '')).status).toBe(401);
 
-    // New custom password succeeds
-    const customOkRes = await studentLoginRoute(
-      makeRequest('http://localhost:3000/api/v1/auth/student/login', {
-        method: 'POST',
-        body: {
-          classId: CLASS_10_ID,
-          rollNumber: aaravRoll,
-          password: 'NewSecret123',
-        },
-      })
-    );
-    expect(customOkRes.status).toBe(200);
+    const issued = await issue(true);
+    expect(issued.status).toBe(200);
+    expect(issued.headers.get('cache-control')).toContain('no-store');
+    const { setupCode } = (await issued.json()).data;
+    const stored = await dbIdentity.prepare(
+      'SELECT password_hash, student_setup_hash FROM users WHERE id = ?'
+    ).bind(userId).first();
+    expect(stored.password_hash).toBeNull();
+    expect(stored.student_setup_hash).toBe(await hashSessionToken(setupCode));
 
-    // 3. 5 consecutive failures lock the account (429)
-    for (let i = 0; i < 5; i++) {
-      const failRes = await studentLoginRoute(
-        makeRequest('http://localhost:3000/api/v1/auth/student/login', {
-          method: 'POST',
-          body: {
-            classId: CLASS_10_ID,
-            rollNumber: aaravRoll,
-            password: 'WrongPassword',
-          },
-        })
-      );
-      expect(failRes.status).toBe(401);
+    const password = 'StudentFixturePass#2026';
+    const attempts = await Promise.all([login(password, setupCode), login(password, setupCode)]);
+    expect(attempts.map((response) => response.status).sort()).toEqual([200, 401]);
+    const activated = attempts.find((response) => response.ok);
+    expect(activated.headers.get('set-cookie')).toContain('sms_session=');
+    expect((await activated.json()).data.profiles.studentId).toBe(STUDENT_AARAV_ID);
+    expect((await login(password)).status).toBe(200);
+
+    const recovery = await issue(true);
+    expect(recovery.status).toBe(200);
+    const sessionCount = await dbIdentity.prepare(
+      "SELECT COUNT(*) AS total FROM sessions WHERE user_id = ? AND active_role = 'STUDENT' AND revoked_at IS NULL"
+    ).bind(userId).first();
+    expect(sessionCount.total).toBe(0);
+    expect((await login(password)).status).toBe(401);
+
+    const { setupCode: expiredCode } = (await recovery.json()).data;
+    await dbIdentity.prepare('UPDATE users SET student_setup_expires_at = ? WHERE id = ?')
+      .bind('2000-01-01T00:00:00.000Z', userId).run();
+    expect((await login(password, expiredCode)).status).toBe(401);
+
+    const reissued = await issue(true);
+    const { setupCode: recoveryCode } = (await reissued.json()).data;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await login(password, 'x'.repeat(43))).status).toBe(401);
     }
-
-    const lockedRes = await studentLoginRoute(
-      makeRequest('http://localhost:3000/api/v1/auth/student/login', {
-        method: 'POST',
-        body: {
-          classId: CLASS_10_ID,
-          rollNumber: aaravRoll,
-          password: 'NewSecret123',
-        },
-      })
-    );
-    expect(lockedRes.status).toBe(429);
-
-    // 4. Admin resetToDob clears lockout and restores DOB password
-    const resetDobRes = await resetStudentPasswordRoute(
-      makeRequest(`http://localhost:3000/api/v1/students/${STUDENT_AARAV_ID}/password`, {
-        method: 'POST',
-        token: ADMIN_TOKEN,
-        body: { resetToDob: true },
-      }),
-      { params: Promise.resolve({ id: STUDENT_AARAV_ID }) }
-    );
-    expect(resetDobRes.status).toBe(200);
-
-    const restoredRes = await studentLoginRoute(
-      makeRequest('http://localhost:3000/api/v1/auth/student/login', {
-        method: 'POST',
-        body: {
-          classId: CLASS_10_ID,
-          rollNumber: aaravRoll,
-          password: '14052011',
-        },
-      })
-    );
-    expect(restoredRes.status).toBe(200);
+    expect((await login(password, recoveryCode)).status).toBe(429);
+    const { setupCode: unlockedCode } = (await (await issue(true)).json()).data;
+    expect((await login('NewStudentFixturePassword!', unlockedCode)).status).toBe(200);
   });
 
-  it('auto-computes next serial roll number and provisions STUDENT login with DOB password on registration', async () => {
+  it('auto-computes next serial roll number and provisions a student account that requires setup', async () => {
     const activeSessionId = '16000000-0000-4000-8000-000000000002';
     const class11Id = '17000000-0000-4000-8000-000000000003';
 
@@ -265,7 +217,6 @@ describe('Student Class + Roll Number + Password Auth Integration', () => {
     );
     expect((await nextRoll2Res.json()).data.nextRollNumber).toBe('2');
 
-    // Newly registered student can immediately log in with Class + Roll '1' + DOB (DDMMYYYY)
     const loginRes = await studentLoginRoute(
       makeRequest('http://localhost:3000/api/v1/auth/student/login', {
         method: 'POST',
@@ -276,8 +227,22 @@ describe('Student Class + Roll Number + Password Auth Integration', () => {
         },
       })
     );
-    expect(loginRes.status).toBe(200);
-    const loginBody = await loginRes.json();
-    expect(loginBody.data.profiles.studentId).toBe(createdStudent.id);
+    expect(loginRes.status).toBe(401);
+    const setupRes = await issueStudentSetupRoute(
+      makeRequest(`http://localhost:3000/api/v1/students/${createdStudent.id}/password`, {
+        method: 'POST', token: ADMIN_TOKEN, body: { identityVerified: true },
+      }),
+      { params: Promise.resolve({ id: createdStudent.id }) }
+    );
+    expect(setupRes.status).toBe(200);
+    const { setupCode } = (await setupRes.json()).data;
+    const activated = await studentLoginRoute(
+      makeRequest('http://localhost:3000/api/v1/auth/student/login', {
+        method: 'POST',
+        body: { classId: class11Id, rollNumber: nextRoll, password: 'NewRegistrationFixture!', setupCode },
+      })
+    );
+    expect(activated.status).toBe(200);
+    expect((await activated.json()).data.profiles.studentId).toBe(createdStudent.id);
   });
 });

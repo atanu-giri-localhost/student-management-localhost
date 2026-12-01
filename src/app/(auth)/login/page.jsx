@@ -50,6 +50,8 @@ function LoginFormContent() {
   const [classId, setClassId] = useState('');
   const [rollNumber, setRollNumber] = useState('');
   const [password, setPassword] = useState('');
+  const [settingUp, setSettingUp] = useState(false);
+  const [setupCode, setSetupCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -146,6 +148,7 @@ function LoginFormContent() {
             classId,
             rollNumber: rollNumber.trim(),
             password,
+            ...(settingUp ? { setupCode: setupCode.trim() } : {}),
           }),
         });
         const payload = await response.json().catch(() => ({}));
@@ -427,28 +430,40 @@ function LoginFormContent() {
                             />
                           </div>
 
+                          {settingUp ? (
+                            <div className="space-y-1.5">
+                              <Label htmlFor="student-setup-code" required>Setup code</Label>
+                              <Input id="student-setup-code" type="password" autoComplete="one-time-code"
+                                value={setupCode} onChange={(event) => setSetupCode(event.target.value)} required />
+                              <p className="text-xs text-fk-muted">Ask the institute office for a one-time code.</p>
+                            </div>
+                          ) : null}
                           <div className="space-y-1.5">
-                            <Label htmlFor="student-password" required>
-                              Password
-                            </Label>
+                            <Label htmlFor="student-password" required>{settingUp ? 'New password' : 'Password'}</Label>
                             <Input
                               id="student-password"
                               type="password"
-                              autoComplete="current-password"
-                              placeholder="Enter your password"
+                              autoComplete={settingUp ? 'new-password' : 'current-password'}
+                              minLength={settingUp ? 12 : undefined}
+                              maxLength={128}
                               value={password}
                               onChange={(event) => setPassword(event.target.value)}
                               hasError={Boolean(errorMsg)}
-                              aria-describedby="student-password-help"
                               required
                             />
-                            <p id="student-password-help" className="text-xs text-fk-muted ">
-                              Initial password is your Date of Birth (DDMMYYYY).
-                            </p>
+                            {settingUp ? <p className="text-xs text-fk-muted">Use at least 12 characters.</p> : null}
                           </div>
 
                           <Button type="submit" disabled={submitting || !classId} className="w-full">
-                            {submitting ? 'Signing in...' : 'Sign in as Student'}
+                            {submitting ? 'Please wait…' : settingUp ? 'Set Password and Sign In' : 'Sign in as Student'}
+                          </Button>
+                          <Button type="button" variant="ghost" disabled={submitting} className="w-full" onClick={() => {
+                            setSettingUp(!settingUp);
+                            setSetupCode('');
+                            setPassword('');
+                            setErrorMsg('');
+                          }}>
+                            {settingUp ? 'Back to sign in' : 'Set up or recover account'}
                           </Button>
                         </>
                       ) : (

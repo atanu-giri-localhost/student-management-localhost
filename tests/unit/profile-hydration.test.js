@@ -19,6 +19,9 @@ describe('cross-D1 profile hydration', () => {
       parentProfileId: null,
       teacherProfileId: null,
       studentId: null,
+      parentFullName: null,
+      teacherFullName: null,
+      studentFullName: null,
     });
     expect(spyStudents.prepare).not.toHaveBeenCalled();
     expect(spyAcademics.prepare).not.toHaveBeenCalled();
@@ -29,14 +32,16 @@ describe('cross-D1 profile hydration', () => {
       prepare: (sql) => ({
         bind: () => ({
           first: async () =>
-            sql.includes('parent_profiles') ? { id: 'pp_1' } : { id: 'st_1' },
+            sql.includes('parent_profiles')
+              ? { id: 'pp_1', full_name: 'Parent One' }
+              : { id: 'st_1', full_name: 'Student One' },
         }),
       }),
     };
     const mockAcademics = {
       prepare: () => ({
         bind: () => ({
-          first: async () => ({ id: 'tp_1' }),
+          first: async () => ({ id: 'tp_1', full_name: 'Teacher One' }),
         }),
       }),
     };
@@ -53,6 +58,9 @@ describe('cross-D1 profile hydration', () => {
       parentProfileId: 'pp_1',
       teacherProfileId: 'tp_1',
       studentId: 'st_1',
+      parentFullName: 'Parent One',
+      teacherFullName: 'Teacher One',
+      studentFullName: 'Student One',
     });
   });
 
@@ -74,6 +82,9 @@ describe('cross-D1 profile hydration', () => {
       parentProfileId: null,
       teacherProfileId: null,
       studentId: null,
+      parentFullName: null,
+      teacherFullName: null,
+      studentFullName: null,
     });
   });
 });

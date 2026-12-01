@@ -152,7 +152,7 @@ export async function listVerifiedChildrenForParent(dbStudents, parentProfileId)
   }));
 }
 
-export async function createParentBatch(dbStudents, { parent }) {
+export async function createParentBatch(dbStudents, { parent, auditStatement }) {
   return await dbStudents.batch([
     dbStudents
       .prepare(
@@ -169,10 +169,11 @@ export async function createParentBatch(dbStudents, { parent }) {
         parent.relationshipType,
         parent.createdAt
       ),
+    auditStatement,
   ]);
 }
 
-export async function updateParentBatch(dbStudents, { parentId, fields }) {
+export async function updateParentBatch(dbStudents, { parentId, fields, auditStatement }) {
   const columnMap = {
     fullName: 'full_name',
     phoneNormalized: 'phone_normalized',
@@ -192,10 +193,11 @@ export async function updateParentBatch(dbStudents, { parentId, fields }) {
 
   return await dbStudents.batch([
     dbStudents.prepare(`UPDATE parent_profiles SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
+    auditStatement,
   ]);
 }
 
-export async function linkParentStudentBatch(dbStudents, { link }) {
+export async function linkParentStudentBatch(dbStudents, { link, auditStatement }) {
   return await dbStudents.batch([
     dbStudents
       .prepare(
@@ -211,20 +213,22 @@ export async function linkParentStudentBatch(dbStudents, { link }) {
         link.verificationStatus,
         link.createdAt
       ),
+    auditStatement,
   ]);
 }
 
-export async function unlinkParentStudentBatch(dbStudents, { parentProfileId, studentId }) {
+export async function unlinkParentStudentBatch(dbStudents, { parentProfileId, studentId, auditStatement }) {
   return await dbStudents.batch([
     dbStudents
       .prepare('DELETE FROM parent_students WHERE parent_profile_id = ? AND student_id = ?')
       .bind(parentProfileId, studentId),
+    auditStatement,
   ]);
 }
 
 export async function updateParentStudentLinkBatch(
   dbStudents,
-  { parentProfileId, studentId, isPrimaryInt, verificationStatus }
+  { parentProfileId, studentId, isPrimaryInt, verificationStatus, auditStatement }
 ) {
   return await dbStudents.batch([
     dbStudents
@@ -234,5 +238,6 @@ export async function updateParentStudentLinkBatch(
          WHERE parent_profile_id = ? AND student_id = ?`
       )
       .bind(isPrimaryInt, verificationStatus, parentProfileId, studentId),
+    auditStatement,
   ]);
 }

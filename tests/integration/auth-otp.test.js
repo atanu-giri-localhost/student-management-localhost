@@ -288,6 +288,9 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
       parentProfileId: null,
       teacherProfileId: '1b000000-0000-4000-8000-000000000001',
       studentId: null,
+      studentFullName: null,
+      teacherFullName: 'Fixture Class Teacher',
+      parentFullName: null,
     });
 
     const parentProfiles = await hydrateUserProfiles(testEnv, {
@@ -298,6 +301,9 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
       parentProfileId: '13000000-0000-4000-8000-000000000001',
       teacherProfileId: null,
       studentId: null,
+      studentFullName: null,
+      teacherFullName: null,
+      parentFullName: 'Fixture Guardian',
     });
 
     // Degraded DB_STUDENTS / DB_ACADEMICS returns null profile IDs without breaking identity
@@ -310,6 +316,9 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
       parentProfileId: null,
       teacherProfileId: null,
       studentId: null,
+      parentFullName: null,
+      teacherFullName: null,
+      studentFullName: null,
     });
   });
 

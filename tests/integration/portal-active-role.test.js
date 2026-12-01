@@ -258,9 +258,9 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
 
     const hydratedUser = await getUserByIdService(identityDb, multiUser.id, testEnv);
     expect(hydratedUser.profiles).toEqual({
-      studentId: multiStudent.id,
-      teacherProfileId: multiTeacher.id,
-      parentProfileId: multiParent.id,
+      studentId: multiStudent.id, studentFullName: 'All Five Roles User',
+      teacherProfileId: multiTeacher.id, teacherFullName: 'All Five Roles User',
+      parentProfileId: multiParent.id, parentFullName: 'All Five Roles User',
     });
 
     // Duplicate domain profile for the same loginPhone still fails cleanly with 409 CONFLICT
@@ -363,9 +363,9 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
       'STUDENT',
     ]);
     expect(verified.session.profiles).toEqual({
-      studentId: multiStudent.id,
-      teacherProfileId: null,
-      parentProfileId: null,
+      studentId: multiStudent.id, studentFullName: 'All Five Roles User',
+      teacherProfileId: null, teacherFullName: null,
+      parentProfileId: null, parentFullName: null,
     });
 
     const sessionRow = await identityDb
@@ -391,9 +391,9 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
       'STUDENT',
     ]);
     expect(auth.session.profiles).toEqual({
-      studentId: multiStudent.id,
-      teacherProfileId: null,
-      parentProfileId: null,
+      studentId: multiStudent.id, studentFullName: 'All Five Roles User',
+      teacherProfileId: null, teacherFullName: null,
+      parentProfileId: null, parentFullName: null,
     });
 
     // Student Fee Wall and privilege isolation while activeRole === 'STUDENT'
@@ -465,9 +465,9 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
     expect(teacherAuth.session.activeRole).toBe('TEACHER');
     expect(teacherAuth.session.roles).toEqual(['TEACHER']);
     expect(teacherAuth.session.profiles).toEqual({
-      studentId: null,
-      teacherProfileId: multiTeacher.id,
-      parentProfileId: null,
+      studentId: null, studentFullName: null,
+      teacherProfileId: multiTeacher.id, teacherFullName: 'All Five Roles User',
+      parentProfileId: null, parentFullName: null,
     });
     expect(assertCanManageFinance(teacherAuth.session)?.status).toBe(403);
     expect(
@@ -504,9 +504,9 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
     expect(parentAuth.session.activeRole).toBe('PARENT');
     expect(parentAuth.session.roles).toEqual(['PARENT']);
     expect(parentAuth.session.profiles).toEqual({
-      studentId: null,
-      teacherProfileId: null,
-      parentProfileId: multiParent.id,
+      studentId: null, studentFullName: null,
+      teacherProfileId: null, teacherFullName: null,
+      parentProfileId: multiParent.id, parentFullName: 'All Five Roles User',
     });
     expect(assertIsAuthenticatedParent(parentAuth.session)).toBeNull();
     expect(assertCanManageFinance(parentAuth.session)?.status).toBe(403);
@@ -551,9 +551,9 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
     expect(adminAuth.session.activeRole).toBe('COACHING_ADMIN');
     expect(adminAuth.session.roles).toEqual(['COACHING_ADMIN']);
     expect(adminAuth.session.profiles).toEqual({
-      studentId: null,
-      teacherProfileId: null,
-      parentProfileId: null,
+      studentId: null, studentFullName: null,
+      teacherProfileId: null, teacherFullName: null,
+      parentProfileId: null, parentFullName: null,
     });
     expect(assertCanManageFinance(adminAuth.session)).toBeNull();
     expect(assertCanReversePayment(adminAuth.session)?.status).toBe(403);
@@ -586,9 +586,9 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
     expect(superAuth.session.activeRole).toBe('SUPER_ADMIN');
     expect(superAuth.session.roles).toEqual(['SUPER_ADMIN']);
     expect(superAuth.session.profiles).toEqual({
-      studentId: null,
-      teacherProfileId: null,
-      parentProfileId: null,
+      studentId: null, studentFullName: null,
+      teacherProfileId: null, teacherFullName: null,
+      parentProfileId: null, parentFullName: null,
     });
     expect(assertCanManageUsers(superAuth.session)).toBeNull();
     expect(assertCanRevokeSessions(superAuth.session)).toBeNull();
@@ -742,9 +742,9 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
     expect(switchedToTeacher.activeRole).toBe('TEACHER');
     expect(switchedToTeacher.roles).toEqual(['TEACHER']);
     expect(switchedToTeacher.profiles).toEqual({
-      studentId: null,
-      teacherProfileId: multiTeacher.id,
-      parentProfileId: null,
+      studentId: null, studentFullName: null,
+      teacherProfileId: multiTeacher.id, teacherFullName: 'All Five Roles User',
+      parentProfileId: null, parentFullName: null,
     });
 
     const dbAfterTeacher = await identityDb
@@ -760,22 +760,22 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
         {
           portal: 'parent',
           expectedRole: 'PARENT',
-          expectedProfiles: { studentId: null, teacherProfileId: null, parentProfileId: multiParent.id },
+          expectedProfiles: { studentId: null, studentFullName: null, teacherProfileId: null, teacherFullName: null, parentProfileId: multiParent.id, parentFullName: 'All Five Roles User' },
         },
         {
           portal: 'admin',
           expectedRole: 'COACHING_ADMIN',
-          expectedProfiles: { studentId: null, teacherProfileId: null, parentProfileId: null },
+          expectedProfiles: { studentId: null, studentFullName: null, teacherProfileId: null, teacherFullName: null, parentProfileId: null, parentFullName: null },
         },
         {
           portal: 'super_admin',
           expectedRole: 'SUPER_ADMIN',
-          expectedProfiles: { studentId: null, teacherProfileId: null, parentProfileId: null },
+          expectedProfiles: { studentId: null, studentFullName: null, teacherProfileId: null, teacherFullName: null, parentProfileId: null, parentFullName: null },
         },
         {
           portal: 'student',
           expectedRole: 'STUDENT',
-          expectedProfiles: { studentId: multiStudent.id, teacherProfileId: null, parentProfileId: null },
+          expectedProfiles: { studentId: multiStudent.id, studentFullName: 'All Five Roles User', teacherProfileId: null, teacherFullName: null, parentProfileId: null, parentFullName: null },
         },
       ];
 

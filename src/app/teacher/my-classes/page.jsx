@@ -10,7 +10,7 @@ import { PortalShell } from '@/components/layout/portal-shell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
-import { hasAnyRole } from '@/lib/portals';
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 export default function TeacherMyClassesPage() {
   const {
@@ -72,7 +72,7 @@ export default function TeacherMyClassesPage() {
         roleLabel="Teacher"
         pageTitle="My Classes"
         activePath="/teacher/my-classes"
-        userLabel={sessionData.user.phoneNormalized}
+        userLabel={getSessionDisplayName(sessionData)}
         onLogout={handleLogout}
         assignedRoles={sessionData.assignedRoles}
         activeRole={sessionData.activeRole}
@@ -98,7 +98,7 @@ export default function TeacherMyClassesPage() {
       roleLabel="Teacher"
       pageTitle="My Classes"
       activePath="/teacher/my-classes"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
       activeRole={sessionData.activeRole}

@@ -255,7 +255,7 @@ export async function findStudentById(dbStudents, studentId) {
 /**
  * Atomically insert a student record in `DB_STUDENTS`.
  */
-export async function createStudentBatch(dbStudents, { student }) {
+export async function createStudentBatch(dbStudents, { student, auditStatement }) {
   return await dbStudents.batch([
     dbStudents
       .prepare(
@@ -285,13 +285,14 @@ export async function createStudentBatch(dbStudents, { student }) {
         student.updatedAt,
         student.updatedBy ?? null
       ),
+    auditStatement,
   ]);
 }
 
 /**
  * Atomically update student fields in `DB_STUDENTS`.
  */
-export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso, actorUserId }) {
+export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso, actorUserId, auditStatement }) {
   const columnMap = {
     userId: 'user_id',
     fullName: 'full_name',
@@ -324,6 +325,7 @@ export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso
 
   return await dbStudents.batch([
     dbStudents.prepare(`UPDATE students SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
+    auditStatement,
   ]);
 }
 
@@ -420,7 +422,7 @@ export async function findEnrollmentById(dbStudents, enrollmentId) {
 /**
  * Atomically insert an enrollment in `DB_STUDENTS`.
  */
-export async function createEnrollmentBatch(dbStudents, { enrollment }) {
+export async function createEnrollmentBatch(dbStudents, { enrollment, auditStatement }) {
   return await dbStudents.batch([
     dbStudents
       .prepare(
@@ -440,13 +442,14 @@ export async function createEnrollmentBatch(dbStudents, { enrollment }) {
         enrollment.endDate ?? null,
         enrollment.createdAt
       ),
+    auditStatement,
   ]);
 }
 
 /**
  * Atomically close the current enrollment and open a new session enrollment (promotion).
  */
-export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeStatus, newEnrollment }) {
+export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeStatus, newEnrollment, auditStatement }) {
   return await dbStudents.batch([
     dbStudents
       .prepare(
@@ -473,6 +476,7 @@ export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeSt
         newEnrollment.endDate ?? null,
         newEnrollment.createdAt
       ),
+    auditStatement,
   ]);
 }
 
@@ -484,7 +488,7 @@ export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeSt
  * @param {Array<{ enrollmentId: string, closeStatus: string, newEnrollment: object, auditStatement: object }>} operations
  */
 export async function bulkPromoteEnrollmentsBatch(dbStudents, operations) {
-  const CHUNK_ITEMS = 100; // 100 * 2 = 200 statements per D1 batch (<= 250)
+  const CHUNK_ITEMS = 80; // 80 * 3 = 240 statements per D1 batch
   for (let i = 0; i < operations.length; i += CHUNK_ITEMS) {
     const chunk = operations.slice(i, i + CHUNK_ITEMS);
     const statements = [];
@@ -514,9 +518,22 @@ export async function bulkPromoteEnrollmentsBatch(dbStudents, operations) {
             op.newEnrollment.startDate,
             op.newEnrollment.endDate ?? null,
             op.newEnrollment.createdAt
-          )
+          ),
+        op.auditStatement
       );
     }
     await dbStudents.batch(statements);
   }
+}
+
+/** Count students by their class in one academic session and their current lifecycle status. */
+export async function getClassStrengthBySession(dbStudents, academicSessionId) {
+  const { results } = await dbStudents.prepare(
+    `SELECT e.class_id, s.lifecycle_status, COUNT(*) AS total
+     FROM enrollments e
+     INNER JOIN students s ON s.id = e.student_id
+     WHERE e.academic_session_id = ?
+     GROUP BY e.class_id, s.lifecycle_status`
+  ).bind(academicSessionId).all();
+  return results.map((row) => ({ classId: row.class_id, status: row.lifecycle_status, total: row.total }));
 }

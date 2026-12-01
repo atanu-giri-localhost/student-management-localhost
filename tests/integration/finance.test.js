@@ -594,6 +594,25 @@ describe('Phase B8 Finance Multi-D1 Integration', () => {
     );
     expect(parentPayRes.status).toBe(200);
 
+    const { data: parentPayments } = await parentPayRes.json();
+    const receipt = parentPayments.find((payment) => payment.receipt)?.receipt;
+    expect(receipt).toMatchObject({ receiptNumber: 'REC-202611-0001', status: 'ISSUED' });
+    const parentReceipt = await getReceiptRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/receipts/${receipt.id}`, { token: PARENT_TOKEN }),
+      { params: Promise.resolve({ id: receipt.id }) }
+    );
+    expect(parentReceipt.status).toBe(200);
+    expect((await parentReceipt.json()).data.allocations).toEqual([
+      expect.objectContaining({ invoiceNumber: 'INV-202611-0001', allocatedAmountPaise: 360000 }),
+    ]);
+    const otherReceiptId = '2f000000-0000-4000-8000-000000000002';
+    const otherReceipt = await getReceiptRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/receipts/${otherReceiptId}`, { token: PARENT_TOKEN }),
+      { params: Promise.resolve({ id: otherReceiptId }) }
+    );
+    expect(otherReceipt.status).toBe(403);
+
+
     const parentMutateRes = await createPaymentRoute(
       makeRequest('http://localhost:3000/api/v1/finance/payments', {
         method: 'POST',
@@ -607,6 +626,33 @@ describe('Phase B8 Finance Multi-D1 Integration', () => {
       })
     );
     expect(parentMutateRes.status).toBe(403);
+  });
+
+  it('keeps outstanding amounts invoice-scoped in the parent fee statement', async () => {
+    const db = ctx.dbs[D1_BINDINGS.FINANCE];
+    const amount = 10000;
+    const timestamp = '2026-12-01T00:00:00.000Z';
+    await db.batch([
+      db.prepare(
+        `INSERT INTO invoices (id, invoice_number, student_id, enrollment_id, billing_month,
+          billing_year, invoice_type, total_amount_paise, due_date, created_at)
+          VALUES (?, 'INV-BALANCE-FIXTURE', ?, ?, 12, 2026, 'COMBINED', ?, '2026-12-10', ?)`
+      ).bind(crypto.randomUUID(), SEED_STUDENT_AARAV, SEED_ENROLLMENT_AARAV_10, amount, timestamp),
+      db.prepare(
+        `INSERT INTO fee_adjustments (id, student_id, enrollment_id, invoice_id,
+          adjustment_type, amount_paise, reason, approved_by_user_id, created_at)
+          VALUES (?, ?, ?, ?, 'WAIVER', ?, 'Fixture waiver', ?, ?)`
+      ).bind(crypto.randomUUID(), SEED_STUDENT_AARAV, SEED_ENROLLMENT_AARAV_10,
+        SEED_INVOICE_AARAV, -amount, '11000000-0000-4000-8000-000000000001', timestamp),
+    ]);
+    const balance = await getStudentBalanceRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/students/${SEED_STUDENT_AARAV}/balance`, { token: PARENT_TOKEN }),
+      { params: Promise.resolve({ studentId: SEED_STUDENT_AARAV }) }
+    );
+    expect(balance.status).toBe(200);
+    expect((await balance.json()).data).toMatchObject({
+      netPayablePaise: 360000, totalPaidPaise: 360000, outstandingPaise: amount,
+    });
   });
 
   it('fails closed when DB_FINANCE or DB_STUDENTS binding is unavailable', async () => {
@@ -629,4 +675,93 @@ describe('Phase B8 Finance Multi-D1 Integration', () => {
     );
     expect(noStudentsRes.status).toBe(503);
   });
+  it('enforces invoice and payment ceilings during simultaneous writes and reversals', async () => {
+    const dbFinance = ctx.dbs[D1_BINDINGS.FINANCE];
+    const invoiceIds = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    const timestamp = new Date().toISOString();
+    await dbFinance.batch(invoiceIds.map((id, index) => dbFinance.prepare(
+      `INSERT INTO invoices (
+         id, invoice_number, student_id, enrollment_id, billing_month, billing_year,
+         invoice_type, total_amount_paise, due_date, created_at
+       ) VALUES (?, ?, ?, ?, ?, 2027, 'COMBINED', 10000, '2027-12-10', ?)`
+    ).bind(id, `INV-CONCURRENCY-${index}`, SEED_STUDENT_DIYA, SEED_ENROLLMENT_DIYA_09, index + 1, timestamp)));
+
+    const postPayment = (allocations) => createPaymentRoute(makeRequest(
+      'http://localhost:3000/api/v1/finance/payments', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          amountPaidPaise: 10000,
+          paymentMethod: 'CASH',
+          paymentDate: '2027-12-01',
+          allocations,
+          issueReceipt: true,
+          idempotencyKey: crypto.randomUUID(),
+        },
+      }
+    ));
+    const allocate = (invoiceId) => ({ invoiceId, allocatedAmountPaise: 7000 });
+    const concurrentPayments = await Promise.all([
+      postPayment([allocate(invoiceIds[0])]),
+      postPayment([allocate(invoiceIds[0])]),
+    ]);
+    expect(concurrentPayments.map((result) => result.status).sort()).toEqual([201, 409]);
+    const { payment } = (await concurrentPayments.find((result) => result.ok).json()).data;
+
+    async function statusFor(invoiceId) {
+      return dbFinance.prepare('SELECT status FROM invoices WHERE id = ?').bind(invoiceId).first('status');
+    }
+    expect(await statusFor(invoiceIds[0])).toBe('PARTIALLY_PAID');
+    const posted = await dbFinance.prepare(
+      "SELECT COUNT(*) AS total FROM payments WHERE payment_date = '2027-12-01'"
+    ).first('total');
+    expect(posted).toBe(1);
+    expect(await dbFinance.prepare(
+      "SELECT COUNT(*) AS total FROM audit_outbox WHERE action = 'ALLOCATION' AND entity_type = 'PAYMENT' AND entity_id = ?"
+    ).bind(payment.id).first('total')).toBe(1);
+
+
+    const receipt = payment.receipt;
+    const reverse = () => createReversalRoute(makeRequest(
+      'http://localhost:3000/api/v1/finance/reversals', {
+        method: 'POST',
+        token: SUPER_ADMIN_TOKEN,
+        body: { paymentId: payment.id, reason: 'Concurrent reversal fixture' },
+      }
+    ));
+    const reversals = await Promise.all([reverse(), reverse()]);
+    expect(reversals.map((result) => result.status).sort()).toEqual([201, 409]);
+    expect(await statusFor(invoiceIds[0])).toBe('UNPAID');
+    expect(await dbFinance.prepare('SELECT status FROM receipts WHERE id = ?')
+      .bind(receipt.id).first('status')).toBe('VOIDED');
+    expect(await dbFinance.prepare('SELECT COUNT(*) AS total FROM payment_allocations WHERE payment_id = ?')
+      .bind(payment.id).first('total')).toBe(1);
+    expect(await dbFinance.prepare(
+      "SELECT COUNT(*) AS total FROM audit_outbox WHERE action = 'REVERSAL' AND entity_id = ?"
+    ).bind(payment.id).first('total')).toBe(1);
+
+
+    const unallocated = (await (await postPayment([])).json()).data.payment;
+    const concurrentAllocations = await Promise.all(invoiceIds.slice(1).map((invoiceId) =>
+      createAllocationRoute(makeRequest('http://localhost:3000/api/v1/finance/allocations', {
+        method: 'POST',
+        body: { paymentId: unallocated.id, ...allocate(invoiceId) },
+      }))
+    ));
+    expect(concurrentAllocations.map((result) => result.status).sort()).toEqual([201, 409]);
+    expect(await dbFinance.prepare(
+      'SELECT SUM(allocated_amount_paise) AS total FROM payment_allocations WHERE payment_id = ?'
+    ).bind(unallocated.id).first('total')).toBe(7000);
+
+    const otherInvoice = await dbFinance.prepare(
+      "SELECT id FROM invoices WHERE id IN (?, ?) AND status = 'UNPAID'"
+    ).bind(...invoiceIds.slice(1)).first('id');
+    const insertAllocation = (paymentId, invoiceId) => dbFinance.prepare(
+      'INSERT INTO payment_allocations (id, payment_id, invoice_id, allocated_amount_paise, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).bind(crypto.randomUUID(), paymentId, invoiceId, 7000, timestamp).run();
+    await expect(insertAllocation(unallocated.id, otherInvoice)).rejects.toThrow('ALLOCATION_EXCEEDS_PAYMENT');
+    await expect(insertAllocation(payment.id, otherInvoice)).rejects.toThrow('ALLOCATION_PAYMENT_UNAVAILABLE');
+
+  });
+
 });

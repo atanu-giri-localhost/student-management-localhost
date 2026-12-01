@@ -1,212 +1,45 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { DailyRegister } from '@/components/attendance/daily-register';
+import { PeriodRegister } from '@/components/attendance/period-register';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { DailyRegister } from '@/components/attendance/daily-register';
-import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
+import { ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { useApiList } from '@/lib/auth/use-api-list';
+import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { useSession } from '@/lib/auth/use-session';
+import { todayIsoDate } from '@/lib/dates/format';
 import { apiFetch } from '@/lib/http/api-client';
-import { hasAnyRole } from '@/lib/portals';
-
-const TODAY = new Date().toISOString().slice(0, 10);
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 export default function TeacherAttendancePage() {
   const {
-    sessionData,
-    loading,
-    errorMsg,
-    handleRetry,
-    handleLogout,
+    sessionData, loading, errorMsg, handleRetry, handleLogout, switchPortal, switchingPortal,
   } = useSession({ portalKey: 'teacher' });
-
   const isAuthorized = hasAnyRole(sessionData, ['TEACHER']);
-
-  const [assignments, setAssignments] = useState([]);
-  const [assignmentsLoading, setAssignmentsLoading] = useState(true);
-  const [assignmentsError, setAssignmentsError] = useState('');
-  const [selectedKey, setSelectedKey] = useState('');
-  const [attendanceDate, setAttendanceDate] = useState(TODAY);
-
-  const [students, setStudents] = useState([]);
-  const [register, setRegister] = useState(null);
-  const [dataLoading, setDataLoading] = useState(false);
-  const [dataError, setDataError] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!isAuthorized) return undefined;
-    let cancelled = false;
-    apiFetch('/api/v1/teachers/me/assignments')
-      .then((res) => {
-        if (cancelled) return;
-        const rows = Array.isArray(res?.data) ? res.data : [];
-        setAssignments(rows);
-        setAssignmentsError('');
-        if (rows.length > 0) {
-          setSelectedKey((prev) => prev || rows[0].id);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) setAssignmentsError(err?.message || 'Unable to load assignments.');
-      })
-      .finally(() => {
-        if (!cancelled) setAssignmentsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthorized]);
-
-  const selected = useMemo(
-    () => assignments.find((a) => a.id === selectedKey) || null,
-    [assignments, selectedKey]
-  );
-
-  const classId = selected?.classId || '';
-  const academicSessionId = selected?.academicSessionId || '';
-
-  useEffect(() => {
-    if (!classId || !academicSessionId) return undefined;
-
-    let cancelled = false;
-
-    async function load() {
-      setDataLoading(true);
-      setDataError('');
-      try {
-        const rosterRes = await apiFetch(
-          `/api/v1/teachers/me/classes/${encodeURIComponent(classId)}/roster?academicSessionId=${encodeURIComponent(academicSessionId)}&pageSize=100`
-        );
-        const rosterRows = Array.isArray(rosterRes?.data) ? rosterRes.data : [];
-        const roster = rosterRows.map((r) => ({
-          id: r.enrollmentId,
-          roll: r.rollNumber ?? null,
-          name: r.fullName || 'Student',
-          admissionNumber: r.admissionNumber || null,
-          photoUrl: r.photoFileId ? `/api/v1/files/${r.photoFileId}` : null,
-        }));
-
-        const regRes = await apiFetch(
-          `/api/v1/attendance/daily/registers?academicSessionId=${encodeURIComponent(academicSessionId)}&classId=${encodeURIComponent(classId)}&fromDate=${attendanceDate}&toDate=${attendanceDate}`
-        );
-        const existing = Array.isArray(regRes?.data) ? (regRes.data[0] ?? null) : null;
-
-        if (cancelled) return;
-        setStudents(roster);
-        if (existing?.id) {
-          const detail = await apiFetch(`/api/v1/attendance/daily/registers/${existing.id}`);
-          if (!cancelled) setRegister(detail?.data ?? existing);
-        } else {
-          setRegister(null);
-        }
-      } catch (err) {
-        if (!cancelled) setDataError(err?.message || 'Unable to load attendance data.');
-      } finally {
-        if (!cancelled) setDataLoading(false);
-      }
-    }
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [classId, academicSessionId, selectedKey, attendanceDate]);
-
-  async function handleCreateRegister() {
-    if (!selected) return;
-    setSaving(true);
-    setDataError('');
-    try {
-      const res = await apiFetch('/api/v1/attendance/daily/registers', {
-        method: 'POST',
-        body: {
-          academicSessionId: selected.academicSessionId,
-          classId: selected.classId,
-          attendanceDate,
-        },
-      });
-      setRegister(res?.data ?? null);
-      if (res?.data?.id) {
-        const detail = await apiFetch(`/api/v1/attendance/daily/registers/${res.data.id}`);
-        setRegister(detail?.data ?? res.data);
-      }
-    } catch (err) {
-      setDataError(err?.message || 'Unable to create register.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleSaveRecords(_statuses, { records }) {
-    if (!register?.id || !records?.length) return;
-    setSaving(true);
-    setDataError('');
-    try {
-      const res = await apiFetch(`/api/v1/attendance/daily/registers/${register.id}/records`, {
-        method: 'PUT',
-        body: { records },
-      });
-      setRegister(res?.data ?? register);
-    } catch (err) {
-      setDataError(err?.message || 'Unable to save attendance.');
-      throw err;
-    } finally {
-      setSaving(false);
-    }
-  }
+  const assignments = useApiList(isAuthorized ? '/api/v1/teachers/me/assignments' : null);
 
   if (loading) {
-    return (
-      <PageContainer size="wide" padding="default">
-        <LoadingSkeleton rows={4} />
-      </PageContainer>
-    );
+    return <PageContainer size="wide"><LoadingSkeleton rows={4} /></PageContainer>;
   }
-
   if (errorMsg || !sessionData) {
     return (
-      <PageContainer size="wide" padding="default">
+      <PageContainer size="wide">
         <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
       </PageContainer>
     );
   }
-
-  if (!isAuthorized) {
-    return (
-      <PortalShell
-        roleName="TEACHER"
-        roleLabel="Teacher"
-        pageTitle="Attendance"
-        activePath="/teacher/attendance"
-        userLabel={sessionData.user.phoneNormalized}
-        onLogout={handleLogout}
-      >
-        <PortalRoleGuard
-          sessionData={sessionData}
-          allowedRoles={['TEACHER']}
-          restrictedMessage="Teacher privileges are required to view this page."
-        />
-      </PortalShell>
-    );
-  }
-
-  const initialRecords = Array.isArray(register?.records)
-    ? register.records.map((r) => ({
-        enrollmentId: r.enrollmentId || r.enrollment_id,
-        status: r.status,
-        remarks: r.remarks ?? null,
-      }))
-    : [];
 
   return (
     <PortalShell
@@ -214,89 +47,267 @@ export default function TeacherAttendancePage() {
       roleLabel="Teacher"
       pageTitle="Attendance"
       activePath="/teacher/attendance"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
+      assignedRoles={sessionData.assignedRoles}
+      activeRole={sessionData.activeRole}
+      onSwitchPortal={switchPortal}
+      switchingPortal={switchingPortal}
     >
-      <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-
-
-        {assignmentsError ? <ErrorBanner title="Unable to load classes" message={assignmentsError} /> : null}
-        {dataError ? <ErrorBanner title="Attendance error" message={dataError} /> : null}
-
-        {assignmentsLoading ? (
-          <LoadingSkeleton rows={3} />
-        ) : assignments.length === 0 ? (
-          <EmptyState
-            title="No assigned classes"
-            description="Attendance registers are scoped to your assigned classes. No active assignments were found for the current session."
-          />
+      <PortalRoleGuard
+        sessionData={sessionData}
+        allowedRoles={['TEACHER']}
+        targetPortalKey="teacher"
+        onSwitchPortal={switchPortal}
+        switchingPortal={switchingPortal}
+        restrictedMessage="Teacher privileges are required to view this page."
+      >
+        {assignments.loading ? <LoadingSkeleton rows={3} /> : assignments.errorMsg ? (
+          <ErrorBanner title="Unable to load assignments" message={assignments.errorMsg} onRetry={assignments.reload} />
         ) : (
-          <Card>
-            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-              <CardTitle>Mark Daily Attendance</CardTitle>
-              <CardDescription>Select a class and date, then mark the roster.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4 p-4 sm:p-5">
-              <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-                <div className="min-w-0 space-y-1.5">
-                  <Label htmlFor="ta-class">Assigned Class</Label>
-                  <Select
-                    id="ta-class"
-                    value={selectedKey}
-                    onChange={(e) => setSelectedKey(e.target.value)}
-                    className="h-11 min-w-0 truncate sm:h-9"
-                  >
-                    {assignments.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {(a.className || 'Class') +
-                          (a.classSection ? ` - ${a.classSection}` : '') +
-                          ' — ' +
-                          (a.subjectName || a.responsibilityCategory || 'Attendance')}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="min-w-0 space-y-1.5">
-                  <Label htmlFor="ta-date">Attendance Date</Label>
-                  <Input
-                    id="ta-date"
-                    type="date"
-                    value={attendanceDate}
-                    onChange={(e) => setAttendanceDate(e.target.value)}
-                    className="h-11 sm:h-9"
-                  />
-                </div>
-              </div>
-
-              {dataLoading ? (
-                <LoadingSkeleton rows={4} />
-              ) : !register ? (
-                <div className="flex flex-col items-stretch gap-3 rounded-lg border border-fk-border p-4 sm:flex-row sm:items-center sm:justify-between ">
-                  <p className="text-sm text-fk-muted ">
-                    No register exists for this class on {attendanceDate}. Create one to start marking.
-                  </p>
-                  <Button onClick={handleCreateRegister} disabled={saving} className="h-11 w-full sm:h-9 sm:w-auto">
-                    {saving ? 'Creating…' : 'Create Register'}
-                  </Button>
-                </div>
-              ) : register.isLocked ? (
-                <div className="flex items-center gap-2 rounded-lg border border-fk-gold bg-fk-gold/10 p-4 text-sm text-fk-gold   ">
-                  <Badge variant="warning">Locked</Badge>
-                  This register is locked. Ask an administrator to unlock it for corrections.
-                </div>
-              ) : (
-                <DailyRegister
-                  key={`${classId}:${selected?.subjectId || ''}:${attendanceDate}:${register.id}`}
-                  students={students}
-                  initialRecords={initialRecords}
-                  onSave={handleSaveRecords}
-                  saving={saving}
-                />
-              )}
-            </CardContent>
-          </Card>
+          <AttendanceWorkspace assignments={assignments.data} />
         )}
-      </div>
+      </PortalRoleGuard>
     </PortalShell>
+  );
+}
+
+function AttendanceWorkspace({ assignments }) {
+  const dailyAssignments = [...new Map(
+    assignments.filter((assignment) => assignment.responsibilityCategory === 'CLASS_TEACHER')
+      .map((assignment) => [assignment.classId, assignment])
+  ).values()];
+  const periodAssignments = [...new Map(
+    assignments.filter((assignment) => assignment.subjectId)
+      .map((assignment) => [`${assignment.classId}:${assignment.subjectId}`, assignment])
+  ).values()];
+
+  const [selectedMode, setSelectedMode] = useState('');
+  const [assignmentId, setAssignmentId] = useState('');
+  const [date, setDate] = useState(todayIsoDate);
+  const [periodNumber, setPeriodNumber] = useState(1);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const mode = selectedMode || (dailyAssignments.length ? 'daily' : 'period');
+  const options = mode === 'daily' ? dailyAssignments : periodAssignments;
+  const assignment = options.find((item) => item.id === assignmentId) ?? options[0];
+
+  function changeSelection(change) {
+    if (busy || (dirty && !window.confirm('Discard unsaved attendance changes?'))) return;
+    setDirty(false);
+    change();
+  }
+
+  if (!assignment) {
+    return <EmptyState title="No attendance assignments" description="No classes or subjects are assigned to you for the active academic session." />;
+  }
+
+  return (
+    <Card>
+      <CardHeader><CardTitle>{mode === 'daily' ? 'Daily Attendance' : 'Period Attendance'}</CardTitle></CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {dailyAssignments.length > 0 && periodAssignments.length > 0 ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="ta-mode">Register type</Label>
+              <Select id="ta-mode" value={mode} disabled={busy} onChange={(event) => {
+                const value = event.target.value;
+                changeSelection(() => { setSelectedMode(value); setAssignmentId(''); });
+              }}>
+                <option value="daily">Daily</option>
+                <option value="period">Period</option>
+              </Select>
+            </div>
+          ) : null}
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor="ta-class">{mode === 'daily' ? 'Class' : 'Class and subject'}</Label>
+            <Select id="ta-class" value={assignment.id} disabled={busy} onChange={(event) => {
+              const value = event.target.value;
+              changeSelection(() => setAssignmentId(value));
+            }}>
+              {options.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.className || 'Class'}{item.classSection ? ` - ${item.classSection}` : ''}
+                  {mode === 'period' ? ` · ${item.subjectName || 'Subject'}` : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ta-date">Attendance date</Label>
+            <Input id="ta-date" type="date" value={date} disabled={busy} onChange={(event) => {
+              const value = event.target.value;
+              changeSelection(() => setDate(value));
+            }} />
+          </div>
+          {mode === 'period' ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="ta-period">Period</Label>
+              <Select id="ta-period" value={periodNumber} disabled={busy} onChange={(event) => {
+                const value = Number(event.target.value);
+                changeSelection(() => setPeriodNumber(value));
+              }}>
+                {Array.from({ length: 24 }, (_, index) => (
+                  <option key={index + 1} value={index + 1}>{index + 1}</option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
+        </div>
+
+        {date ? (
+          <TeacherRegister
+            key={`${mode}:${assignment.id}:${date}:${periodNumber}`}
+            mode={mode}
+            assignment={assignment}
+            date={date}
+            periodNumber={periodNumber}
+            busy={busy}
+            setBusy={setBusy}
+            onDirtyChange={setDirty}
+            changeSelection={changeSelection}
+          />
+        ) : <p className="text-sm text-fk-muted">Select an attendance date.</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function TeacherRegister({ mode, assignment, date, periodNumber, busy, setBusy, onDirtyChange, changeSelection }) {
+  const { academicSessionId, classId, subjectId, subjectName } = assignment;
+  const roster = usePaginatedList(
+    `/api/v1/teachers/me/classes/${encodeURIComponent(classId)}/roster`,
+    { pageSize: 50, filters: { academicSessionId } }
+  );
+  const baseUrl = `/api/v1/attendance/${mode}/registers`;
+  const isPeriod = mode === 'period';
+  const [register, setRegister] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [writeError, setWriteError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadRegister() {
+      const query = new URLSearchParams({ academicSessionId, classId, attendanceDate: date, pageSize: '1' });
+      if (isPeriod) {
+        query.set('subjectId', subjectId);
+        query.set('periodNumber', String(periodNumber));
+      }
+      try {
+        const { data } = await apiFetch(`${baseUrl}?${query}`);
+        const detail = data[0] ? await apiFetch(`${baseUrl}/${data[0].id}`) : null;
+        if (!cancelled) setRegister(detail?.data ?? null);
+      } catch (error) {
+        if (!cancelled) setLoadError(error.message || 'Unable to load the register.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadRegister();
+    return () => { cancelled = true; };
+  }, [academicSessionId, classId, date, isPeriod, subjectId, periodNumber, baseUrl, attempt]);
+
+  function reloadRegister() {
+    setLoading(true);
+    setLoadError('');
+    setAttempt((value) => value + 1);
+  }
+
+  async function createRegister() {
+    setBusy(true);
+    setWriteError('');
+    try {
+      const { data } = await apiFetch(baseUrl, {
+        method: 'POST',
+        body: {
+          academicSessionId, classId, attendanceDate: date,
+          ...(isPeriod ? { subjectId, periodNumber } : {}),
+        },
+      });
+      setRegister(data);
+    } catch (error) {
+      if (error.status === 409) reloadRegister();
+      else setWriteError(error.message || 'Unable to create the register.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveRecords(_statuses, { records }) {
+    const savedById = new Map(register.records.map((record) => [record.enrollmentId, record]));
+    const changed = records.filter(({ enrollmentId, status, remarks }) => {
+      const saved = savedById.get(enrollmentId);
+      return status !== saved?.status || remarks !== (saved?.remarks ?? null);
+    });
+    if (!changed.length) return;
+    setBusy(true);
+    setWriteError('');
+    try {
+      const { data } = await apiFetch(`${baseUrl}/${register.id}/records`, {
+        method: 'PUT',
+        body: { records: changed },
+      });
+      setRegister(data);
+    } catch (error) {
+      setWriteError(error.message || 'Unable to save attendance.');
+      throw error;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) return <LoadingSkeleton rows={4} />;
+  if (loadError) return <ErrorBanner title="Unable to load attendance" message={loadError} onRetry={reloadRegister} />;
+
+  const Register = isPeriod ? PeriodRegister : DailyRegister;
+  const students = roster.data.map((row) => ({
+    id: row.enrollmentId,
+    roll: row.rollNumber,
+    name: row.fullName,
+    admissionNumber: row.admissionNumber,
+    photoUrl: row.photoFileId ? `/api/v1/files/${row.photoFileId}` : null,
+  }));
+
+  return (
+    <div className="space-y-4">
+      {writeError ? <ErrorBanner title="Attendance error" message={writeError} /> : null}
+      {!register ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-fk-border p-4">
+          <p className="text-sm text-fk-muted">No register exists for this selection.</p>
+          <Button type="button" onClick={createRegister} disabled={busy}>
+            {busy ? 'Creating…' : 'Create Register'}
+          </Button>
+        </div>
+      ) : (
+        <>
+          {register.isLocked ? <p className="flex items-center gap-2 text-sm text-fk-muted">
+            <Badge variant="warning">Locked</Badge> Contact an administrator for corrections.
+          </p> : null}
+          {roster.loading ? <LoadingSkeleton rows={4} /> : roster.errorMsg ? (
+            <ErrorBanner title="Unable to load the roster" message={roster.errorMsg} onRetry={roster.reload} />
+          ) : (
+            <Register
+              key={roster.page}
+              students={students}
+              initialRecords={register.records}
+              pageScoped={roster.totalPages > 1}
+              subjectName={subjectName}
+              periodLabel={`Period ${periodNumber}`}
+              disabled={register.isLocked}
+              onSave={saveRecords}
+              onDirtyChange={onDirtyChange}
+              saving={busy}
+            />
+          )}
+          {roster.totalPages > 1 ? (
+            <ListPagination {...roster} loading={busy || roster.loading}
+              onPageChange={(page) => changeSelection(() => { setWriteError(''); roster.setPage(page); })} />
+          ) : null}
+        </>
+      )}
+    </div>
   );
 }

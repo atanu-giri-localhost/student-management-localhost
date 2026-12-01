@@ -1,4 +1,9 @@
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
+import { todayIsoDate } from '@/lib/dates/format';
+import { listAcademicSessionsPaginated, listClassLabels } from '@/modules/academics/academics.repository';
+import { getDailyAttendanceStatusTotals } from '@/modules/attendance/attendance.repository';
+import { getFinanceDashboardTotals } from '@/modules/finance/finance.repository';
+import { getClassStrengthBySession } from '@/modules/students/students.repository';
 import { getAttendanceSummaryService } from '@/modules/attendance/attendance.service';
 import { listInvoicesService, listPaymentsService } from '@/modules/finance/finance.service';
 import { listExaminationsService } from '@/modules/performance/performance.service';
@@ -205,5 +210,59 @@ export async function feeCollectionReportService(workerEnv, query) {
     total,
     summary: { totalCollectedPaise: totalCollectedPaise ?? 0 },
     columns: FEE_COLLECTION_REPORT_COLUMNS,
+  };
+}
+
+/** Compose the dashboard's complete, explicitly scoped totals from their owning D1 databases. */
+export async function dashboardReportService(workerEnv, { nowDate = new Date() } = {}) {
+  const academicsDb = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
+  const financeDb = getDomainDb(workerEnv, D1_BINDINGS.FINANCE);
+  const throughDate = todayIsoDate({ nowDate });
+  const [year, month] = throughDate.split('-').map(Number);
+  const calendarMonths = Array.from({ length: 6 }, (_, index) =>
+    new Date(Date.UTC(year, month - 6 + index, 1)).toISOString().slice(0, 7)
+  );
+  const fromDate = `${calendarMonths[0]}-01`;
+
+  const [{ academicSessions: [academicSession = null] }, classes, finance] = await Promise.all([
+    listAcademicSessionsPaginated(academicsDb, { isActive: true, limit: 1, offset: 0 }),
+    listClassLabels(academicsDb),
+    getFinanceDashboardTotals(financeDb, { fromDate, throughDate }),
+  ]);
+
+  const [attendance, classTotals] = academicSession ? await Promise.all([
+    getDailyAttendanceStatusTotals(
+      getDomainDb(workerEnv, D1_BINDINGS.ATTENDANCE), academicSession.id
+    ),
+    getClassStrengthBySession(getDomainDb(workerEnv, D1_BINDINGS.STUDENTS), academicSession.id),
+  ]) : [null, []];
+
+  const countsByClass = new Map();
+  for (const { classId, status, total } of classTotals) {
+    if (!countsByClass.has(classId)) countsByClass.set(classId, {});
+    countsByClass.get(classId)[status] = total;
+  }
+  const classStrength = academicSession ? classes.map((classInfo) => ({
+    ...classInfo,
+    ACTIVE: 0,
+    INACTIVE: 0,
+    ALUMNI: 0,
+    LEFT: 0,
+    ...countsByClass.get(classInfo.id),
+  })) : [];
+
+  const { monthlyPayments, ...financeTotals } = finance;
+  const paidByMonth = new Map(monthlyPayments.map(({ month, amountPaise }) => [month, amountPaise]));
+  return {
+    academicSession,
+    classCount: classes.length,
+    attendance,
+    classStrength,
+    finance: financeTotals,
+    collection: {
+      fromDate,
+      throughDate,
+      months: calendarMonths.map((month) => ({ month, amountPaise: paidByMonth.get(month) ?? 0 })),
+    },
   };
 }

@@ -15,7 +15,7 @@ import {
   reversePaymentService,
 } from '@/modules/finance/finance.service';
 import {
-
+  buildAuditMeta,
   handleFinanceError,
   parseQueryParams,
   resolveFinanceDb,
@@ -69,7 +69,7 @@ export async function POST(request) {
       dbRes.db,
       auth.session,
       body.data,
-
+      buildAuditMeta(request, requestId)
     );
     return jsonOk(reversed, { status: 201, requestId });
   } catch (err) {

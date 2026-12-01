@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { getPlatformProxy } from 'wrangler';
+import { getPlatformProxy, unstable_readConfig } from 'wrangler';
 import { D1_BINDINGS, getAllDomainDbs } from '@/lib/cloudflare/bindings';
 
 const require = createRequire(import.meta.url);
@@ -14,13 +14,14 @@ const WRANGLER_BIN = path.resolve(
 );
 
 export const DOMAIN_D1_SPECS = Object.freeze([
-  { key: 'IDENTITY', binding: D1_BINDINGS.IDENTITY, dbName: 'sms-d1-identity', seedFile: './seeds/01_identity.sql', tables: 7 },
-  { key: 'STUDENTS', binding: D1_BINDINGS.STUDENTS, dbName: 'sms-d1-students', seedFile: './seeds/02_students.sql', tables: 6 },
-  { key: 'ACADEMICS', binding: D1_BINDINGS.ACADEMICS, dbName: 'sms-d1-academics', seedFile: './seeds/03_academics.sql', tables: 6 },
-  { key: 'ATTENDANCE', binding: D1_BINDINGS.ATTENDANCE, dbName: 'sms-d1-attendance', seedFile: './seeds/04_attendance.sql', tables: 7 },
-  { key: 'PERFORMANCE', binding: D1_BINDINGS.PERFORMANCE, dbName: 'sms-d1-performance', seedFile: './seeds/05_performance.sql', tables: 5 },
-  { key: 'FINANCE', binding: D1_BINDINGS.FINANCE, dbName: 'sms-d1-finance', seedFile: './seeds/06_finance.sql', tables: 11 },
-  { key: 'TIMETABLE', binding: D1_BINDINGS.TIMETABLE, dbName: 'sms-d1-timetable', seedFile: './seeds/07_timetable.sql', tables: 3 },
+  { key: 'IDENTITY', binding: D1_BINDINGS.IDENTITY, dbName: 'sms-d1-identity', seedFile: './tests/fixtures/d1/01_identity.sql', tables: 7 },
+  { key: 'STUDENTS', binding: D1_BINDINGS.STUDENTS, dbName: 'sms-d1-students', seedFile: './tests/fixtures/d1/02_students.sql', tables: 6 },
+  { key: 'ACADEMICS', binding: D1_BINDINGS.ACADEMICS, dbName: 'sms-d1-academics', seedFile: './tests/fixtures/d1/03_academics.sql', tables: 6 },
+  { key: 'ATTENDANCE', binding: D1_BINDINGS.ATTENDANCE, dbName: 'sms-d1-attendance', seedFile: './tests/fixtures/d1/04_attendance.sql', tables: 7 },
+  { key: 'PERFORMANCE', binding: D1_BINDINGS.PERFORMANCE, dbName: 'sms-d1-performance', seedFile: './tests/fixtures/d1/05_performance.sql', tables: 5 },
+  { key: 'FINANCE', binding: D1_BINDINGS.FINANCE, dbName: 'sms-d1-finance', seedFile: './tests/fixtures/d1/06_finance.sql', tables: 12 },
+  { key: 'TIMETABLE', binding: D1_BINDINGS.TIMETABLE, dbName: 'sms-d1-timetable', seedFile: './tests/fixtures/d1/07_timetable.sql', tables: 3 },
+  { key: 'AUDIT', binding: D1_BINDINGS.AUDIT, dbName: 'sms-d1-audit', tables: 2 },
 ]);
 
 function runLocalWrangler(args) {
@@ -54,7 +55,8 @@ function collectSqlFiles(dirPath) {
 function computeTemplateKey({ applyMigrations, applySeeds }) {
   const hash = crypto.createHash('sha256');
   hash.update(`mig=${applyMigrations ? 1 : 0};seed=${applySeeds ? 1 : 0};`);
-  for (const dir of [path.resolve(process.cwd(), 'migrations'), path.resolve(process.cwd(), 'seeds')]) {
+  hash.update(fs.readFileSync(path.resolve('wrangler.toml')));
+  for (const dir of [path.resolve(process.cwd(), 'migrations'), path.resolve(process.cwd(), 'tests', 'fixtures', 'd1')]) {
     for (const filePath of collectSqlFiles(dir)) {
       hash.update(path.relative(process.cwd(), filePath).replace(/\\/g, '/'));
       hash.update(fs.readFileSync(filePath));
@@ -76,7 +78,7 @@ function populatePersistDirFromWrangler(targetPersistDir, { applyMigrations, app
       '--persist-to',
       targetPersistDir,
     ]);
-    if (applySeeds) {
+    if (applySeeds && spec.seedFile) {
       runLocalWrangler([
         'd1',
         'execute',
@@ -170,8 +172,21 @@ export async function createMultiD1Proxy(options = {}) {
     }
   }
 
+  // Integration tests exercise bindings directly and run before the Worker assets are built.
+  // Inherit the storage bindings without loading local dev credentials or starting the app.
+  const { compatibility_date, compatibility_flags, d1_databases, r2_buckets } =
+    unstable_readConfig({ config: './wrangler.toml' });
+  const configPath = path.join(resolvedPersistDir, 'wrangler.test.json');
+  fs.writeFileSync(configPath, JSON.stringify({
+    name: 'sms-integration-tests',
+    compatibility_date,
+    compatibility_flags,
+    d1_databases,
+    r2_buckets,
+  }));
   const proxy = await getPlatformProxy({
-    configPath: './wrangler.toml',
+    configPath,
+    envFiles: [],
     persist: { path: path.join(resolvedPersistDir, 'v3') },
   });
 

@@ -15,7 +15,7 @@ import { childId, useParentChildren } from '@/lib/auth/use-parent-children';
 import { useSession } from '@/lib/auth/use-session';
 import { formatDisplayDate } from '@/lib/dates/format';
 import { apiFetch } from '@/lib/http/api-client';
-import { hasAnyRole } from '@/lib/portals';
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 const LIFECYCLE_VARIANT = {
   ACTIVE: 'success',
@@ -149,7 +149,7 @@ export default function ParentProfilePage() {
         roleLabel="Parent"
         pageTitle="Child Profile"
         activePath="/parent/profile"
-        userLabel={sessionData.user.phoneNormalized}
+        userLabel={getSessionDisplayName(sessionData)}
         onLogout={handleLogout}
         assignedRoles={sessionData.assignedRoles}
         activeRole={sessionData.activeRole}
@@ -177,7 +177,7 @@ export default function ParentProfilePage() {
       roleLabel="Parent"
       pageTitle="Child Profile"
       activePath="/parent/profile"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
       activeRole={sessionData.activeRole}

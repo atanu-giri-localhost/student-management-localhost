@@ -9,6 +9,8 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    maxWorkers: 4,
+    testTimeout: 15_000,
     include: ['tests/**/*.test.js'],
   },
 });

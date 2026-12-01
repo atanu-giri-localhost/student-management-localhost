@@ -1,4 +1,4 @@
-import { requireAuth } from '@/lib/auth/session';
+import { getClientIp, requireAuth } from '@/lib/auth/session';
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { parseJsonBody, uuidSchema } from '@/lib/validation/common';
@@ -39,7 +39,8 @@ export async function POST(request, context) {
       auth.workerEnv,
       auth.session,
       parsedId.data,
-      parsedBody.data
+      parsedBody.data,
+      { clientIp: getClientIp(request), requestId }
     );
     return jsonOk(reversed, { requestId });
   } catch (err) {

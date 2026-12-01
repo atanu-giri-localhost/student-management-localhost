@@ -15,7 +15,7 @@ import {
   listPaymentsService,
 } from '@/modules/finance/finance.service';
 import {
-
+  buildAuditMeta,
   handleFinanceError,
   isParentOnlySession,
   parseQueryParams,
@@ -90,7 +90,7 @@ export async function POST(request) {
       auth.workerEnv,
       auth.session,
       body.data,
-
+      buildAuditMeta(request, requestId)
     );
     return jsonOk(result, {
       status: result.idempotentReplay ? 200 : 201,

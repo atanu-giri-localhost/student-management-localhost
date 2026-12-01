@@ -7,7 +7,7 @@ import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
-import { hasAnyRole } from '@/lib/portals';
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 export default function TeacherAssignedFeesPage() {
   const {
@@ -45,7 +45,7 @@ export default function TeacherAssignedFeesPage() {
         roleLabel="Teacher"
         pageTitle="Assigned Fees"
         activePath="/teacher/assigned-fees"
-        userLabel={sessionData.user.phoneNormalized}
+        userLabel={getSessionDisplayName(sessionData)}
         onLogout={handleLogout}
         assignedRoles={sessionData.assignedRoles}
         activeRole={sessionData.activeRole}
@@ -71,7 +71,7 @@ export default function TeacherAssignedFeesPage() {
       roleLabel="Teacher"
       pageTitle="Assigned Fees"
       activePath="/teacher/assigned-fees"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
       activeRole={sessionData.activeRole}

@@ -1,4 +1,4 @@
-import { requireAuth } from '@/lib/auth/session';
+import { getClientIp, requireAuth } from '@/lib/auth/session';
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk, jsonPaginated } from '@/lib/http/response';
 import { formatZodIssues, parseJsonBody } from '@/lib/validation/common';
@@ -96,7 +96,8 @@ export async function POST(request) {
       dbRes.db,
       auth.workerEnv,
       auth.session,
-      parsedBody.data
+      parsedBody.data,
+      { clientIp: getClientIp(request), requestId }
     );
     return jsonOk(payment, { status: 201, requestId });
   } catch (err) {

@@ -1,7 +1,9 @@
 name = "student-management-system"
-main = "vinext/server/fetch-handler"
+main = "src/worker.js"
 compatibility_date = "2025-11-17"
 compatibility_flags = ["nodejs_compat"]
+[triggers]
+crons = ["*/5 * * * *"]
 
 [assets]
 directory = "dist/client"
@@ -11,7 +13,7 @@ not_found_handling = "none"
 run_worker_first = ["/*", "!/_next/static/*", "!/*/_next/static/*"]
 
 # ==========================================
-# CLOUDFLARE D1 DATABASES (7 Domain SQLite DBs)
+# CLOUDFLARE D1 DATABASES (8 Domain SQLite DBs)
 # Placeholder database_ids are for local dev only.
 # Replace with real Cloudflare D1 IDs before remote deploy.
 # ==========================================
@@ -56,6 +58,12 @@ binding = "DB_TIMETABLE"
 database_name = "sms-d1-timetable"
 database_id = "079bae0b-1adc-4ac5-989d-c56d3638160a"
 migrations_dir = "migrations/timetable"
+
+[[d1_databases]]
+binding = "DB_AUDIT"
+database_name = "sms-d1-audit"
+database_id = "bf5a28e8-4858-4bd1-8f4c-7636ac05bbd0"
+migrations_dir = "migrations/audit"
 
 # ==========================================
 # CLOUDFLARE R2 OBJECT STORAGE

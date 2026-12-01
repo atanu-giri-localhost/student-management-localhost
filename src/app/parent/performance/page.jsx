@@ -15,7 +15,7 @@ import { ChildSwitcher } from '@/components/parent/child-switcher';
 import { useSession } from '@/lib/auth/use-session';
 import { useParentChildren, childId } from '@/lib/auth/use-parent-children';
 import { apiFetch } from '@/lib/http/api-client';
-import { hasAnyRole } from '@/lib/portals';
+import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 export default function ParentPerformancePage() {
   const {
@@ -88,7 +88,7 @@ export default function ParentPerformancePage() {
         roleLabel="Parent"
         pageTitle="Performance"
         activePath="/parent/performance"
-        userLabel={sessionData.user.phoneNormalized}
+        userLabel={getSessionDisplayName(sessionData)}
         onLogout={handleLogout}
         assignedRoles={sessionData.assignedRoles}
         activeRole={sessionData.activeRole}
@@ -114,7 +114,7 @@ export default function ParentPerformancePage() {
       roleLabel="Parent"
       pageTitle="Performance"
       activePath="/parent/performance"
-      userLabel={sessionData.user.phoneNormalized}
+      userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
       activeRole={sessionData.activeRole}

@@ -321,12 +321,12 @@ export async function revokeSessionById(db, sessionId, nowIso) {
 }
 
 /**
- * Atomically revoke all active sessions for a user.
+ * Atomically revoke all active sessions for a user and write an audit log statement.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
- * @param {{ targetUserId: string, nowIso: string }} params
+ * @param {{ targetUserId: string, nowIso: string, auditStatement: unknown }} params
  */
-export async function revokeAllSessionsForUserBatch(db, { targetUserId, nowIso }) {
+export async function revokeAllSessionsForUserBatch(db, { targetUserId, nowIso, auditStatement }) {
   return await db.batch([
     db
       .prepare(
@@ -336,6 +336,7 @@ export async function revokeAllSessionsForUserBatch(db, { targetUserId, nowIso }
            AND revoked_at IS NULL`
       )
       .bind(nowIso, targetUserId),
+    auditStatement,
   ]);
 }
 
@@ -348,7 +349,7 @@ export async function revokeAllSessionsForUserBatch(db, { targetUserId, nowIso }
 export async function findUserPasswordAuthById(identityDb, userId) {
   return await identityDb
     .prepare(
-      `SELECT id, phone_normalized, email, is_active, password_hash, failed_login_attempts, locked_until
+      `SELECT id, phone_normalized, email, is_active, password_hash, student_setup_hash, student_setup_expires_at, failed_login_attempts, locked_until
        FROM users
        WHERE id = ?
        LIMIT 1`
@@ -357,113 +358,69 @@ export async function findUserPasswordAuthById(identityDb, userId) {
     .first();
 }
 
-/**
- * Increment failed password login attempts (and optionally set `locked_until`).
- *
- * @param {import('@cloudflare/workers-types').D1Database} identityDb
- * @param {{ userId: string, nextAttempts: number, lockedUntil: string | null, nowIso: string }} params
- */
+const ACTIVE_STUDENT_ACCOUNT = `
+  is_active = 1 AND EXISTS (
+    SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+    WHERE ur.user_id = users.id AND r.name = 'STUDENT'
+  )`;
+
+/** Record a failure against the same credential version using D1's current counter. */
 export async function recordFailedPasswordAttempt(
-  identityDb,
-  { userId, nextAttempts, lockedUntil, nowIso }
+  db,
+  { userId, passwordHash, setupHash, maxAttempts, lockedUntil, nowIso }
 ) {
-  return await identityDb
-    .prepare(
-      `UPDATE users
-       SET failed_login_attempts = ?,
-           locked_until = ?,
-           updated_at = ?
-       WHERE id = ?`
-    )
-    .bind(nextAttempts, lockedUntil ?? null, nowIso, userId)
-    .run();
+  return await db.prepare(
+    `UPDATE users SET
+       locked_until = CASE WHEN (CASE WHEN locked_until IS NULL THEN failed_login_attempts ELSE 0 END) + 1 >= ?
+                           THEN ? ELSE NULL END,
+       failed_login_attempts = (CASE WHEN locked_until IS NULL THEN failed_login_attempts ELSE 0 END) + 1
+     WHERE id = ? AND password_hash IS ? AND student_setup_hash IS ?
+       AND (locked_until IS NULL OR locked_until <= ?)`
+  ).bind(maxAttempts, lockedUntil, userId, passwordHash, setupHash, nowIso).run();
 }
 
-/**
- * Atomically reset password lockout counters (optionally persisting an initial password hash)
- * and insert an authenticated session in `DB_IDENTITY`.
- *
- * @param {import('@cloudflare/workers-types').D1Database} identityDb
- * @param {{
- *   userId: string,
- *   initialPasswordHash?: string | null,
- *   nowIso: string,
- *   session: {
- *     id: string,
- *     userId: string,
- *     tokenHash: string,
- *     activeRole?: string | null,
- *     expiresAt: string,
- *     userAgent: string | null,
- *     ipAddress: string | null,
- *   }
- * }} params
- */
+/** Consume a setup code or verify the current password version and create a session atomically. */
 export async function resetPasswordAttemptsAndCreateSessionBatch(
-  identityDb,
-  { userId, initialPasswordHash = null, nowIso, session }
+  db,
+  { userId, passwordHash, setupHash, nextPasswordHash, nowIso, session, auditStatement }
 ) {
-  const updateUserStmt = initialPasswordHash
-    ? identityDb
-        .prepare(
-          `UPDATE users
-           SET password_hash = COALESCE(password_hash, ?),
-               failed_login_attempts = 0,
-               locked_until = NULL,
-               updated_at = ?
-           WHERE id = ?`
-        )
-        .bind(initialPasswordHash, nowIso, userId)
-    : identityDb
-        .prepare(
-          `UPDATE users
-           SET failed_login_attempts = 0,
-               locked_until = NULL,
-               updated_at = ?
-           WHERE id = ?`
-        )
-        .bind(nowIso, userId);
+  const update = setupHash
+    ? db.prepare(
+        `UPDATE users
+         SET password_hash = ?, student_setup_hash = NULL, student_setup_expires_at = NULL,
+             failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+         WHERE id = ? AND student_setup_hash = ? AND student_setup_expires_at > ?
+           AND (locked_until IS NULL OR locked_until <= ?) AND ${ACTIVE_STUDENT_ACCOUNT}`
+      ).bind(nextPasswordHash, nowIso, userId, setupHash, nowIso, nowIso)
+    : db.prepare(
+        `UPDATE users SET failed_login_attempts = 0, locked_until = NULL
+         WHERE id = ? AND password_hash = ? AND student_setup_hash IS NULL
+           AND (locked_until IS NULL OR locked_until <= ?) AND ${ACTIVE_STUDENT_ACCOUNT}`
+      ).bind(userId, passwordHash, nowIso);
 
-  const insertSessionStmt = identityDb
-    .prepare(
-      `INSERT INTO sessions (
-        id, user_id, token_hash, active_role, expires_at, revoked_at, user_agent, ip_address, created_at
-      ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`
-    )
-    .bind(
-      session.id,
-      session.userId,
-      session.tokenHash,
-      session.activeRole ?? null,
-      session.expiresAt,
-      session.userAgent ?? null,
-      session.ipAddress ?? null,
-      nowIso
-    );
+  const insertSession = db.prepare(
+    `INSERT INTO sessions (
+       id, user_id, token_hash, active_role, expires_at, revoked_at, user_agent, ip_address, created_at
+     ) SELECT ?, ?, ?, 'STUDENT', ?, NULL, ?, ?, ? WHERE changes() = 1`
+  ).bind(session.id, userId, session.tokenHash, session.expiresAt, session.userAgent, session.ipAddress, nowIso);
 
-  return await identityDb.batch([updateUserStmt, insertSessionStmt]);
+  return await db.batch(auditStatement ? [update, insertSession, auditStatement] : [update, insertSession]);
 }
 
-/**
- * Atomically update a user's password hash and clear lockout counters.
- *
- * @param {import('@cloudflare/workers-types').D1Database} identityDb
- * @param {{ userId: string, passwordHash: string, nowIso: string }} params
- */
-export async function updateUserPasswordBatch(
-  identityDb,
-  { userId, passwordHash, nowIso }
-) {
-  return await identityDb.batch([
-    identityDb
-      .prepare(
-        `UPDATE users
-         SET password_hash = ?,
-             failed_login_attempts = 0,
-             locked_until = NULL,
-             updated_at = ?
-         WHERE id = ?`
-      )
-      .bind(passwordHash, nowIso, userId),
+/** Replace the student's password credential and revoke student sessions before sharing a setup code. */
+export async function issueStudentSetupBatch(db, { userId, setupHash, expiresAt, nowIso, auditStatement }) {
+  return await db.batch([
+    db.prepare(
+      `UPDATE users
+       SET password_hash = NULL, student_setup_hash = ?, student_setup_expires_at = ?,
+           failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+       WHERE id = ? AND ${ACTIVE_STUDENT_ACCOUNT}`
+    ).bind(setupHash, expiresAt, nowIso, userId),
+    auditStatement,
+    db.prepare(
+      `UPDATE sessions SET revoked_at = ?
+       WHERE user_id = ? AND revoked_at IS NULL AND (active_role = 'STUDENT' OR active_role IS NULL)
+         AND changes() = 1`
+    ).bind(nowIso, userId),
   ]);
 }

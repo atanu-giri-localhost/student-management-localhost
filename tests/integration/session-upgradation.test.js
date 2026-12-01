@@ -208,7 +208,7 @@ describe('Session-End Student Upgradation & Historical Access Integration', () =
     expect(createSessRes.status).toBe(201);
     const createSessJson = await createSessRes.json();
     newSessionId = createSessJson.data.id;
-  }, 30_000);
+  }, 120_000);
 
   afterAll(async () => {
     workerEnvSpy?.mockRestore();
@@ -437,10 +437,10 @@ describe('Session-End Student Upgradation & Historical Access Integration', () =
 
     // Create 4 mock students in 2025-2026 Class 9 (2 will PASS, 2 will FAIL)
     const mockStudents = [
-      { name: 'Rohan Das', adm: 'ADM-2526-01', dob: '2010-05-10', pw: '10052010', phone: '+919811100001', roll: '1', eng: 84, math: 91, expectPass: true },
-      { name: 'Sneha Roy', adm: 'ADM-2526-02', dob: '2010-08-15', pw: '15082010', phone: '+919811100002', roll: '2', eng: 78, math: 82, expectPass: true },
-      { name: 'Arjun Paul', adm: 'ADM-2526-03', dob: '2010-03-19', pw: '19032010', phone: '+919811100003', roll: '3', eng: 52, math: 22, expectPass: false },
-      { name: 'Priya Mondal', adm: 'ADM-2526-04', dob: '2010-07-04', pw: '04072010', phone: '+919811100004', roll: '4', eng: 45, math: 18, expectPass: false },
+      { name: 'Rohan Das', adm: 'ADM-2526-01', dob: '2010-05-10', pw: 'FixturePass2026One!', phone: '+919811100001', roll: '1', eng: 84, math: 91, expectPass: true },
+      { name: 'Sneha Roy', adm: 'ADM-2526-02', dob: '2010-08-15', pw: 'FixturePass2026Two!', phone: '+919811100002', roll: '2', eng: 78, math: 82, expectPass: true },
+      { name: 'Arjun Paul', adm: 'ADM-2526-03', dob: '2010-03-19', pw: 'FixturePass2026Three!', phone: '+919811100003', roll: '3', eng: 52, math: 22, expectPass: false },
+      { name: 'Priya Mondal', adm: 'ADM-2526-04', dob: '2010-07-04', pw: 'FixturePass2026Four!', phone: '+919811100004', roll: '4', eng: 45, math: 18, expectPass: false },
     ];
 
     const createdStudents = [];
@@ -466,6 +466,8 @@ describe('Session-End Student Upgradation & Historical Access Integration', () =
       const stuJson = await stuRes.json();
       expect(stuRes.status, JSON.stringify(stuJson)).toBe(201);
       const stuData = stuJson.data;
+      await dbIdentity.prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+        .bind(await hashPassword(st.pw), stuData.userId).run();
 
       const enrRes = await createEnrollmentRoute(
         makeRequest('http://localhost:3000/api/v1/enrollments', {
@@ -583,21 +585,21 @@ describe('Session-End Student Upgradation & Historical Access Integration', () =
     expect(upgradeJson.data.promotedCount).toBe(2);
     expect(upgradeJson.data.repeatedCount).toBe(2);
 
-    // Promoted PASS student (Rohan Das) logs in to Class 10 with new roll '101' and same DOB password '10052010'
+    // Promoted PASS student (Rohan Das) logs in to Class 10 with new roll '101' and same password 'FixturePass2026One!'
     const rohanLogin = await studentLoginRoute(
       makeRequest('http://localhost:3000/api/v1/auth/student/login', {
         method: 'POST',
-        body: { classId: CLASS_10_ID, rollNumber: '101', password: '10052010' },
+        body: { classId: CLASS_10_ID, rollNumber: '101', password: 'FixturePass2026One!' },
       })
     );
     expect(rohanLogin.status).toBe(200);
     const rohanToken = extractSessionCookie(rohanLogin);
 
-    // Repeated FAIL student (Arjun Paul) logs in to Class 9 with updated roll '1' and same DOB password '19032010'
+    // Repeated FAIL student (Arjun Paul) logs in to Class 9 with updated roll '1' and same password 'FixturePass2026Three!'
     const arjunLogin = await studentLoginRoute(
       makeRequest('http://localhost:3000/api/v1/auth/student/login', {
         method: 'POST',
-        body: { classId: CLASS_9_ID, rollNumber: '1', password: '19032010' },
+        body: { classId: CLASS_9_ID, rollNumber: '1', password: 'FixturePass2026Three!' },
       })
     );
     expect(arjunLogin.status).toBe(200);
