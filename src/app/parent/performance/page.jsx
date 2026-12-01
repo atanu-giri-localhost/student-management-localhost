@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { StatCard } from '@/components/data-display/stat-card';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
@@ -31,6 +32,7 @@ export default function ParentPerformancePage() {
 
   const [selectedId, setSelectedId] = useState('');
   const [results, setResults] = useState([]);
+  const [remarks, setRemarks] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
@@ -43,8 +45,14 @@ export default function ParentPerformancePage() {
       setDataLoading(true);
       setDataError('');
       try {
-        const res = await apiFetch(`/api/v1/performance/students/${effectiveId}/results`);
-        if (!cancelled) setResults(Array.isArray(res?.data?.results) ? res.data.results : []);
+        const [resRes, remRes] = await Promise.all([
+          apiFetch(`/api/v1/performance/students/${effectiveId}/results`),
+          apiFetch(`/api/v1/performance/records?studentId=${encodeURIComponent(effectiveId)}&page=1&pageSize=50`),
+        ]);
+        if (!cancelled) {
+          setResults(Array.isArray(resRes?.data?.results) ? resRes.data.results : []);
+          setRemarks(Array.isArray(remRes?.data) ? remRes.data : []);
+        }
       } catch (err) {
         if (!cancelled) setDataError(err?.message || 'Unable to load performance.');
       } finally {
@@ -118,6 +126,11 @@ export default function ParentPerformancePage() {
 
         {childrenError ? <ErrorBanner title="Unable to load children" message={childrenError} /> : null}
 
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
+          <StatCard title="Daily Remarks" value={dataLoading ? '…' : String(remarks.length)} subtitle="From teachers" />
+          <StatCard title="Examinations" value={dataLoading ? '…' : String(results.length)} subtitle="Published" />
+          <StatCard title="Passed" value={dataLoading ? '…' : String(results.filter((r) => r.overallPassed).length)} subtitle="Overall" />
+        </div>
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Performance Summary</CardTitle>
@@ -175,6 +188,53 @@ export default function ParentPerformancePage() {
             )}
           </CardContent>
         </Card>
+
+        {children.length > 0 ? (
+          <Card>
+            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+              <CardTitle>Daily Teacher Remarks</CardTitle>
+              <CardDescription>Daily feedback and class evaluations shared by your child&apos;s teachers.</CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              {dataLoading ? (
+                <div className="p-4"><LoadingSkeleton rows={3} /></div>
+              ) : remarks.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState variant="plain" title="No daily remarks yet" description="Teacher remarks for your child will appear here." />
+                </div>
+              ) : (
+                <Table variant="default">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Teacher</TableHead>
+                      <TableHead>Subject</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead className="text-right tabular-nums">Marks</TableHead>
+                      <TableHead>Remark</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {remarks.map((rec) => (
+                      <TableRow key={rec.id}>
+                        <TableCell className="font-mono text-xs text-fk-muted">{rec.evaluationDate || '—'}</TableCell>
+                        <TableCell className="font-medium text-fk-ink">{rec.teacherName || 'Teacher'}</TableCell>
+                        <TableCell className="text-xs text-fk-muted">{rec.subjectName || 'General'}</TableCell>
+                        <TableCell><Badge variant="default">{rec.category}</Badge></TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {rec.marksObtained === null || rec.marksObtained === undefined
+                            ? '—'
+                            : `${rec.marksObtained} / ${rec.maxMarks ?? '—'}`}
+                        </TableCell>
+                        <TableCell className="text-fk-ink">{rec.remarks || '—'}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
     </PortalShell>
   );

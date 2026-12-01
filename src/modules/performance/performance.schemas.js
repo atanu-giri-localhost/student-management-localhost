@@ -237,6 +237,51 @@ export const createPerformanceRecordSchema = z
     }
   );
 
+export const bulkCreatePerformanceRecordsSchema = z
+  .object({
+    classId: uuidSchema,
+    academicSessionId: uuidSchema.optional(),
+    subjectId: uuidSchema.nullable().optional(),
+    evaluationDate: isoDateSchema,
+    category: z.enum(PERFORMANCE_CATEGORIES).default('GENERAL'),
+    entries: z
+      .array(
+        z
+          .object({
+            enrollmentId: uuidSchema,
+            remarks: nonEmptyTrimmedString(1000, 'Remarks'),
+            marksObtained: z.coerce
+              .number()
+              .finite()
+              .min(0, 'Marks obtained cannot be negative.')
+              .nullable()
+              .optional(),
+            maxMarks: z.coerce
+              .number()
+              .finite()
+              .positive('Max marks must be greater than 0.')
+              .nullable()
+              .optional(),
+          })
+          .strict()
+          .refine(
+            (val) =>
+              val.marksObtained === null ||
+              val.marksObtained === undefined ||
+              val.maxMarks === null ||
+              val.maxMarks === undefined ||
+              val.marksObtained <= val.maxMarks,
+            {
+              message: 'Marks obtained cannot exceed max marks.',
+              path: ['marksObtained'],
+            }
+          )
+      )
+      .min(1)
+      .max(200),
+  })
+  .strict();
+
 // ---------------------------------------------------------------------------
 // Grading Scales
 // ---------------------------------------------------------------------------

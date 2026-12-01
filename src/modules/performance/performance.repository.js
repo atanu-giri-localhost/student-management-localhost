@@ -702,6 +702,41 @@ export async function createPerformanceRecord(dbPerformance, record) {
     .run();
 }
 
+/**
+ * Atomically insert multiple daily performance/remark records in `DB_PERFORMANCE`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
+ * @param {Array<{ id: string, enrollmentId: string, teacherProfileId: string, subjectId: string | null, evaluationDate: string, category: string, marksObtained: number | null, maxMarks: number | null, remarks: string, createdAt: string }>} records
+ */
+export async function bulkCreatePerformanceRecordsBatch(dbPerformance, records) {
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < records.length; i += CHUNK_SIZE) {
+    const chunk = records.slice(i, i + CHUNK_SIZE);
+    await dbPerformance.batch(
+      chunk.map((record) =>
+        dbPerformance
+          .prepare(
+            `INSERT INTO performance_records (
+              id, enrollment_id, teacher_profile_id, subject_id, evaluation_date, category, marks_obtained, max_marks, remarks, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            record.id,
+            record.enrollmentId,
+            record.teacherProfileId,
+            record.subjectId ?? null,
+            record.evaluationDate,
+            record.category,
+            record.marksObtained ?? null,
+            record.maxMarks ?? null,
+            record.remarks,
+            record.createdAt
+          )
+      )
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Grading Scales
 // ---------------------------------------------------------------------------
