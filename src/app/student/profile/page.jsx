@@ -9,7 +9,10 @@ import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { useStudentSessions } from '@/components/student/student-session-selector';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
@@ -27,6 +30,10 @@ export default function StudentProfilePage() {
   const [profile, setProfile] = useState(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwSuccess, setPwSuccess] = useState('');
 
   const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
   const studentId = sessionData?.profiles?.studentId || null;
@@ -258,9 +265,123 @@ export default function StudentProfilePage() {
                 )}
               </CardContent>
             </Card>
+
+            <StudentChangePasswordCard
+              pwForm={pwForm}
+              setPwForm={setPwForm}
+              pwSaving={pwSaving}
+              setPwSaving={setPwSaving}
+              pwError={pwError}
+              setPwError={setPwError}
+              pwSuccess={pwSuccess}
+              setPwSuccess={setPwSuccess}
+            />
           </div>
         )}
       </div>
     </PortalShell>
+  );
+}
+
+function StudentChangePasswordCard({
+  pwForm,
+  setPwForm,
+  pwSaving,
+  setPwSaving,
+  pwError,
+  setPwError,
+  pwSuccess,
+  setPwSuccess,
+}) {
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setPwError('');
+    setPwSuccess('');
+
+    if (pwForm.newPassword.length < 12) {
+      setPwError('New password must be at least 12 characters.');
+      return;
+    }
+    if (pwForm.newPassword !== pwForm.confirmPassword) {
+      setPwError('New password and confirmation do not match.');
+      return;
+    }
+
+    setPwSaving(true);
+    try {
+      await apiFetch('/api/v1/auth/student/change-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword: pwForm.currentPassword,
+          newPassword: pwForm.newPassword,
+        }),
+      });
+      setPwSuccess('Your password has been updated.');
+      setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (err) {
+      setPwError(err?.message || 'Unable to change password.');
+    } finally {
+      setPwSaving(false);
+    }
+  }
+
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+        <CardTitle>Change Login Password</CardTitle>
+        <CardDescription className="hidden sm:block">
+          Update your password (minimum 12 characters). Your roll number and class remain the same.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
+        <form onSubmit={handleSubmit} className="space-y-3">
+          {pwError ? <ErrorBanner title="Password update failed" message={pwError} /> : null}
+          {pwSuccess ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900">
+              {pwSuccess}
+            </div>
+          ) : null}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="st-cur-pw">Current Password</Label>
+              <Input
+                id="st-cur-pw"
+                type="password"
+                value={pwForm.currentPassword}
+                onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-new-pw">New Password (min 12 chars)</Label>
+              <Input
+                id="st-new-pw"
+                type="password"
+                minLength={12}
+                value={pwForm.newPassword}
+                onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-cfm-pw">Confirm New Password</Label>
+              <Input
+                id="st-cfm-pw"
+                type="password"
+                minLength={12}
+                value={pwForm.confirmPassword}
+                onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))}
+                required
+              />
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={pwSaving}>
+              {pwSaving ? 'Updating…' : 'Update Password'}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }

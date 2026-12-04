@@ -76,7 +76,7 @@ bucket_name = "sms-coaching-uploads"
 # RUNTIME VARIABLES
 # ==========================================
 [vars]
-ENVIRONMENT = "development"
+ENVIRONMENT = "production"
 APP_NAME = "Shri Ramkrishna Bhaban SMS"
 DEFAULT_ACADEMIC_SESSION = "2026-2027"
 DEFAULT_DUE_DAY_OF_MONTH = 10

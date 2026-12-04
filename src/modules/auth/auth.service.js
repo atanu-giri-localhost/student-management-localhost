@@ -460,7 +460,7 @@ export async function studentPasswordLoginService(
   const credentialMatched = attemptedSetupHash
     ? user.student_setup_hash && user.student_setup_expires_at > currentIso &&
       timingSafeEqualHex(attemptedSetupHash, user.student_setup_hash)
-    : user.password_hash && !user.student_setup_hash && !passwordMatchesDob &&
+    : user.password_hash && !user.student_setup_hash &&
       await verifyPassword(password, user.password_hash);
 
   if (!credentialMatched) {
@@ -629,4 +629,59 @@ export async function setStudentPasswordService(workerEnv, _actorSession, studen
     userId: student.user_id,
     resetToDob: Boolean(input.resetToDob),
   };
+}
+
+/**
+ * Allow an authenticated `STUDENT` to change their own password after verifying
+ * their current password.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbIdentity
+ * @param {{ userId: string, roles?: string[] }} actorSession
+ * @param {{ currentPassword: string, newPassword: string }} input
+ * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
+ */
+export async function changeStudentPasswordService(dbIdentity, actorSession, input, meta = {}) {
+  const user = await findUserPasswordAuthById(dbIdentity, actorSession.userId);
+  if (!user || user.is_active !== 1) {
+    throw new AuthServiceError('NOT_FOUND', 'Active user account not found.', 404);
+  }
+  if (!user.password_hash) {
+    throw new AuthServiceError(
+      'SETUP_REQUIRED',
+      'Complete your initial account setup before changing your password.',
+      400
+    );
+  }
+
+  const matched = await verifyPassword(input.currentPassword, user.password_hash);
+  if (!matched) {
+    throw new AuthServiceError('INVALID_CREDENTIALS', 'Current password is incorrect.', 401);
+  }
+
+  const newHash = await hashPassword(input.newPassword);
+  const currentIso = nowIso();
+  const auditStatement = createAuditOutboxStatement(dbIdentity, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'USER_PASSWORD',
+    entityId: actorSession.userId,
+    newValues: { selfPasswordChanged: true },
+    ipAddress: meta.clientIp ?? null,
+    requestId: meta.requestId ?? null,
+    createdAt: currentIso,
+    onlyIfChanged: true,
+  });
+
+  await dbIdentity.batch([
+    dbIdentity
+      .prepare(
+        `UPDATE users
+         SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(newHash, currentIso, actorSession.userId),
+    auditStatement,
+  ]);
+
+  return { changed: true };
 }

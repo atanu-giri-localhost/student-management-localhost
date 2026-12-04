@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useApiList } from '@/lib/auth/use-api-list';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { formatDisplayDate, todayIsoDate } from '@/lib/dates/format';
+import { toCsv } from '@/lib/export/csv';
 import { apiFetch } from '@/lib/http/api-client';
 import { formatINR, rupeesToPaise } from '@/lib/money/format';
 
@@ -152,6 +153,40 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
   const totalPostedLoadedPaise = list.data
     .filter((p) => p.status === 'POSTED')
     .reduce((acc, p) => acc + Number(p.amountPaise || 0), 0);
+
+  const hasDuplicatePeriodPayout = Boolean(
+    form.teacherProfileId &&
+      list.data.some(
+        (p) =>
+          p.status === 'POSTED' &&
+          p.teacherProfileId === form.teacherProfileId &&
+          Number(p.billingMonth) === Number(form.billingMonth) &&
+          Number(p.billingYear) === Number(form.billingYear)
+      )
+  );
+
+  function handleExportCsv() {
+    const csvRows = list.data.map((p) => ({
+      VoucherNumber: p.voucherNumber,
+      Teacher: p.teacherName || p.teacherProfileId,
+      EmployeeCode: p.teacherEmployeeCode || '',
+      BillingPeriod: `${monthLabel(p.billingMonth)} ${p.billingYear}`,
+      PaymentDate: p.paymentDate,
+      PaymentMethod: p.paymentMethod,
+      ReferenceNumber: p.referenceNumber || '',
+      AmountINR: (Number(p.amountPaise || 0) / 100).toFixed(2),
+      Status: p.status,
+      Notes: p.notes || '',
+    }));
+    const csv = toCsv(csvRows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `teacher-payments-${todayIsoDate()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
   void totalPostedLoadedPaise;
 
   return (
@@ -289,6 +324,12 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
               </div>
             </div>
 
+            {hasDuplicatePeriodPayout ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+                Note: This teacher already has a posted payout for {monthLabel(form.billingMonth)} {form.billingYear}. You can still record an additional payout if intended (e.g. bonus or advance).
+              </div>
+            ) : null}
+
             <div className="flex justify-end">
               <Button type="submit" disabled={submitting}>
                 {submitting ? 'Recording…' : 'Record Teacher Payment'}
@@ -344,6 +385,15 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
                 <option value="POSTED">POSTED</option>
                 <option value="REVERSED">REVERSED</option>
               </Select>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleExportCsv}
+                disabled={list.loading || list.data.length === 0}
+              >
+                Export CSV
+              </Button>
             </div>
           </div>
         </CardHeader>

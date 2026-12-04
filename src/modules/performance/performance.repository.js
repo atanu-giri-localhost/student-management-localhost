@@ -714,24 +714,37 @@ export async function bulkCreatePerformanceRecordsBatch(dbPerformance, records) 
     const chunk = records.slice(i, i + CHUNK_SIZE);
     await dbPerformance.batch(
       chunk.map((record) =>
-        dbPerformance
-          .prepare(
-            `INSERT INTO performance_records (
-              id, enrollment_id, teacher_profile_id, subject_id, evaluation_date, category, marks_obtained, max_marks, remarks, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-          )
-          .bind(
-            record.id,
-            record.enrollmentId,
-            record.teacherProfileId,
-            record.subjectId ?? null,
-            record.evaluationDate,
-            record.category,
-            record.marksObtained ?? null,
-            record.maxMarks ?? null,
-            record.remarks,
-            record.createdAt
-          )
+        record.existingId
+          ? dbPerformance
+              .prepare(
+                `UPDATE performance_records
+                 SET marks_obtained = ?, max_marks = ?, remarks = ?
+                 WHERE id = ?`
+              )
+              .bind(
+                record.marksObtained ?? null,
+                record.maxMarks ?? null,
+                record.remarks,
+                record.existingId
+              )
+          : dbPerformance
+              .prepare(
+                `INSERT INTO performance_records (
+                  id, enrollment_id, teacher_profile_id, subject_id, evaluation_date, category, marks_obtained, max_marks, remarks, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              )
+              .bind(
+                record.id,
+                record.enrollmentId,
+                record.teacherProfileId,
+                record.subjectId ?? null,
+                record.evaluationDate,
+                record.category,
+                record.marksObtained ?? null,
+                record.maxMarks ?? null,
+                record.remarks,
+                record.createdAt
+              )
       )
     );
   }

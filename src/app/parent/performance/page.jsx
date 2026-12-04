@@ -10,6 +10,8 @@ import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChildSwitcher } from '@/components/parent/child-switcher';
 import { useSession } from '@/lib/auth/use-session';
@@ -33,6 +35,8 @@ export default function ParentPerformancePage() {
   const [selectedId, setSelectedId] = useState('');
   const [results, setResults] = useState([]);
   const [remarks, setRemarks] = useState([]);
+  const [remarkDateFilter, setRemarkDateFilter] = useState('');
+  const [remarkCategoryFilter, setRemarkCategoryFilter] = useState('');
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
@@ -191,18 +195,50 @@ export default function ParentPerformancePage() {
 
         {children.length > 0 ? (
           <Card>
-            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-              <CardTitle>Daily Teacher Remarks</CardTitle>
-              <CardDescription>Daily feedback and class evaluations shared by your child&apos;s teachers.</CardDescription>
+            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <div>
+                <CardTitle>Daily Teacher Remarks</CardTitle>
+                <CardDescription>Daily feedback and class evaluations shared by your child&apos;s teachers.</CardDescription>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  type="date"
+                  aria-label="Filter remarks by date"
+                  value={remarkDateFilter}
+                  onChange={(e) => setRemarkDateFilter(e.target.value)}
+                  className="h-8 w-40 text-xs"
+                />
+                <Select
+                  aria-label="Filter remarks by category"
+                  value={remarkCategoryFilter}
+                  onChange={(e) => setRemarkCategoryFilter(e.target.value)}
+                  className="h-8 w-36 text-xs"
+                >
+                  <option value="">All Categories</option>
+                  <option value="GENERAL">GENERAL</option>
+                  <option value="CLASSWORK">CLASSWORK</option>
+                  <option value="HOMEWORK">HOMEWORK</option>
+                  <option value="CLASS_TEST">CLASS_TEST</option>
+                </Select>
+              </div>
             </CardHeader>
             <CardContent className="p-0">
               {dataLoading ? (
                 <div className="p-4"><LoadingSkeleton rows={3} /></div>
-              ) : remarks.length === 0 ? (
-                <div className="p-4">
-                  <EmptyState variant="plain" title="No daily remarks yet" description="Teacher remarks for your child will appear here." />
-                </div>
-              ) : (
+              ) : (() => {
+                const filteredRemarks = remarks.filter((rec) => {
+                  if (remarkDateFilter && rec.evaluationDate !== remarkDateFilter) return false;
+                  if (remarkCategoryFilter && rec.category !== remarkCategoryFilter) return false;
+                  return true;
+                });
+                if (filteredRemarks.length === 0) {
+                  return (
+                    <div className="p-4">
+                      <EmptyState variant="plain" title="No daily remarks match" description="Teacher remarks for your child will appear here." />
+                    </div>
+                  );
+                }
+                return (
                 <Table variant="default">
                   <TableHeader>
                     <TableRow>
@@ -215,7 +251,7 @@ export default function ParentPerformancePage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {remarks.map((rec) => (
+                    {filteredRemarks.map((rec) => (
                       <TableRow key={rec.id}>
                         <TableCell className="font-mono text-xs text-fk-muted">{rec.evaluationDate || '—'}</TableCell>
                         <TableCell className="font-medium text-fk-ink">{rec.teacherName || 'Teacher'}</TableCell>
@@ -231,7 +267,8 @@ export default function ParentPerformancePage() {
                     ))}
                   </TableBody>
                 </Table>
-              )}
+                );
+              })()}
             </CardContent>
           </Card>
         ) : null}

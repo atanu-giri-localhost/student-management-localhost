@@ -56,3 +56,14 @@ export const resetStudentPasswordSchema = z.object({
     .optional(),
   resetToDob: z.boolean().optional(),
 });
+
+export const changeStudentPasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required.').max(128),
+    newPassword: z.string().min(12, 'New password must be at least 12 characters.').max(128),
+  })
+  .strict()
+  .refine((val) => val.currentPassword !== val.newPassword, {
+    message: 'New password must be different from your current password.',
+    path: ['newPassword'],
+  });

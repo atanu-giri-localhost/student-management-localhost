@@ -251,5 +251,33 @@ describe('Daily Class Remarks (Teacher -> Parent) Integration', () => {
       })
     );
     expect(parent2OtherRes.status).toBe(403);
+
+    // Re-saving same-day remark by Teacher 1 updates existing record without creating duplicates
+    const upsertRes = await bulkCreateRemarksRoute(
+      makeRequest('http://localhost:3000/api/v1/performance/records/bulk', {
+        method: 'POST',
+        token: TEACHER_1_TOKEN,
+        body: {
+          classId: CLASS_9_ID,
+          subjectId: SUBJECT_MATH_ID,
+          evaluationDate: '2026-12-01',
+          category: 'GENERAL',
+          entries: [
+            { enrollmentId: enr1Id, remarks: 'Updated: Solved all algebra & geometry problems.' },
+          ],
+        },
+      })
+    );
+    expect(upsertRes.status).toBe(201);
+
+    const parent1UpdatedRes = await listRemarksRoute(
+      makeRequest(`http://localhost:3000/api/v1/performance/records?studentId=${STUDENT_1_ID}`, {
+        token: PARENT_1_TOKEN,
+      })
+    );
+    expect(parent1UpdatedRes.status).toBe(200);
+    const parent1UpdatedJson = await parent1UpdatedRes.json();
+    expect(parent1UpdatedJson.data.length).toBe(1);
+    expect(parent1UpdatedJson.data[0].remarks).toBe('Updated: Solved all algebra & geometry problems.');
   });
 });

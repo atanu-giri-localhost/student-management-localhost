@@ -1096,19 +1096,62 @@ export async function bulkCreatePerformanceRecordsService(
     }
   }
 
+  const category = input.category ?? 'GENERAL';
+  const subjectId = input.subjectId ?? null;
+
+  // Check for existing same-day remarks by this teacher so re-saves update instead of duplicating
+  const existingByEnrollmentId = new Map();
+  for (let i = 0; i < enrollmentIds.length; i += 100) {
+    const chunk = enrollmentIds.slice(i, i + 100);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const { results } = subjectId
+      ? await dbPerformance
+          .prepare(
+            `SELECT id, enrollment_id
+             FROM performance_records
+             WHERE teacher_profile_id = ?
+               AND evaluation_date = ?
+               AND category = ?
+               AND subject_id = ?
+               AND enrollment_id IN (${placeholders})`
+          )
+          .bind(teacherProfileId, input.evaluationDate, category, subjectId, ...chunk)
+          .all()
+      : await dbPerformance
+          .prepare(
+            `SELECT id, enrollment_id
+             FROM performance_records
+             WHERE teacher_profile_id = ?
+               AND evaluation_date = ?
+               AND category = ?
+               AND subject_id IS NULL
+               AND enrollment_id IN (${placeholders})`
+          )
+          .bind(teacherProfileId, input.evaluationDate, category, ...chunk)
+          .all();
+
+    for (const row of results || []) {
+      existingByEnrollmentId.set(row.enrollment_id, row.id);
+    }
+  }
+
   const createdAt = nowIso();
-  const records = input.entries.map((entry) => ({
-    id: crypto.randomUUID(),
-    enrollmentId: entry.enrollmentId,
-    teacherProfileId,
-    subjectId: input.subjectId ?? null,
-    evaluationDate: input.evaluationDate,
-    category: input.category ?? 'GENERAL',
-    marksObtained: entry.marksObtained ?? null,
-    maxMarks: entry.maxMarks ?? null,
-    remarks: entry.remarks,
-    createdAt,
-  }));
+  const records = input.entries.map((entry) => {
+    const existingId = existingByEnrollmentId.get(entry.enrollmentId) ?? null;
+    return {
+      id: existingId ?? crypto.randomUUID(),
+      existingId,
+      enrollmentId: entry.enrollmentId,
+      teacherProfileId,
+      subjectId,
+      evaluationDate: input.evaluationDate,
+      category,
+      marksObtained: entry.marksObtained ?? null,
+      maxMarks: entry.maxMarks ?? null,
+      remarks: entry.remarks,
+      createdAt,
+    };
+  });
 
   await bulkCreatePerformanceRecordsBatch(dbPerformance, records);
   return {
