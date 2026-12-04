@@ -31,6 +31,8 @@ const TABS = [
   { id: 'curriculum', label: 'Class Curriculum' },
 ];
 
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
+
 export default function AdminAcademicsPage() {
   const {
     sessionData,
@@ -379,12 +381,12 @@ export default function AdminAcademicsPage() {
 
           {activeTab === 'sessions' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
                   <CardTitle>Academic Sessions</CardTitle>
-                  <CardDescription>Only one session can be active at a time (`YYYY-YYYY`).</CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">Only one session can be active at a time (`YYYY-YYYY`).</CardDescription>
                 </div>
-                <Button onClick={() => setSessionDialog({ mode: 'create' })} size="sm">
+                <Button onClick={() => setSessionDialog({ mode: 'create' })} size="sm" className="shrink-0">
                   + New Session
                 </Button>
               </CardHeader>
@@ -420,16 +422,16 @@ export default function AdminAcademicsPage() {
                   sessions.data.map((s) => (
                     <div
                       key={s.id}
-                      className="flex flex-col justify-between gap-3 rounded-lg border border-fk-border px-4 py-3 sm:flex-row sm:items-center "
+                      className="flex flex-col justify-between gap-3 rounded-lg border border-fk-border px-4 py-3 sm:flex-row sm:items-center"
                     >
                       <div>
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-fk-ink ">{s.name}</p>
+                          <p className="text-sm font-semibold text-fk-ink">{s.name}</p>
                           <Badge variant={s.isActive ? 'success' : 'default'}>
                             {s.isActive ? 'ACTIVE' : 'INACTIVE'}
                           </Badge>
                         </div>
-                        <p className="mt-0.5 font-mono text-xs text-fk-muted ">
+                        <p className="mt-0.5 font-mono text-xs text-fk-muted">
                           {s.startDate} → {s.endDate}
                         </p>
                       </div>
@@ -456,7 +458,7 @@ export default function AdminAcademicsPage() {
                   ))
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={sessions.page}
                   totalPages={sessions.totalPages}
@@ -471,12 +473,12 @@ export default function AdminAcademicsPage() {
 
           {activeTab === 'classes' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
                   <CardTitle>Classes</CardTitle>
-                  <CardDescription>Grade levels, sections, and direct links to curriculum mapping.</CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">Grade levels, sections, and direct links to curriculum mapping.</CardDescription>
                 </div>
-                <Button onClick={() => setClassDialog({ mode: 'create' })} size="sm">
+                <Button onClick={() => setClassDialog({ mode: 'create' })} size="sm" className="shrink-0">
                   + New Class
                 </Button>
               </CardHeader>
@@ -514,7 +516,8 @@ export default function AdminAcademicsPage() {
                 ) : (
                   <Table variant="plain">
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent ">
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead>Sl No</TableHead>
                         <TableHead>Class</TableHead>
                         <TableHead>Grade</TableHead>
                         <TableHead>Section</TableHead>
@@ -522,9 +525,12 @@ export default function AdminAcademicsPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {classes.data.map((c) => (
+                      {classes.data.map((c, i) => (
                         <TableRow key={c.id}>
-                          <TableCell className="font-medium text-fk-ink ">{c.name}</TableCell>
+                          <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                            {(classes.page - 1) * classes.pageSize + i + 1}
+                          </TableCell>
+                          <TableCell className="font-medium text-fk-ink">{c.name}</TableCell>
                           <TableCell className="tabular-nums">{c.gradeLevel}</TableCell>
                           <TableCell>{c.section || '—'}</TableCell>
                           <TableCell className="text-right">
@@ -554,7 +560,7 @@ export default function AdminAcademicsPage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={classes.page}
                   totalPages={classes.totalPages}
@@ -569,12 +575,12 @@ export default function AdminAcademicsPage() {
 
           {activeTab === 'subjects' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
                   <CardTitle>Master Subjects</CardTitle>
-                  <CardDescription>Curriculum subjects available for class mapping, attendance, exams, and timetable.</CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">Curriculum subjects available for class mapping, attendance, exams, and timetable.</CardDescription>
                 </div>
-                <Button onClick={() => setSubjectDialog({ mode: 'create' })} size="sm">
+                <Button onClick={() => setSubjectDialog({ mode: 'create' })} size="sm" className="shrink-0">
                   + New Subject
                 </Button>
               </CardHeader>
@@ -600,17 +606,21 @@ export default function AdminAcademicsPage() {
                 ) : (
                   <Table variant="plain">
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent ">
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead>Sl No</TableHead>
                         <TableHead>Code</TableHead>
                         <TableHead>Name</TableHead>
                         <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {subjects.data.map((sub) => (
+                      {subjects.data.map((sub, i) => (
                         <TableRow key={sub.id}>
-                          <TableCell className="font-mono text-xs text-fk-muted ">{sub.code}</TableCell>
-                          <TableCell className="font-medium text-fk-ink ">{sub.name}</TableCell>
+                          <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                            {(subjects.page - 1) * subjects.pageSize + i + 1}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs text-fk-muted">{sub.code}</TableCell>
+                          <TableCell className="font-medium text-fk-ink">{sub.name}</TableCell>
                           <TableCell className="text-right">
                             <Button
                               variant="outline"
@@ -626,7 +636,7 @@ export default function AdminAcademicsPage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={subjects.page}
                   totalPages={subjects.totalPages}
@@ -641,292 +651,336 @@ export default function AdminAcademicsPage() {
 
           {activeTab === 'curriculum' ? (
             <Card>
-              <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                <CardTitle>Class Curriculum Mapping</CardTitle>
-                <CardDescription>
-                  Map subjects to a class for a specific academic session (required for period attendance, exam papers, and timetable slots).
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 px-3.5 py-3 sm:space-y-5 sm:px-5 sm:py-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="curr-session">Academic Session</Label>
-                    <Select
-                      id="curr-session"
-                      value={effectiveCurriculumSessionId}
-                      onChange={(e) => {
-                        setSelectedCurriculumSessionId(e.target.value);
-                        setCurriculumError('');
-                      }}
-                    >
-                      {allSessions.data.length === 0 ? <option value="">No sessions</option> : null}
-                      {allSessions.data.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}{s.isActive ? ' (Active)' : ''}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="curr-class">Class</Label>
-                    <Select
-                      id="curr-class"
-                      value={effectiveCurriculumClassId}
-                      onChange={(e) => {
-                        setSelectedCurriculumClassId(e.target.value);
-                        setCurriculumError('');
-                      }}
-                    >
-                      {allClasses.data.length === 0 ? <option value="">No classes</option> : null}
-                      {allClasses.data.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}{c.section ? ` - ${c.section}` : ''} (Grade {c.gradeLevel})
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
+                  <CardTitle>Class Curriculum Mapping</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm">
+                    Map subjects to a class for a specific academic session (required for period attendance, exam papers, and timetable slots).
+                  </CardDescription>
                 </div>
+              </CardHeader>
+              <CardContent className="space-y-6 px-3.5 py-4 sm:px-5">
+                <section className="space-y-3">
+                  <h3 className="text-sm font-semibold text-fk-ink">Curriculum scope</h3>
+                  <p className="text-xs text-fk-muted">
+                    Fields marked <span className="text-fk-danger">*</span> are required.
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="curr-session" required>Academic Session</Label>
+                      <Select
+                        id="curr-session"
+                        value={effectiveCurriculumSessionId}
+                        onChange={(e) => {
+                          setSelectedCurriculumSessionId(e.target.value);
+                          setCurriculumError('');
+                        }}
+                        required
+                      >
+                        {allSessions.data.length === 0 ? <option value="">No sessions</option> : null}
+                        {allSessions.data.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}{s.isActive ? ' (Active)' : ''}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="curr-class" required>Class</Label>
+                      <Select
+                        id="curr-class"
+                        value={effectiveCurriculumClassId}
+                        onChange={(e) => {
+                          setSelectedCurriculumClassId(e.target.value);
+                          setCurriculumError('');
+                        }}
+                        required
+                      >
+                        {allClasses.data.length === 0 ? <option value="">No classes</option> : null}
+                        {allClasses.data.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}{c.section ? ` - ${c.section}` : ''} (Grade {c.gradeLevel})
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  </div>
+                </section>
 
                 {curriculumError ? (
                   <ErrorBanner title="Curriculum mapping error" message={curriculumError} />
                 ) : null}
 
                 {effectiveCurriculumSessionId && effectiveCurriculumClassId ? (
-                  <form
-                    onSubmit={handleAssignClassSubject}
-                    className="flex flex-col gap-3 rounded-xl border border-fk-border bg-fk-canvas/70 p-4 sm:flex-row sm:items-end  "
-                  >
-                    <div className="flex-1 space-y-1.5">
-                      <Label htmlFor="curr-add-subject">Add Subject to Class</Label>
-                      <label className="flex items-center gap-1 text-xs text-fk-muted ">
-                        <input
-                          type="checkbox"
-                          checked={createNewSubject}
-                          onChange={(e) => setCreateNewSubject(e.target.checked)}
-                          className="h-3.5 w-3.5"
-                        />
-                        Create new subject
-                      </label>
-                      {createNewSubject ? (
-                        <div className="flex gap-2">
-                          <Input
-                            placeholder="Subject name"
-                            value={newSubjectName}
-                            onChange={(e) => setNewSubjectName(e.target.value)}
-                            required
-                          />
-                          <Input
-                            placeholder="Code"
-                            value={newSubjectCode}
-                            onChange={(e) => setNewSubjectCode(e.target.value)}
-                            required
-                            className="w-28"
-                          />
-                        </div>
-                      ) : (
-                        <Select
-                          id="curr-add-subject"
-                          value={subjectToAssign}
-                          onChange={(e) => setSubjectToAssign(e.target.value)}
-                        >
-                          <option value="">
-                            {availableSubjectsToAssign.length === 0
-                              ? 'All master subjects already mapped'
-                              : 'Select a subject…'}
-                          </option>
-                          {availableSubjectsToAssign.map((sub) => (
-                            <option key={sub.id} value={sub.id}>
-                              {sub.code} — {sub.name}
-                            </option>
-                          ))}
-                        </Select>
-                      )}
-                    </div>
-                    <Button
-                      type="submit"
-                      disabled={
-                        assignBusy ||
-                        (createNewSubject
-                          ? !newSubjectName.trim() || !newSubjectCode.trim()
-                          : !subjectToAssign)
-                      }
-                      className="shrink-0"
+                  <>
+                    <div className="border-t border-fk-border" />
+
+                    <form
+                      onSubmit={handleAssignClassSubject}
+                      className="space-y-6 rounded-xl border border-fk-border bg-fk-canvas/70 p-4"
                     >
-                      {assignBusy ? 'Assigning…' : 'Assign Subject'}
-                    </Button>
-                  </form>
+                      <section className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h3 className="text-sm font-semibold text-fk-ink">Add Subject to Class</h3>
+                            <p className="text-xs text-fk-muted">
+                              Fields marked <span className="text-fk-danger">*</span> are required.
+                            </p>
+                          </div>
+                          <label className="flex items-center gap-1.5 text-xs font-medium text-fk-muted">
+                            <input
+                              type="checkbox"
+                              checked={createNewSubject}
+                              onChange={(e) => setCreateNewSubject(e.target.checked)}
+                              className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+                            />
+                            Create new subject
+                          </label>
+                        </div>
+
+                        {createNewSubject ? (
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                              <Label htmlFor="curr-new-sub-code" required>Subject Code</Label>
+                              <Input
+                                id="curr-new-sub-code"
+                                placeholder="MATH-10"
+                                value={newSubjectCode}
+                                onChange={(e) => setNewSubjectCode(e.target.value)}
+                                required
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <Label htmlFor="curr-new-sub-name" required>Subject Name</Label>
+                              <Input
+                                id="curr-new-sub-name"
+                                placeholder="Mathematics"
+                                value={newSubjectName}
+                                onChange={(e) => setNewSubjectName(e.target.value)}
+                                required
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <Label htmlFor="curr-add-subject" required>Subject</Label>
+                            <Select
+                              id="curr-add-subject"
+                              value={subjectToAssign}
+                              onChange={(e) => setSubjectToAssign(e.target.value)}
+                              required
+                            >
+                              <option value="">
+                                {availableSubjectsToAssign.length === 0
+                                  ? 'All master subjects already mapped'
+                                  : 'Select a subject…'}
+                              </option>
+                              {availableSubjectsToAssign.map((sub) => (
+                                <option key={sub.id} value={sub.id}>
+                                  {sub.code} — {sub.name}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
+                        )}
+                      </section>
+
+                      <div className={FORM_FOOTER}>
+                        <Button
+                          type="submit"
+                          disabled={
+                            assignBusy ||
+                            (createNewSubject
+                              ? !newSubjectName.trim() || !newSubjectCode.trim()
+                              : !subjectToAssign)
+                          }
+                        >
+                          {assignBusy ? 'Assigning…' : 'Assign Subject'}
+                        </Button>
+                      </div>
+                    </form>
+                  </>
                 ) : null}
 
-                {!effectiveCurriculumClassId || !effectiveCurriculumSessionId ? (
-                  <EmptyState
-                    variant="plain"
-                    title="Select session and class"
-                    description="Create at least one academic session and class first to configure curriculum subjects."
-                  />
-                ) : classSubjects.loading ? (
-                  <LoadingSkeleton rows={3} />
-                ) : classSubjects.errorMsg ? (
-                  <ErrorBanner
-                    title="Could not load class subjects"
-                    message={classSubjects.errorMsg}
-                    onRetry={classSubjects.reload}
-                  />
-                ) : classSubjects.data.length === 0 ? (
-                  <EmptyState
-                    variant="plain"
-                    title="No subjects mapped"
-                    description="Assign master subjects above to enable period attendance, exams, and timetable slots for this class."
-                  />
-                ) : (
-                  <div className="overflow-hidden rounded-lg border border-fk-border ">
-                    <Table variant="plain">
-                      <TableHeader>
-                        <TableRow className="hover:bg-transparent ">
-                          <TableHead>Code</TableHead>
-                          <TableHead>Subject</TableHead>
-                          <TableHead>Session</TableHead>
-                          <TableHead>Assigned Teacher</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {classSubjects.data.map((m) => {
-                          const subjectAssignments = assignmentsBySubjectId.get(m.subjectId) || [];
-                          const primaryAssignment = subjectAssignments[0] || null;
-                          const isEditingTeacher = editingTeacherSubject === m.subjectId;
-                          const selectedTeacherId =
-                            teacherSelections[m.subjectId] ?? primaryAssignment?.teacherProfileId ?? '';
-                          const busy = teacherBusySubject === m.subjectId;
+                <div className="border-t border-fk-border" />
 
-                          return (
-                            <TableRow key={m.id}>
-                              <TableCell className="font-mono text-xs text-fk-muted ">
-                                {m.subjectCode || '—'}
-                              </TableCell>
-                              <TableCell className="font-medium text-fk-ink ">
-                                {m.subjectName || m.subjectId}
-                              </TableCell>
-                              <TableCell className="text-fk-muted ">
-                                {m.academicSessionName || m.academicSessionId}
-                              </TableCell>
-                              <TableCell className="text-fk-muted ">
-                                {primaryAssignment && !isEditingTeacher ? (
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    {subjectAssignments.length > 1 ? (
-                                      subjectAssignments.map((a) => {
-                                        const teacherLabel =
-                                          a.teacherName ||
-                                          teacherNameById.get(a.teacherProfileId) ||
-                                          a.teacherProfileId;
-                                        const isRemovingThis = removingAssignmentId === a.id;
-                                        return (
-                                          <span
-                                            key={a.id}
-                                            className="inline-flex items-center gap-1 rounded-md border border-fk-border bg-fk-canvas px-2 py-0.5 text-xs font-medium text-fk-ink   "
-                                          >
-                                            <span>{teacherLabel}</span>
-                                            <button
-                                              type="button"
-                                              disabled={isRemovingThis}
-                                              onClick={() =>
-                                                handleRemoveTeacherAssignment(
-                                                  a,
-                                                  m.subjectName || m.subjectId
-                                                )
-                                              }
-                                              aria-label={`Remove ${teacherLabel} from ${m.subjectName || m.subjectId}`}
-                                              title={`Remove ${teacherLabel}`}
-                                              className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-fk-muted transition hover:bg-fk-danger/10 hover:text-fk-danger disabled:opacity-50  "
+                <section className="space-y-3">
+                  <h3 className="text-sm font-semibold text-fk-ink">Mapped subjects &amp; teachers</h3>
+                  {!effectiveCurriculumClassId || !effectiveCurriculumSessionId ? (
+                    <EmptyState
+                      variant="plain"
+                      title="Select session and class"
+                      description="Create at least one academic session and class first to configure curriculum subjects."
+                    />
+                  ) : classSubjects.loading ? (
+                    <LoadingSkeleton rows={3} />
+                  ) : classSubjects.errorMsg ? (
+                    <ErrorBanner
+                      title="Could not load class subjects"
+                      message={classSubjects.errorMsg}
+                      onRetry={classSubjects.reload}
+                    />
+                  ) : classSubjects.data.length === 0 ? (
+                    <EmptyState
+                      variant="plain"
+                      title="No subjects mapped"
+                      description="Assign master subjects above to enable period attendance, exams, and timetable slots for this class."
+                    />
+                  ) : (
+                    <div className="overflow-hidden rounded-lg border border-fk-border">
+                      <Table variant="plain">
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead>Sl No</TableHead>
+                            <TableHead>Code</TableHead>
+                            <TableHead>Subject</TableHead>
+                            <TableHead>Session</TableHead>
+                            <TableHead>Assigned Teacher</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {classSubjects.data.map((m, i) => {
+                            const subjectAssignments = assignmentsBySubjectId.get(m.subjectId) || [];
+                            const primaryAssignment = subjectAssignments[0] || null;
+                            const isEditingTeacher = editingTeacherSubject === m.subjectId;
+                            const selectedTeacherId =
+                              teacherSelections[m.subjectId] ?? primaryAssignment?.teacherProfileId ?? '';
+                            const busy = teacherBusySubject === m.subjectId;
+
+                            return (
+                              <TableRow key={m.id}>
+                                <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                                  {i + 1}
+                                </TableCell>
+                                <TableCell className="font-mono text-xs text-fk-muted">
+                                  {m.subjectCode || '—'}
+                                </TableCell>
+                                <TableCell className="font-medium text-fk-ink">
+                                  {m.subjectName || m.subjectId}
+                                </TableCell>
+                                <TableCell className="text-fk-muted">
+                                  {m.academicSessionName || m.academicSessionId}
+                                </TableCell>
+                                <TableCell className="text-fk-muted">
+                                  {primaryAssignment && !isEditingTeacher ? (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {subjectAssignments.length > 1 ? (
+                                        subjectAssignments.map((a) => {
+                                          const teacherLabel =
+                                            a.teacherName ||
+                                            teacherNameById.get(a.teacherProfileId) ||
+                                            a.teacherProfileId;
+                                          const isRemovingThis = removingAssignmentId === a.id;
+                                          return (
+                                            <span
+                                              key={a.id}
+                                              className="inline-flex items-center gap-1 rounded-md border border-fk-border bg-fk-canvas px-2 py-0.5 text-xs font-medium text-fk-ink"
                                             >
-                                              ×
-                                            </button>
-                                          </span>
-                                        );
-                                      })
-                                    ) : (
-                                      <span className="font-medium text-fk-ink ">
-                                        {primaryAssignment.teacherName ||
-                                          teacherNameById.get(primaryAssignment.teacherProfileId) ||
-                                          primaryAssignment.teacherProfileId}
-                                      </span>
-                                    )}
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={() => {
-                                        setTeacherSelections((prev) => ({
-                                          ...prev,
-                                          [m.subjectId]: primaryAssignment.teacherProfileId,
-                                        }));
-                                        setEditingTeacherSubject(m.subjectId);
-                                      }}
-                                    >
-                                      Edit
-                                    </Button>
-                                  </div>
-                                ) : (
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <Select
-                                      className="h-8 w-44"
-                                      value={selectedTeacherId}
-                                      onChange={(e) =>
-                                        setTeacherSelections((prev) => ({
-                                          ...prev,
-                                          [m.subjectId]: e.target.value,
-                                        }))
-                                      }
-                                      aria-label={`Select teacher for ${m.subjectName || m.subjectId}`}
-                                    >
-                                      <option value="">Select teacher…</option>
-                                      {(allTeachers.data || []).map((t) => (
-                                        <option key={t.id} value={t.id}>
-                                          {t.fullName}
-                                        </option>
-                                      ))}
-                                    </Select>
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      disabled={busy || !selectedTeacherId}
-                                      onClick={() =>
-                                        handleAssignTeacherToSubject(
-                                          m.subjectId,
-                                          isEditingTeacher ? primaryAssignment : null
-                                        )
-                                      }
-                                    >
-                                      {busy ? 'Saving…' : isEditingTeacher ? 'Save' : 'Assign'}
-                                    </Button>
-                                    {isEditingTeacher ? (
+                                              <span>{teacherLabel}</span>
+                                              <button
+                                                type="button"
+                                                disabled={isRemovingThis}
+                                                onClick={() =>
+                                                  handleRemoveTeacherAssignment(
+                                                    a,
+                                                    m.subjectName || m.subjectId
+                                                  )
+                                                }
+                                                aria-label={`Remove ${teacherLabel} from ${m.subjectName || m.subjectId}`}
+                                                title={`Remove ${teacherLabel}`}
+                                                className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-fk-muted transition hover:bg-fk-danger/10 hover:text-fk-danger disabled:opacity-50"
+                                              >
+                                                ×
+                                              </button>
+                                            </span>
+                                          );
+                                        })
+                                      ) : (
+                                        <span className="font-medium text-fk-ink">
+                                          {primaryAssignment.teacherName ||
+                                            teacherNameById.get(primaryAssignment.teacherProfileId) ||
+                                            primaryAssignment.teacherProfileId}
+                                        </span>
+                                      )}
                                       <Button
                                         size="sm"
-                                        variant="ghost"
-                                        disabled={busy}
-                                        onClick={() => setEditingTeacherSubject(null)}
+                                        variant="outline"
+                                        onClick={() => {
+                                          setTeacherSelections((prev) => ({
+                                            ...prev,
+                                            [m.subjectId]: primaryAssignment.teacherProfileId,
+                                          }));
+                                          setEditingTeacherSubject(m.subjectId);
+                                        }}
                                       >
-                                        Cancel
+                                        Edit
                                       </Button>
-                                    ) : null}
-                                  </div>
-                                )}
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <Button
-                                  variant="destructive"
-                                  size="sm"
-                                  disabled={removingKey === m.id}
-                                  onClick={() => handleRemoveClassSubject(m)}
-                                >
-                                  {removingKey === m.id ? 'Removing…' : 'Remove'}
-                                </Button>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
+                                    </div>
+                                  ) : (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <Select
+                                        className="h-8 w-44"
+                                        value={selectedTeacherId}
+                                        onChange={(e) =>
+                                          setTeacherSelections((prev) => ({
+                                            ...prev,
+                                            [m.subjectId]: e.target.value,
+                                          }))
+                                        }
+                                        aria-label={`Select teacher for ${m.subjectName || m.subjectId}`}
+                                      >
+                                        <option value="">Select teacher…</option>
+                                        {(allTeachers.data || []).map((t) => (
+                                          <option key={t.id} value={t.id}>
+                                            {t.fullName}
+                                          </option>
+                                        ))}
+                                      </Select>
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={busy || !selectedTeacherId}
+                                        onClick={() =>
+                                          handleAssignTeacherToSubject(
+                                            m.subjectId,
+                                            isEditingTeacher ? primaryAssignment : null
+                                          )
+                                        }
+                                      >
+                                        {busy ? 'Saving…' : isEditingTeacher ? 'Save' : 'Assign'}
+                                      </Button>
+                                      {isEditingTeacher ? (
+                                        <Button
+                                          size="sm"
+                                          variant="ghost"
+                                          disabled={busy}
+                                          onClick={() => setEditingTeacherSubject(null)}
+                                        >
+                                          Cancel
+                                        </Button>
+                                      ) : null}
+                                    </div>
+                                  )}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <Button
+                                    variant="destructive"
+                                    size="sm"
+                                    disabled={removingKey === m.id}
+                                    onClick={() => handleRemoveClassSubject(m)}
+                                  >
+                                    {removingKey === m.id ? 'Removing…' : 'Remove'}
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </section>
               </CardContent>
             </Card>
           ) : null}
@@ -1023,34 +1077,54 @@ function SessionFormDialog({ mode, item, onClose, onSaved }) {
       open
       onClose={onClose}
       title={isEdit ? 'Edit Academic Session' : 'Create Academic Session'}
+      titleClassName="text-base"
       description="Use annual YYYY-YYYY naming (e.g., 2026-2027). Marking active deactivates other sessions."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="space-y-1.5">
-          <Label htmlFor="ses-name">Session Name</Label>
-          <Input id="ses-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="2026-2027" />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="ses-start">Start Date</Label>
-            <Input id="ses-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ses-end">End Date</Label>
-            <Input id="ses-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
-          </div>
-        </div>
-        <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
-          <input
-            type="checkbox"
-            checked={isActive}
-            onChange={(e) => setIsActive(e.target.checked)}
-            className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? (
+          <ErrorBanner
+            title={isEdit ? 'Could not update session' : 'Could not create session'}
+            message={errorMsg}
           />
-          Set as active academic session
-        </label>
-        <div className="flex justify-end gap-2 pt-2">
+        ) : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Session details</h3>
+          <p className="text-xs text-fk-muted">
+            Fields marked <span className="text-fk-danger">*</span> are required.
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="ses-name" required>Session Name</Label>
+            <Input id="ses-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="2026-2027" />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ses-start" required>Start Date</Label>
+              <Input id="ses-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ses-end" required>End Date</Label>
+              <Input id="ses-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
+            </div>
+          </div>
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Activation</h3>
+          <label className="flex items-center gap-2 text-sm font-medium text-fk-ink">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+            />
+            Set as active academic session
+          </label>
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Session'}</Button>
         </div>
@@ -1088,33 +1162,47 @@ function ClassFormDialog({ mode, item, onClose, onSaved }) {
       open
       onClose={onClose}
       title={isEdit ? 'Edit Class' : 'Create Class'}
+      titleClassName="text-base"
       description="Configure class name, numeric grade level, and optional section."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="space-y-1.5">
-          <Label htmlFor="cls-name">Class Name</Label>
-          <Input id="cls-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Class 10" />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? (
+          <ErrorBanner
+            title={isEdit ? 'Could not update class' : 'Could not create class'}
+            message={errorMsg}
+          />
+        ) : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Class details</h3>
+          <p className="text-xs text-fk-muted">
+            Fields marked <span className="text-fk-danger">*</span> are required.
+          </p>
           <div className="space-y-1.5">
-            <Label htmlFor="cls-grade">Grade Level (1–100)</Label>
-            <Input
-              id="cls-grade"
-              type="number"
-              min={1}
-              max={100}
-              value={gradeLevel}
-              onChange={(e) => setGradeLevel(e.target.value)}
-              required
-            />
+            <Label htmlFor="cls-name" required>Class Name</Label>
+            <Input id="cls-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Class 10" />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="cls-sec">Section (optional)</Label>
-            <Input id="cls-sec" value={section} onChange={(e) => setSection(e.target.value)} placeholder="A" />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="cls-grade" required>Grade Level (1–100)</Label>
+              <Input
+                id="cls-grade"
+                type="number"
+                min={1}
+                max={100}
+                value={gradeLevel}
+                onChange={(e) => setGradeLevel(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cls-sec">Section (optional)</Label>
+              <Input id="cls-sec" value={section} onChange={(e) => setSection(e.target.value)} placeholder="A" />
+            </div>
           </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Class'}</Button>
         </div>
@@ -1150,21 +1238,35 @@ function SubjectFormDialog({ mode, item, onClose, onSaved }) {
       open
       onClose={onClose}
       title={isEdit ? 'Edit Subject' : 'Create Subject'}
+      titleClassName="text-base"
       description="Subject code is normalized to uppercase."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="sub-code">Subject Code</Label>
-            <Input id="sub-code" value={code} onChange={(e) => setCode(e.target.value)} required placeholder="MATH-10" />
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? (
+          <ErrorBanner
+            title={isEdit ? 'Could not update subject' : 'Could not create subject'}
+            message={errorMsg}
+          />
+        ) : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Subject details</h3>
+          <p className="text-xs text-fk-muted">
+            Fields marked <span className="text-fk-danger">*</span> are required.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="sub-code" required>Subject Code</Label>
+              <Input id="sub-code" value={code} onChange={(e) => setCode(e.target.value)} required placeholder="MATH-10" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="sub-name" required>Subject Name</Label>
+              <Input id="sub-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Mathematics" />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sub-name">Subject Name</Label>
-            <Input id="sub-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Mathematics" />
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Subject'}</Button>
         </div>

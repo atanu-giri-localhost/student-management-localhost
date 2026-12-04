@@ -7,6 +7,19 @@ import { apiFetch } from '@/lib/http/api-client';
 let cachedSessionPromise = null;
 let cachedSessionData = null;
 
+const LOGOUT_CHANNEL_NAME = 'sms-auth-logout';
+
+function broadcastLogout() {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return;
+  try {
+    const channel = new BroadcastChannel(LOGOUT_CHANNEL_NAME);
+    channel.postMessage({ type: 'logout', at: Date.now() });
+    channel.close();
+  } catch {
+    /* ignore */
+  }
+}
+
 function buildLoginRedirectPath(portalKey) {
   if (typeof portalKey === 'string' && portalKey.trim().length > 0) {
     return `/login?portal=${encodeURIComponent(portalKey.trim())}`;
@@ -143,6 +156,27 @@ export function useSession(options = {}) {
     };
   }, [applySessionError, applySessionResult]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return undefined;
+    let channel;
+    try {
+      channel = new BroadcastChannel(LOGOUT_CHANNEL_NAME);
+      channel.onmessage = (event) => {
+        if (event?.data?.type === 'logout') {
+          resetClientSessionCache();
+          setSessionData(null);
+          setErrorMsg('You were signed out in another tab.');
+          router.replace(loginRedirectPath);
+        }
+      };
+    } catch {
+      return undefined;
+    }
+    return () => {
+      channel.close();
+    };
+  }, [loginRedirectPath, router]);
+
   const handleRetry = useCallback(() => {
     setLoading(true);
     setErrorMsg('');
@@ -156,6 +190,7 @@ export function useSession(options = {}) {
       // Proceed with local cleanup and login redirect even if session was already expired.
     } finally {
       resetClientSessionCache();
+      broadcastLogout();
       setSessionData(null);
       router.replace(loginRedirectPath);
     }

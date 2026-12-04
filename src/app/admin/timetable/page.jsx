@@ -34,6 +34,7 @@ const TABS = [
 
 
 const CALENDAR_DAY_TYPES = ['WORKING', 'HOLIDAY', 'EXAM_DAY', 'SPECIAL_EVENT'];
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
 function slotsTimeOverlap(a, b) {
   if (a.dayOfWeek !== b.dayOfWeek) return false;
@@ -366,15 +367,16 @@ export default function AdminTimetablePage() {
           {/* TAB 1: WEEKLY MATRIX & SLOTS */}
           {activeTab === 'matrix' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
                   <CardTitle>Weekly Timetable Matrix</CardTitle>
-                  <CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">
                     Click any slot card to edit or delete, or click + Add in an empty cell. Class and teacher time conflicts are blocked; room overlaps show a warning.
                   </CardDescription>
                 </div>
                 <Button
                   size="sm"
+                  className="shrink-0"
                   disabled={!effectiveSessionId || classes.data.length === 0 || subjects.data.length === 0 || teachers.data.length === 0}
                   onClick={() =>
                     setSlotDialog({
@@ -481,12 +483,12 @@ export default function AdminTimetablePage() {
           {/* TAB 2: ROOMS CATALOG */}
           {activeTab === 'rooms' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
                   <CardTitle>Rooms Catalog</CardTitle>
-                  <CardDescription>Classrooms and laboratories available for timetable scheduling.</CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">Classrooms and laboratories available for timetable scheduling.</CardDescription>
                 </div>
-                <Button size="sm" onClick={() => setRoomDialog({ mode: 'create' })}>
+                <Button size="sm" className="shrink-0" onClick={() => setRoomDialog({ mode: 'create' })}>
                   + Add Room
                 </Button>
               </CardHeader>
@@ -537,7 +539,9 @@ export default function AdminTimetablePage() {
                     <TableBody>
                       {rooms.data.map((r, i) => (
                         <TableRow key={r.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
+                          <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                            {(rooms.page - 1) * rooms.pageSize + i + 1}
+                          </TableCell>
                           <TableCell className="font-mono text-xs text-fk-muted ">{r.code}</TableCell>
                           <TableCell className="font-medium text-fk-ink ">{r.name}</TableCell>
                           <TableCell className="tabular-nums">{r.capacity ?? '—'}</TableCell>
@@ -566,7 +570,7 @@ export default function AdminTimetablePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={rooms.page}
                   totalPages={rooms.totalPages}
@@ -582,13 +586,14 @@ export default function AdminTimetablePage() {
           {/* TAB 3: ACADEMIC CALENDAR & HOLIDAYS */}
           {activeTab === 'calendar' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
                   <CardTitle>Academic Calendar &amp; Holidays</CardTitle>
-                  <CardDescription>Manage working days, holidays, exam days, and special events (`OD-06`).</CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">Manage working days, holidays, exam days, and special events (`OD-06`).</CardDescription>
                 </div>
                 <Button
                   size="sm"
+                  className="shrink-0"
                   disabled={sessions.data.length === 0}
                   onClick={() => setCalendarDialog({ mode: 'create' })}
                 >
@@ -669,7 +674,9 @@ export default function AdminTimetablePage() {
                     <TableBody>
                       {calendar.data.map((c, i) => (
                         <TableRow key={c.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
+                          <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                            {(calendar.page - 1) * calendar.pageSize + i + 1}
+                          </TableCell>
                           <TableCell className="font-mono text-xs text-fk-muted ">{c.calendarDate}</TableCell>
                           <TableCell className="text-xs text-fk-muted ">
                             {sessionMap.get(c.academicSessionId) || (c.academicSessionId ? `${c.academicSessionId.slice(0, 8)}…` : '—')}
@@ -708,7 +715,7 @@ export default function AdminTimetablePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={calendar.page}
                   totalPages={calendar.totalPages}
@@ -909,45 +916,57 @@ function TimetableSlotDialog({
       open
       onClose={onClose}
       title={isEdit ? 'Edit Timetable Slot' : 'Add Timetable Slot'}
+      titleClassName="text-base"
       description="Subject must be mapped in Class Curriculum and teacher must be assigned to the class & subject."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? (
+          <ErrorBanner
+            title={isEdit ? 'Could not update slot' : 'Could not create slot'}
+            message={errorMsg}
+          />
+        ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="sl-subject">Subject</Label>
-            <Select
-              id="sl-subject"
-              value={effectiveSubjectId}
-              onChange={(e) => setSubjectId(e.target.value)}
-              required
-            >
-              {subjectOptions.length === 0 ? <option value="">No subjects mapped to this class</option> : null}
-              {subjectOptions.map((o) => (
-                <option key={o.id} value={o.id}>{o.label}</option>
-              ))}
-            </Select>
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Slot assignment</h3>
+          <p className="text-xs text-fk-muted">
+            Fields marked <span className="text-fk-danger">*</span> are required.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="sl-subject" required>Subject</Label>
+              <Select
+                id="sl-subject"
+                value={effectiveSubjectId}
+                onChange={(e) => setSubjectId(e.target.value)}
+                required
+              >
+                {subjectOptions.length === 0 ? <option value="">No subjects mapped to this class</option> : null}
+                {subjectOptions.map((o) => (
+                  <option key={o.id} value={o.id}>{o.label}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="sl-teacher" required>Teacher</Label>
+              <Select
+                id="sl-teacher"
+                value={effectiveTeacherId}
+                onChange={(e) => setTeacherProfileId(e.target.value)}
+                required
+              >
+                {sortedTeachers.length === 0 ? <option value="">No teachers assigned to this subject</option> : null}
+                {sortedTeachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.fullName} ({t.employeeCode})
+                  </option>
+                ))}
+              </Select>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sl-teacher">Teacher</Label>
-            <Select
-              id="sl-teacher"
-              value={effectiveTeacherId}
-              onChange={(e) => setTeacherProfileId(e.target.value)}
-              required
-            >
-              {sortedTeachers.length === 0 ? <option value="">No teachers assigned to this subject</option> : null}
-              {sortedTeachers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.fullName} ({t.employeeCode})
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
+        </section>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+        <div className="flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             {isEdit ? (
               <Button type="button" variant="destructive" size="sm" disabled={deleting || loading} onClick={handleDelete}>
@@ -955,7 +974,7 @@ function TimetableSlotDialog({
               </Button>
             ) : null}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={loading || deleting || !effectiveSubjectId || !effectiveTeacherId}>
               {loading ? 'Saving…' : isEdit ? 'Save Slot' : 'Create Slot'}
@@ -996,37 +1015,62 @@ function RoomFormDialog({ mode, item, onClose, onSaved }) {
   }
 
   return (
-    <Dialog open onClose={onClose} title={isEdit ? 'Edit Room' : 'Add Room'}>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="rm-code">Room Code</Label>
-            <Input id="rm-code" value={code} onChange={(e) => setCode(e.target.value)} required placeholder="R-101" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="rm-name">Room Name</Label>
-            <Input id="rm-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Lecture Hall 1" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="rm-cap">Capacity (optional)</Label>
-            <Input id="rm-cap" type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="40" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="rm-floor">Floor / Building</Label>
-            <Input id="rm-floor" value={floorOrBuilding} onChange={(e) => setFloorOrBuilding(e.target.value)} placeholder="1st Floor, Main Block" />
-          </div>
-        </div>
-        <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
-          <input
-            type="checkbox"
-            checked={isActive}
-            onChange={(e) => setIsActive(e.target.checked)}
-            className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+    <Dialog
+      open
+      onClose={onClose}
+      title={isEdit ? 'Edit Room' : 'Add Room'}
+      titleClassName="text-base"
+      description="Configure classroom or lab code, capacity, and scheduling availability."
+    >
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? (
+          <ErrorBanner
+            title={isEdit ? 'Could not update room' : 'Could not add room'}
+            message={errorMsg}
           />
-          Room is active for scheduling
-        </label>
-        <div className="flex justify-end gap-2 pt-2">
+        ) : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Room details</h3>
+          <p className="text-xs text-fk-muted">
+            Fields marked <span className="text-fk-danger">*</span> are required.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="rm-code" required>Room Code</Label>
+              <Input id="rm-code" value={code} onChange={(e) => setCode(e.target.value)} required placeholder="R-101" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="rm-name" required>Room Name</Label>
+              <Input id="rm-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Lecture Hall 1" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="rm-cap">Capacity (optional)</Label>
+              <Input id="rm-cap" type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="40" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="rm-floor">Floor / Building</Label>
+              <Input id="rm-floor" value={floorOrBuilding} onChange={(e) => setFloorOrBuilding(e.target.value)} placeholder="1st Floor, Main Block" />
+            </div>
+          </div>
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Availability</h3>
+          <label className="flex items-center gap-2 text-sm font-medium text-fk-ink">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+            />
+            Room is active for scheduling
+          </label>
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Add Room'}</Button>
         </div>
@@ -1062,42 +1106,67 @@ function CalendarFormDialog({ mode, item, sessions, defaultSessionId, onClose, o
   }
 
   return (
-    <Dialog open onClose={onClose} title={isEdit ? 'Edit Calendar Event' : 'Add Calendar Event'}>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        {!isEdit ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="cal-session">Academic Session</Label>
-            <Select id="cal-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
-              ))}
-            </Select>
-          </div>
+    <Dialog
+      open
+      onClose={onClose}
+      title={isEdit ? 'Edit Calendar Event' : 'Add Calendar Event'}
+      titleClassName="text-base"
+      description="Set working days, holidays, exam days, and special events."
+    >
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? (
+          <ErrorBanner
+            title={isEdit ? 'Could not update calendar event' : 'Could not add calendar event'}
+            message={errorMsg}
+          />
         ) : null}
-        <div className="grid gap-4 sm:grid-cols-2">
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Schedule &amp; classification</h3>
+          <p className="text-xs text-fk-muted">
+            Fields marked <span className="text-fk-danger">*</span> are required.
+          </p>
+          {!isEdit ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="cal-session" required>Academic Session</Label>
+              <Select id="cal-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="cal-date" required>Date</Label>
+              <Input id="cal-date" type="date" value={calendarDate} onChange={(e) => setCalendarDate(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cal-type" required>Day Type</Label>
+              <Select id="cal-type" value={dayType} onChange={(e) => setDayType(e.target.value)} required>
+                {CALENDAR_DAY_TYPES.map((dt) => (
+                  <option key={dt} value={dt}>{dt}</option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Event details</h3>
           <div className="space-y-1.5">
-            <Label htmlFor="cal-date">Date</Label>
-            <Input id="cal-date" type="date" value={calendarDate} onChange={(e) => setCalendarDate(e.target.value)} required />
+            <Label htmlFor="cal-title" required>Title</Label>
+            <Input id="cal-title" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Republic Day Holiday" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="cal-type">Day Type</Label>
-            <Select id="cal-type" value={dayType} onChange={(e) => setDayType(e.target.value)} required>
-              {CALENDAR_DAY_TYPES.map((dt) => (
-                <option key={dt} value={dt}>{dt}</option>
-              ))}
-            </Select>
+            <Label htmlFor="cal-notes">Notes (optional)</Label>
+            <Input id="cal-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Institute closed" />
           </div>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="cal-title">Title</Label>
-          <Input id="cal-title" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Republic Day Holiday" />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="cal-notes">Notes (optional)</Label>
-          <Input id="cal-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Institute closed" />
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Add Event'}</Button>
         </div>

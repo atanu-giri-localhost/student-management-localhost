@@ -241,3 +241,11 @@ export async function updateParentStudentLinkBatch(
     auditStatement,
   ]);
 }
+
+export async function deleteParentBatch(dbStudents, { parentId, auditStatement }) {
+  return await dbStudents.batch([
+    dbStudents.prepare('DELETE FROM parent_students WHERE parent_profile_id = ?').bind(parentId),
+    dbStudents.prepare('DELETE FROM parent_profiles WHERE id = ?').bind(parentId),
+    auditStatement,
+  ]);
+}

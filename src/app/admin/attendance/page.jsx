@@ -41,6 +41,8 @@ const STATUS_BADGE_VARIANT = {
   LEAVE: 'info',
 };
 
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
+
 function buildRosterStudents(enrollments, students) {
   const studentById = new Map(students.map((s) => [s.id, s]));
   return enrollments
@@ -515,13 +517,14 @@ export default function AdminAttendancePage() {
           {activeTab === 'daily' ? (
             <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
                     <CardTitle>Daily Institutional Registers</CardTitle>
-                    <CardDescription>Official attendance registers used for student attendance percentage (`OD-08`).</CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">Official attendance registers used for student attendance percentage (`OD-08`).</CardDescription>
                   </div>
                   <Button
                     size="sm"
+                    className="shrink-0"
                     disabled={!effectiveDailySessionId || classes.data.length === 0}
                     onClick={() => setCreateDailyOpen(true)}
                   >
@@ -608,7 +611,9 @@ export default function AdminAttendancePage() {
                     <TableBody>
                       {dailyRegisters.data.map((r, i) => (
                         <TableRow key={r.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
+                          <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
+                            {(dailyRegisters.page - 1) * dailyRegisters.pageSize + i + 1}
+                          </TableCell>
                           <TableCell className="font-mono text-xs">{r.attendanceDate}</TableCell>
                           <TableCell className="font-medium text-fk-ink ">{classLabel(r.classId)}</TableCell>
                           <TableCell>
@@ -639,7 +644,7 @@ export default function AdminAttendancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={dailyRegisters.page}
                   totalPages={dailyRegisters.totalPages}
@@ -655,19 +660,19 @@ export default function AdminAttendancePage() {
                 <LoadingSkeleton rows={5} />
               ) : activeDailyRegister ? (
                 <Card ref={dailyDetailRef}>
-                  <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:items-start lg:border-b lg:border-fk-border lg:pb-4 lg:">
-                    <div>
+                  <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4 lg:items-start lg:border-b lg:border-fk-border lg:pb-4">
+                    <div className="min-w-0">
                       <CardTitle className="flex flex-wrap items-center gap-2 lg:text-lg">
                         Roll Call — {classLabel(activeDailyRegister.classId)} ({activeDailyRegister.attendanceDate})
                         <Badge variant={activeDailyRegister.isLocked ? 'warning' : 'success'}>
                           {activeDailyRegister.isLocked ? 'LOCKED' : 'OPEN'}
                         </Badge>
                       </CardTitle>
-                      <CardDescription className="lg:mt-1">
+                      <CardDescription className="text-xs sm:text-sm lg:mt-1">
                         Mark P/A/L/Lv below and click Save Changes. Locked registers require unlocking or Audit Corrections.
                       </CardDescription>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
                       <Button
                         variant="outline"
                         size="sm"
@@ -745,13 +750,14 @@ export default function AdminAttendancePage() {
           {activeTab === 'period' ? (
             <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
                     <CardTitle>Period Attendance Registers</CardTitle>
-                    <CardDescription>Subject/period-level engagement tracking.</CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">Subject/period-level engagement tracking.</CardDescription>
                   </div>
                   <Button
                     size="sm"
+                    className="shrink-0"
                     disabled={!effectivePeriodSessionId || classes.data.length === 0 || subjects.data.length === 0}
                     onClick={() => setCreatePeriodOpen(true)}
                   >
@@ -851,7 +857,9 @@ export default function AdminAttendancePage() {
                       <TableBody>
                         {periodRegisters.data.map((r, i) => (
                           <TableRow key={r.id}>
-                            <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
+                            <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
+                              {(periodRegisters.page - 1) * periodRegisters.pageSize + i + 1}
+                            </TableCell>
                             <TableCell className="font-mono text-xs">{r.attendanceDate}</TableCell>
                             <TableCell className="font-mono text-xs tabular-nums">P{r.periodNumber}</TableCell>
                             <TableCell className="font-medium text-fk-ink ">{classLabel(r.classId)}</TableCell>
@@ -884,7 +892,7 @@ export default function AdminAttendancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                   <ListPagination
                     page={periodRegisters.page}
                     totalPages={periodRegisters.totalPages}
@@ -900,19 +908,19 @@ export default function AdminAttendancePage() {
                 <LoadingSkeleton rows={5} />
               ) : activePeriodRegister ? (
                 <Card>
-                  <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:items-start lg:border-b lg:border-fk-border lg:pb-4 lg:">
-                    <div>
+                  <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4 lg:items-start lg:border-b lg:border-fk-border lg:pb-4">
+                    <div className="min-w-0">
                       <CardTitle className="flex flex-wrap items-center gap-2 lg:text-lg">
                         Roll Call — {classLabel(activePeriodRegister.classId)} · Period {activePeriodRegister.periodNumber}
                         <Badge variant={activePeriodRegister.isLocked ? 'warning' : 'success'}>
                           {activePeriodRegister.isLocked ? 'LOCKED' : 'OPEN'}
                         </Badge>
                       </CardTitle>
-                      <CardDescription className="lg:mt-1">
+                      <CardDescription className="text-xs sm:text-sm lg:mt-1">
                         {subjectLabel(activePeriodRegister.subjectId)} · {activePeriodRegister.attendanceDate}
                       </CardDescription>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
                       <Button
                         variant="outline"
                         size="sm"
@@ -956,11 +964,13 @@ export default function AdminAttendancePage() {
           {/* TAB 3: ATTENDANCE SUMMARY */}
           {activeTab === 'summary' ? (
             <Card>
-              <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                <CardTitle>Attendance Summary</CardTitle>
-                <CardDescription>
-                  Session-scoped attendance breakdown (`(Present + Late) / Total` per `OD-08`).
-                </CardDescription>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
+                  <CardTitle>Attendance Summary</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm">
+                    Session-scoped attendance breakdown (`(Present + Late) / Total` per `OD-08`).
+                  </CardDescription>
+                </div>
               </CardHeader>
               <ListControls
                 filters={
@@ -1061,7 +1071,9 @@ export default function AdminAttendancePage() {
                     <TableBody>
                       {summary.data.map((r, i) => (
                         <TableRow key={r.enrollmentId}>
-                          <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
+                          <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
+                            {(summary.page - 1) * summary.pageSize + i + 1}
+                          </TableCell>
                           <TableCell className="font-medium text-fk-ink ">
                             {r.studentName || enrollmentLabelMap.get(r.enrollmentId) || `${r.enrollmentId.slice(0, 8)}…`}
                           </TableCell>
@@ -1081,7 +1093,7 @@ export default function AdminAttendancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={summary.page}
                   totalPages={summary.totalPages}
@@ -1097,12 +1109,12 @@ export default function AdminAttendancePage() {
           {/* TAB 4: AUDIT CORRECTIONS */}
           {activeTab === 'corrections' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
                   <CardTitle>Attendance Corrections</CardTitle>
-                  <CardDescription>Recorded adjustments stored in `attendance_corrections`.</CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">Recorded adjustments stored in `attendance_corrections`.</CardDescription>
                 </div>
-                <Button size="sm" onClick={() => setCorrectionDialog({})}>
+                <Button size="sm" className="shrink-0" onClick={() => setCorrectionDialog({})}>
                   + New Correction
                 </Button>
               </CardHeader>
@@ -1149,7 +1161,9 @@ export default function AdminAttendancePage() {
                     <TableBody>
                       {corrections.data.map((c, i) => (
                         <TableRow key={c.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
+                          <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
+                            {(corrections.page - 1) * corrections.pageSize + i + 1}
+                          </TableCell>
                           <TableCell className="font-mono text-xs text-fk-muted ">
                             {c.createdAt?.slice(0, 19).replace('T', ' ')}
                           </TableCell>
@@ -1173,7 +1187,7 @@ export default function AdminAttendancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={corrections.page}
                   totalPages={corrections.totalPages}
@@ -1278,32 +1292,50 @@ function CreateDailyRegisterDialog({ sessions, classes, defaultSessionId, onClos
   }
 
   return (
-    <Dialog open onClose={onClose} title="Create Daily Register" description="Initialize a daily roll-call register for a class and date.">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="space-y-1.5">
-          <Label htmlFor="cdr-session">Academic Session</Label>
-          <Select id="cdr-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
-            {sessions.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
-            ))}
-          </Select>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="cdr-class">Class</Label>
-            <Select id="cdr-class" value={classId} onChange={(e) => setClassId(e.target.value)} required>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
-              ))}
-            </Select>
+    <Dialog
+      open
+      onClose={onClose}
+      title="Create Daily Register"
+      titleClassName="text-base"
+      description="Initialize a daily roll-call register for a class and date."
+    >
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not create daily register" message={errorMsg} /> : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Class scope</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="cdr-session" required>Academic Session</Label>
+              <Select id="cdr-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cdr-class" required>Class</Label>
+              <Select id="cdr-class" value={classId} onChange={(e) => setClassId(e.target.value)} required>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
+                ))}
+              </Select>
+            </div>
           </div>
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Roll-call schedule</h3>
           <div className="space-y-1.5">
-            <Label htmlFor="cdr-date">Attendance Date</Label>
+            <Label htmlFor="cdr-date" required>Attendance Date</Label>
             <Input id="cdr-date" type="date" value={attendanceDate} onChange={(e) => setAttendanceDate(e.target.value)} required />
           </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading || !academicSessionId || !classId}>
             {loading ? 'Creating…' : 'Create & Open'}
@@ -1353,68 +1385,90 @@ function CreatePeriodRegisterDialog({ sessions, classes, subjects, defaultSessio
   }
 
   return (
-    <Dialog open onClose={onClose} title="Create Period Register" description="Subject must be mapped in Class Curriculum for the selected session.">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="cpr-session">Academic Session</Label>
-            <Select
-              id="cpr-session"
-              value={academicSessionId}
-              onChange={(e) => {
-                setAcademicSessionId(e.target.value);
-                setSubjectId('');
-              }}
-              required
-            >
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
-              ))}
-            </Select>
+    <Dialog
+      open
+      onClose={onClose}
+      title="Create Period Register"
+      titleClassName="text-base"
+      description="Subject must be mapped in Class Curriculum for the selected session."
+    >
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not create period register" message={errorMsg} /> : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Class &amp; subject scope</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="cpr-session" required>Academic Session</Label>
+              <Select
+                id="cpr-session"
+                value={academicSessionId}
+                onChange={(e) => {
+                  setAcademicSessionId(e.target.value);
+                  setSubjectId('');
+                }}
+                required
+              >
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cpr-class" required>Class</Label>
+              <Select
+                id="cpr-class"
+                value={classId}
+                onChange={(e) => {
+                  setClassId(e.target.value);
+                  setSubjectId('');
+                }}
+                required
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="cpr-subject" required>
+                Subject {mappedSubjects.data.length === 0 ? '(Map in Academics → Curriculum first)' : ''}
+              </Label>
+              <Select id="cpr-subject" value={effectiveSubjectId} onChange={(e) => setSubjectId(e.target.value)} required>
+                {subjectOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>{opt.label}</option>
+                ))}
+              </Select>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="cpr-class">Class</Label>
-            <Select
-              id="cpr-class"
-              value={classId}
-              onChange={(e) => {
-                setClassId(e.target.value);
-                setSubjectId('');
-              }}
-              required
-            >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
-              ))}
-            </Select>
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Period schedule</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="cpr-date" required>Date</Label>
+              <Input id="cpr-date" type="date" value={attendanceDate} onChange={(e) => setAttendanceDate(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cpr-period" required>Period (1–24)</Label>
+              <Input
+                id="cpr-period"
+                type="number"
+                min={1}
+                max={24}
+                value={periodNumber}
+                onChange={(e) => setPeriodNumber(e.target.value)}
+                required
+              />
+            </div>
           </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="cpr-subject">Subject {mappedSubjects.data.length === 0 ? '(Map in Academics → Curriculum first)' : ''}</Label>
-            <Select id="cpr-subject" value={effectiveSubjectId} onChange={(e) => setSubjectId(e.target.value)} required>
-              {subjectOptions.map((opt) => (
-                <option key={opt.id} value={opt.id}>{opt.label}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="cpr-date">Date</Label>
-            <Input id="cpr-date" type="date" value={attendanceDate} onChange={(e) => setAttendanceDate(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="cpr-period">Period (1–24)</Label>
-            <Input
-              id="cpr-period"
-              type="number"
-              min={1}
-              max={24}
-              value={periodNumber}
-              onChange={(e) => setPeriodNumber(e.target.value)}
-              required
-            />
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading || !academicSessionId || !classId || !effectiveSubjectId}>
             {loading ? 'Creating…' : 'Create & Open'}
@@ -1492,106 +1546,116 @@ function AttendanceCorrectionDialog({
       open
       onClose={onClose}
       title="Record Attendance Correction"
-          description="Atomically update an existing attendance record and log a permanent correction."
+      titleClassName="text-base"
+      description="Atomically update an existing attendance record and log a permanent correction."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not apply correction" message={errorMsg} /> : null}
 
-        {preset?.recordId ? (
-          <div className="rounded-lg border border-fk-border bg-fk-canvas px-3 py-2 text-xs  ">
-            <p className="font-medium text-fk-ink ">
-              {preset.studentName} · Current status: <strong>{preset.currentStatus}</strong>
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="cor-type">Register Type</Label>
-                <Select
-                  id="cor-type"
-                  value={registerType}
-                  onChange={(e) => {
-                    setRegisterType(e.target.value);
-                    setRegisterId('');
-                    setRecordId('');
-                    setRecords([]);
-                  }}
-                >
-                  <option value="DAILY">DAILY</option>
-                  <option value="PERIOD">PERIOD</option>
-                </Select>
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Target record</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          {preset?.recordId ? (
+            <div className="rounded-lg border border-fk-border bg-fk-canvas px-3 py-2 text-xs">
+              <p className="font-medium text-fk-ink">
+                {preset.studentName} · Current status: <strong>{preset.currentStatus}</strong>
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="cor-type">Register Type</Label>
+                  <Select
+                    id="cor-type"
+                    value={registerType}
+                    onChange={(e) => {
+                      setRegisterType(e.target.value);
+                      setRegisterId('');
+                      setRecordId('');
+                      setRecords([]);
+                    }}
+                  >
+                    <option value="DAILY">DAILY</option>
+                    <option value="PERIOD">PERIOD</option>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cor-reg" required>Register</Label>
+                  <Select
+                    id="cor-reg"
+                    value={registerId}
+                    onChange={(e) => handleSelectRegister(e.target.value)}
+                    required
+                  >
+                    <option value="">Select register…</option>
+                    {registerList.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.attendanceDate} · {classLabel(r.classId)}
+                        {r.periodNumber ? ` · P${r.periodNumber}` : ''}
+                        {r.subjectId ? ` · ${subjectLabel(r.subjectId)}` : ''}
+                        {r.isLocked ? ' [LOCKED]' : ''}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
+
               <div className="space-y-1.5">
-                <Label htmlFor="cor-reg">Register</Label>
+                <Label htmlFor="cor-rec" required>Marked Student Record</Label>
                 <Select
-                  id="cor-reg"
-                  value={registerId}
-                  onChange={(e) => handleSelectRegister(e.target.value)}
+                  id="cor-rec"
+                  value={recordId}
+                  onChange={(e) => setRecordId(e.target.value)}
+                  disabled={loadingRecords || records.length === 0}
                   required
                 >
-                  <option value="">Select register…</option>
-                  {registerList.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.attendanceDate} · {classLabel(r.classId)}
-                      {r.periodNumber ? ` · P${r.periodNumber}` : ''}
-                      {r.subjectId ? ` · ${subjectLabel(r.subjectId)}` : ''}
-                      {r.isLocked ? ' [LOCKED]' : ''}
+                  <option value="">
+                    {loadingRecords
+                      ? 'Loading records…'
+                      : records.length === 0
+                        ? 'Select a register with saved marks…'
+                        : 'Select student record…'}
+                  </option>
+                  {records.map((rec) => (
+                    <option key={rec.id} value={rec.id}>
+                      {enrollmentLabelMap?.get(rec.enrollmentId) || `Enrollment ${rec.enrollmentId.slice(0, 8)}…`} — Current: {rec.status}
                     </option>
                   ))}
                 </Select>
               </div>
             </div>
+          )}
+        </section>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="cor-rec">Marked Student Record</Label>
-              <Select
-                id="cor-rec"
-                value={recordId}
-                onChange={(e) => setRecordId(e.target.value)}
-                disabled={loadingRecords || records.length === 0}
-                required
-              >
-                <option value="">
-                  {loadingRecords
-                    ? 'Loading records…'
-                    : records.length === 0
-                      ? 'Select a register with saved marks…'
-                      : 'Select student record…'}
-                </option>
-                {records.map((rec) => (
-                  <option key={rec.id} value={rec.id}>
-                    {enrollmentLabelMap?.get(rec.enrollmentId) || `Enrollment ${rec.enrollmentId.slice(0, 8)}…`} — Current: {rec.status}
-                  </option>
-                ))}
-              </Select>
-            </div>
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Correction details</h3>
+          <div className="space-y-1.5">
+            <Label htmlFor="cor-status" required>New Status</Label>
+            <Select id="cor-status" value={newStatus} onChange={(e) => setNewStatus(e.target.value)} required>
+              <option value="PRESENT">PRESENT</option>
+              <option value="ABSENT">ABSENT</option>
+              <option value="LATE">LATE</option>
+              <option value="LEAVE">LEAVE</option>
+            </Select>
           </div>
-        )}
 
-        <div className="space-y-1.5">
-          <Label htmlFor="cor-status">New Status</Label>
-          <Select id="cor-status" value={newStatus} onChange={(e) => setNewStatus(e.target.value)} required>
-            <option value="PRESENT">PRESENT</option>
-            <option value="ABSENT">ABSENT</option>
-            <option value="LATE">LATE</option>
-            <option value="LEAVE">LEAVE</option>
-          </Select>
-        </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cor-reason" required>Mandatory Audit Reason</Label>
+            <Input
+              id="cor-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              required
+              maxLength={500}
+              placeholder="e.g., Medical certificate verified by principal"
+            />
+          </div>
+        </section>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="cor-reason">Mandatory Audit Reason</Label>
-          <Input
-            id="cor-reason"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            required
-            maxLength={500}
-            placeholder="e.g., Medical certificate verified by principal"
-          />
-        </div>
-
-        <div className="flex justify-end gap-2 pt-2">
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading || !registerId || !recordId || !reason.trim()}>
             {loading ? 'Submitting…' : 'Apply Correction'}

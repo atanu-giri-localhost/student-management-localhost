@@ -87,3 +87,38 @@ export async function PATCH(request, context) {
     });
   }
 }
+
+export async function DELETE(request, context) {
+  const requestId = createRequestId(request);
+  const auth = await requireAuth(request, { requestId });
+  if (!auth.ok) return auth.response;
+
+  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+  if (csrfError) return csrfError;
+
+  const permissionError = assertCanManageTeachers(auth.session, requestId);
+  if (permissionError) return permissionError;
+
+  const params = await context?.params;
+  const parsedId = teacherIdSchema.safeParse(params?.id);
+  if (!parsedId.success) {
+    return jsonError('VALIDATION_ERROR', 'Invalid teacher ID.', { status: 400, requestId });
+  }
+
+  try {
+    const dbAcademics = getDomainDb(auth.workerEnv, D1_BINDINGS.ACADEMICS);
+    const updated = await updateTeacherService(
+      dbAcademics,
+      auth.workerEnv,
+      auth.session,
+      parsedId.data,
+      { employmentStatus: 'LEFT' }
+    );
+    return jsonOk({ id: updated.id, employmentStatus: updated.employmentStatus }, { requestId });
+  } catch (error) {
+    if (error instanceof TeachersServiceError) {
+      return jsonError(error.code, error.message, { status: error.status, requestId });
+    }
+    return jsonError('TEACHER_DELETE_FAILED', 'Unable to delete teacher.', { status: 500, requestId });
+  }
+}

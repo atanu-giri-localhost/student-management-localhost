@@ -12,6 +12,14 @@ import { PortalShell } from '@/components/layout/portal-shell';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useSession } from '@/lib/auth/use-session';
 import { formatDisplayDate } from '@/lib/dates/format';
@@ -89,7 +97,15 @@ export default function AdminDashboardPage() {
     let active = true;
     apiFetch('/api/v1/reports/dashboard')
       .then(({ data }) => { if (active) setOverview(data); })
-      .catch((error) => { if (active) setOverviewError(error.message || 'Unable to load totals.'); });
+      .catch((error) => {
+        if (!active) return;
+        const status = error?.status;
+        const message =
+          status === 503
+            ? 'The dashboard service is temporarily unavailable in this environment. Please run the app via WSL2 or deploy to Cloudflare to view live totals.'
+            : error?.message || 'Unable to load totals.';
+        setOverviewError(message);
+      });
     return () => { active = false; };
   }, [isAuthorized, refreshCount]);
 
@@ -167,7 +183,7 @@ export default function AdminDashboardPage() {
     <PortalShell
       roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
-      pageTitle={isSuperAdmin ? 'Super Admin Dashboard' : 'Admin Dashboard'}
+      pageTitle="Dashboard"
       activePath="/admin/dashboard"
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
@@ -182,10 +198,16 @@ export default function AdminDashboardPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <div className="flex justify-end">
-            <Button variant="outline" size="sm" onClick={retryAllCounts} className="h-10 w-full shrink-0 sm:h-8 sm:w-auto">
-              Refresh Overview
+        <div className="mx-auto w-full max-w-7xl space-y-3.5 sm:space-y-6">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-semibold text-fk-ink">
+                {isSuperAdmin ? 'Super Admin Dashboard' : 'Admin Dashboard'}
+              </h1>
+              <p className="text-xs text-fk-muted">Institute overview at a glance.</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={retryAllCounts} className="h-9 shrink-0">
+              Refresh
             </Button>
           </div>
 
@@ -218,7 +240,7 @@ export default function AdminDashboardPage() {
           ) : overview ? (
             <>
               <Card>
-                <CardHeader className="flex-row items-center justify-between gap-3">
+                <CardHeader className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
                   <div>
                     <CardTitle>Fee Ledger Summary</CardTitle>
                     <CardDescription>
@@ -229,7 +251,7 @@ export default function AdminDashboardPage() {
                     Open Finance Ledger
                   </Link>
                 </CardHeader>
-                <CardContent className="grid gap-4 lg:grid-cols-2">
+                <CardContent className="grid gap-4 px-3.5 pb-4 sm:px-5 lg:grid-cols-2">
                   <StatStrip items={[
                     { label: 'Payments collected', value: formatINR(finance.collectedPaise), color: 'green' },
                     { label: 'Posted payments', value: finance.postedPaymentCount, color: 'ink' },
@@ -244,12 +266,12 @@ export default function AdminDashboardPage() {
               </Card>
 
               <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-3">
-                <Card>
-                  <CardHeader>
+                <Card className="flex flex-col">
+                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                     <CardTitle>Fee Overview</CardTitle>
                     <CardDescription>Net billed across all billing periods</CardDescription>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="flex flex-1 items-center justify-center px-3.5 pb-4 sm:px-5">
                     {finance.netBilledPaise > 0 ? (
                       <ChartPanel
                         type="doughnut"
@@ -262,12 +284,12 @@ export default function AdminDashboardPage() {
                   </CardContent>
                 </Card>
 
-                <Card>
-                  <CardHeader>
+                <Card className="flex flex-col">
+                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                     <CardTitle>Daily Attendance</CardTitle>
                     <CardDescription>{academicScope}</CardDescription>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="flex flex-1 items-center justify-center px-3.5 pb-4 sm:px-5">
                     {attendance && Object.values(attendance).some(Boolean) ? (
                       <ChartPanel
                         type="doughnut"
@@ -282,14 +304,14 @@ export default function AdminDashboardPage() {
                   </CardContent>
                 </Card>
 
-                <Card>
-                  <CardHeader>
+                <Card className="flex flex-col">
+                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
                     <CardTitle>Monthly Collection</CardTitle>
                     <CardDescription>
                       Posted payments · {formatDisplayDate(collection.fromDate)} to {formatDisplayDate(collection.throughDate)}
                     </CardDescription>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="flex flex-1 items-center px-3.5 pb-4 sm:px-5">
                     <ChartPanel
                       type="bar"
                       data={monthlyCollectionData}
@@ -301,79 +323,83 @@ export default function AdminDashboardPage() {
                 </Card>
               </div>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Class Strength</CardTitle>
-                  <CardDescription>{academicScope}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {classMatrix.length === 0 ? (
-                    <p className="text-sm text-fk-muted">No class data available for the active session.</p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[520px] border-collapse text-sm">
-                        <thead>
-                          <tr className="border-b border-fk-border text-xs text-fk-muted">
-                            <th scope="col" className="px-2 py-2 text-left">Class</th>
-                            {CLASS_STATUS_COLUMNS.map(({ key, label }) => <th scope="col" key={key} className="px-2 py-2">{label}</th>)}
-                            <th scope="col" className="px-2 py-2">Total</th>
-                          </tr>
-                        </thead>
-                        <tbody>
+              <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-5">
+                <Card className="lg:col-span-3">
+                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+                    <CardTitle>Class Strength</CardTitle>
+                    <CardDescription>{academicScope}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="px-3.5 pb-4 sm:px-5">
+                    {classMatrix.length === 0 ? (
+                      <p className="text-sm text-fk-muted">No class data available for the active session.</p>
+                    ) : (
+                      <Table variant="plain" className="min-w-[420px]">
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead>Class</TableHead>
+                            {CLASS_STATUS_COLUMNS.map(({ key, label }) => (
+                              <TableHead key={key} className="text-center">{label}</TableHead>
+                            ))}
+                            <TableHead className="text-center">Total</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
                           {classMatrix.map((row) => (
-                            <tr key={row.id} className="border-b border-fk-border last:border-0">
-                              <th scope="row" className="px-2 py-2 text-left font-medium">
+                            <TableRow key={row.id}>
+                              <TableCell className="font-medium">
                                 {row.name}{row.section ? ` - ${row.section}` : ''}
-                              </th>
-                              {CLASS_STATUS_COLUMNS.map(({ key }) => <td key={key} className="px-2 py-2 text-center tabular-nums">{row[key]}</td>)}
-                              <td className="px-2 py-2 text-center font-semibold tabular-nums">
+                              </TableCell>
+                              {CLASS_STATUS_COLUMNS.map(({ key }) => (
+                                <TableCell key={key} className="text-center tabular-nums">{row[key]}</TableCell>
+                              ))}
+                              <TableCell className="text-center font-semibold tabular-nums">
                                 {row.ACTIVE + row.INACTIVE + row.ALUMNI + row.LEFT}
-                              </td>
-                            </tr>
+                              </TableCell>
+                            </TableRow>
                           ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                        </TableBody>
+                      </Table>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="lg:col-span-2">
+                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+                    <CardTitle>Recent Payments</CardTitle>
+                    <CardDescription>Latest posted receipts.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="px-3.5 pb-4 sm:px-5">
+                    {recentPayments.loading ? <LoadingSkeleton rows={2} /> : recentPayments.errorMsg ? (
+                      <ErrorBanner title="Unable to load recent payments" message={recentPayments.errorMsg} onRetry={recentPayments.reload} />
+                    ) : recentPaymentRows.length === 0 ? (
+                      <p className="text-sm text-fk-muted">No posted payments yet.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {recentPaymentRows.map((p) => (
+                          <div
+                            key={p.id}
+                            className="flex items-center justify-between gap-3 rounded-lg border border-fk-border px-3 py-2 text-sm"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-fk-ink">
+                                {p.studentName || p.studentId || 'Student'}
+                              </p>
+                              <p className="font-mono text-[11px] text-fk-muted">
+                                {p.paymentDate || p.createdAt || '—'} · {p.paymentMethod || '—'}
+                              </p>
+                            </div>
+                            <span className="shrink-0 font-semibold text-fk-green">
+                              {formatINR(p.amountPaidPaise)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
             </>
           ) : <LoadingSkeleton rows={5} />}
-
-          <Card>
-            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-              <CardTitle>Recent Payments</CardTitle>
-              <CardDescription>Latest posted receipts.</CardDescription>
-            </CardHeader>
-            <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
-              {recentPayments.loading ? <LoadingSkeleton rows={2} /> : recentPayments.errorMsg ? (
-                <ErrorBanner title="Unable to load recent payments" message={recentPayments.errorMsg} onRetry={recentPayments.reload} />
-              ) : recentPaymentRows.length === 0 ? (
-                <p className="text-sm text-fk-muted ">No posted payments yet.</p>
-              ) : (
-                <div className="space-y-2">
-                  {recentPaymentRows.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-fk-border px-3 py-2 text-sm "
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-fk-ink ">
-                          {p.studentName || p.studentId || 'Student'}
-                        </p>
-                        <p className="font-mono text-[11px] text-fk-muted ">
-                          {p.paymentDate || p.createdAt || '—'} · {p.paymentMethod || '—'}
-                        </p>
-                      </div>
-                      <span className="shrink-0 font-semibold text-fk-green ">
-                        {formatINR(p.amountPaidPaise)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
 
           <div className="hidden lg:flex lg:flex-wrap lg:items-center lg:gap-2 lg:border-t lg:border-fk-border lg:pt-4 ">
             <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-fk-muted ">

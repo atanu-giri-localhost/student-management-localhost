@@ -55,6 +55,7 @@ const MONTHS = [
 const INVOICE_TYPES = ['COMBINED', 'SEPARATE_COACHING', 'SEPARATE_MESS'];
 const FEE_COMPONENT_CODES = ['COACHING', 'MESS', 'OTHER'];
 const ADJUSTMENT_TYPES = ['WAIVER', 'DISCOUNT', 'LATE_FINE', 'CORRECTION'];
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
 function invoiceVariant(status) {
   if (status === 'PAID') return 'success';
@@ -598,12 +599,12 @@ export default function AdminFinancePage() {
 
           {activeTab === 'invoices' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
                   <CardTitle>Invoices & Billing</CardTitle>
-                  <CardDescription>Click any invoice to inspect line items, payment allocations, and adjustments.</CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">Click any invoice to inspect line items, payment allocations, and adjustments.</CardDescription>
                 </div>
-                <Button size="sm" variant="outline" className="lg:hidden" onClick={() => setGenerateOpen(true)}>
+                <Button size="sm" variant="outline" className="shrink-0 lg:hidden" onClick={() => setGenerateOpen(true)}>
                   + Generate Invoices
                 </Button>
               </CardHeader>
@@ -740,7 +741,7 @@ export default function AdminFinancePage() {
                         const overdue = isInvoiceOverdue(inv, todayIso);
                         return (
                           <TableRow key={inv.id}>
-                            <TableCell className="whitespace-nowrap text-fk-muted">
+                            <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
                               {(invoices.page - 1) * invoices.pageSize + i + 1}
                             </TableCell>
                             <TableCell>
@@ -810,7 +811,7 @@ export default function AdminFinancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={invoices.page}
                   totalPages={invoices.totalPages}
@@ -826,12 +827,12 @@ export default function AdminFinancePage() {
           {activeTab === 'payments' ? (
             <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
                     <CardTitle>Payments Ledger</CardTitle>
-                    <CardDescription>Record payments, allocate unallocated amounts, view receipts, or reverse posted payments.</CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">Record payments, allocate unallocated amounts, view receipts, or reverse posted payments.</CardDescription>
                   </div>
-                  <Button size="sm" onClick={() => setPaymentModalCtx({})}>
+                  <Button size="sm" className="shrink-0" onClick={() => setPaymentModalCtx({})}>
                     + Record Payment
                   </Button>
                 </CardHeader>
@@ -886,6 +887,7 @@ export default function AdminFinancePage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Student</TableHead>
                           <TableHead className="text-right tabular-nums">Amount</TableHead>
                           <TableHead>Method & Ref</TableHead>
@@ -895,8 +897,11 @@ export default function AdminFinancePage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {payments.data.map((p) => (
+                        {payments.data.map((p, i) => (
                           <TableRow key={p.id}>
+                            <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                              {(payments.page - 1) * payments.pageSize + i + 1}
+                            </TableCell>
                             <TableCell>
                               <span className="text-fk-ink ">{studentLabel(p.studentId)}</span>
                             </TableCell>
@@ -956,7 +961,7 @@ export default function AdminFinancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                   <ListPagination
                     page={payments.page}
                     totalPages={payments.totalPages}
@@ -969,9 +974,11 @@ export default function AdminFinancePage() {
               </Card>
 
               <Card>
-                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                  <CardTitle>Issued & Voided Receipts</CardTitle>
-                  <CardDescription>Formal payment receipts ready for printing or review.</CardDescription>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
+                    <CardTitle>Issued & Voided Receipts</CardTitle>
+                    <CardDescription className="text-xs sm:text-sm">Formal payment receipts ready for printing or review.</CardDescription>
+                  </div>
                 </CardHeader>
                 <ListControls
                   filters={
@@ -1020,7 +1027,7 @@ export default function AdminFinancePage() {
                       <TableBody>
                         {receipts.data.map((r, i) => (
                           <TableRow key={r.id}>
-                            <TableCell className="whitespace-nowrap text-fk-muted">
+                            <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
                               {(receipts.page - 1) * receipts.pageSize + i + 1}
                             </TableCell>
                             <TableCell className="font-mono text-xs font-semibold">
@@ -1052,7 +1059,7 @@ export default function AdminFinancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                   <ListPagination
                     page={receipts.page}
                     totalPages={receipts.totalPages}
@@ -1065,9 +1072,11 @@ export default function AdminFinancePage() {
               </Card>
 
               <Card>
-                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                  <CardTitle>Payment Reversal History</CardTitle>
-                  <CardDescription>Full 1:1 payment reversals executed by Super Admins.</CardDescription>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
+                    <CardTitle>Payment Reversal History</CardTitle>
+                    <CardDescription className="text-xs sm:text-sm">Full 1:1 payment reversals executed by Super Admins.</CardDescription>
+                  </div>
                 </CardHeader>
                 <ListControls
                   page={reversals.page}
@@ -1091,6 +1100,7 @@ export default function AdminFinancePage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Payment / Receipt</TableHead>
                           <TableHead className="text-right tabular-nums">Reversed Amount</TableHead>
                           <TableHead>Reason</TableHead>
@@ -1099,7 +1109,7 @@ export default function AdminFinancePage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {reversals.data.map((rev) => {
+                        {reversals.data.map((rev, i) => {
                           const linkedReceipt = receiptByPaymentMap.get(rev.paymentId);
                           const linkedPayment = paymentMap.get(rev.paymentId);
                           const linkedStudentId = linkedPayment?.studentId || linkedReceipt?.studentId;
@@ -1111,6 +1121,9 @@ export default function AdminFinancePage() {
                                 : '—';
                           return (
                             <TableRow key={rev.id}>
+                              <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                                {(reversals.page - 1) * reversals.pageSize + i + 1}
+                              </TableCell>
                               <TableCell>
                                 {linkedReceipt?.receiptNumber ? (
                                   <div>
@@ -1159,7 +1172,7 @@ export default function AdminFinancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                   <ListPagination
                     page={reversals.page}
                     totalPages={reversals.totalPages}
@@ -1175,14 +1188,14 @@ export default function AdminFinancePage() {
 
           {activeTab === 'adjustments' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
                   <CardTitle>Fee Adjustments (OD-10)</CardTitle>
-                  <CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">
                     Invoice-scoped waivers, discounts (negative paise), late fines (positive paise), and signed corrections.
                   </CardDescription>
                 </div>
-                <Button size="sm" onClick={() => setAdjustmentModalCtx({})}>
+                <Button size="sm" className="shrink-0" onClick={() => setAdjustmentModalCtx({})}>
                   + Add Adjustment
                 </Button>
               </CardHeader>
@@ -1251,7 +1264,7 @@ export default function AdminFinancePage() {
                     <TableBody>
                       {adjustments.data.map((adj, i) => (
                         <TableRow key={adj.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted">
+                          <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
                             {(adjustments.page - 1) * adjustments.pageSize + i + 1}
                           </TableCell>
                           <TableCell>
@@ -1302,7 +1315,7 @@ export default function AdminFinancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={adjustments.page}
                   totalPages={adjustments.totalPages}
@@ -1318,10 +1331,10 @@ export default function AdminFinancePage() {
           {activeTab === 'setup' ? (
             <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
                     <CardTitle>Student Balance Lookup</CardTitle>
-                    <CardDescription>Check total billed, posted adjustments, net payable, paid, and outstanding balance for any student.</CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">Check total billed, posted adjustments, net payable, paid, and outstanding balance for any student.</CardDescription>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
@@ -1389,12 +1402,12 @@ export default function AdminFinancePage() {
               </Card>
 
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
                     <CardTitle>Fee Components</CardTitle>
-                    <CardDescription>Canonical charge heads (COACHING, MESS, OTHER).</CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">Canonical charge heads (COACHING, MESS, OTHER).</CardDescription>
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => setComponentDialog({ mode: 'create' })}>
+                  <Button size="sm" variant="outline" className="shrink-0" onClick={() => setComponentDialog({ mode: 'create' })}>
                     + Add Component
                   </Button>
                 </CardHeader>
@@ -1445,12 +1458,12 @@ export default function AdminFinancePage() {
               </Card>
 
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
                     <CardTitle>Class Fee Structures</CardTitle>
-                    <CardDescription>Default monthly component amounts per academic session and class.</CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">Default monthly component amounts per academic session and class.</CardDescription>
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => setStructureDialog({ mode: 'create' })}>
+                  <Button size="sm" variant="outline" className="shrink-0" onClick={() => setStructureDialog({ mode: 'create' })}>
                     + Add Fee Structure
                   </Button>
                 </CardHeader>
@@ -1506,6 +1519,7 @@ export default function AdminFinancePage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Session</TableHead>
                           <TableHead>Class</TableHead>
                           <TableHead>Component</TableHead>
@@ -1515,8 +1529,11 @@ export default function AdminFinancePage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {structures.data.map((fs) => (
+                        {structures.data.map((fs, i) => (
                           <TableRow key={fs.id}>
+                            <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                              {(structures.page - 1) * structures.pageSize + i + 1}
+                            </TableCell>
                             <TableCell>{sessionLabel(fs.academicSessionId)}</TableCell>
                             <TableCell>
                               <span className="text-fk-ink ">{classLabel(fs.classId)}</span>
@@ -1544,7 +1561,7 @@ export default function AdminFinancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                   <ListPagination
                     page={structures.page}
                     totalPages={structures.totalPages}
@@ -1557,12 +1574,12 @@ export default function AdminFinancePage() {
               </Card>
 
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
                     <CardTitle>Student Fee Overrides (Custom Assignments)</CardTitle>
-                    <CardDescription>Per-enrollment custom fee amounts overriding class structure defaults (concessions / exemptions).</CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">Per-enrollment custom fee amounts overriding class structure defaults (concessions / exemptions).</CardDescription>
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => setOverrideDialog({ mode: 'create' })}>
+                  <Button size="sm" variant="outline" className="shrink-0" onClick={() => setOverrideDialog({ mode: 'create' })}>
                     + Add Override
                   </Button>
                 </CardHeader>
@@ -1620,6 +1637,7 @@ export default function AdminFinancePage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Enrollment</TableHead>
                           <TableHead>Component</TableHead>
                           <TableHead className="text-right tabular-nums">Custom Amount</TableHead>
@@ -1629,10 +1647,13 @@ export default function AdminFinancePage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {overrides.data.map((ov) => {
+                        {overrides.data.map((ov, i) => {
                           const enr = enrollmentMap.get(ov.enrollmentId);
                           return (
                             <TableRow key={ov.id}>
+                              <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                                {(overrides.page - 1) * overrides.pageSize + i + 1}
+                              </TableCell>
                               <TableCell>
                                 {enr ? (
                                   <div>
@@ -1676,7 +1697,7 @@ export default function AdminFinancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                   <ListPagination
                     page={overrides.page}
                     totalPages={overrides.totalPages}
@@ -1803,65 +1824,92 @@ export default function AdminFinancePage() {
           open={Boolean(receiptModalData)}
           onClose={() => setReceiptModalData(null)}
           title="Payment Receipt"
+          titleClassName="text-base"
           description="Printable official fee receipt."
           className="max-w-xl"
         >
-          {receiptLoading || receiptModalData?.loading ? (
-            <LoadingSkeleton rows={3} />
-          ) : receiptModalData?.error ? (
-            <ErrorBanner title="Receipt unavailable" message={receiptModalData.error} />
-          ) : receiptModalData?.receipt ? (
-            <ReceiptView
-              receipt={receiptModalData.receipt}
-              studentName={receiptModalData.studentName}
-              admissionNumber={receiptModalData.admissionNumber}
-              transactionReference={receiptModalData.transactionReference}
-              allocations={receiptModalData.allocations}
-            />
-          ) : null}
+          <div className="space-y-6">
+            {receiptLoading || receiptModalData?.loading ? (
+              <LoadingSkeleton rows={3} />
+            ) : receiptModalData?.error ? (
+              <ErrorBanner title="Receipt unavailable" message={receiptModalData.error} />
+            ) : receiptModalData?.receipt ? (
+              <ReceiptView
+                receipt={receiptModalData.receipt}
+                studentName={receiptModalData.studentName}
+                admissionNumber={receiptModalData.admissionNumber}
+                transactionReference={receiptModalData.transactionReference}
+                allocations={receiptModalData.allocations}
+              />
+            ) : null}
+            <div className={FORM_FOOTER}>
+              <Button type="button" variant="outline" onClick={() => setReceiptModalData(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
         </Dialog>
 
         <Dialog
           open={Boolean(reverseTarget)}
-          onClose={() => setReverseTarget(null)}
+          onClose={() => {
+            if (!reversing) setReverseTarget(null);
+          }}
           title="Reverse Payment"
+          titleClassName="text-base"
           description="Full reversal voids the receipt and re-opens affected invoices."
         >
-          <div className="space-y-4">
-            {reverseError ? <p role="alert" className="text-sm text-fk-danger ">{reverseError}</p> : null}
-            {reverseTarget ? (
-              <p className="text-sm text-fk-muted ">
-                Reversing payment of{' '}
-                <span className="font-semibold text-fk-ink ">
-                  {formatINR(reverseTarget.amountPaidPaise)}
-                </span>{' '}
-                via {reverseTarget.paymentMethod} for {studentLabel(reverseTarget.studentId)}.
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleReverse();
+            }}
+            className="space-y-6"
+          >
+            {reverseError ? <ErrorBanner title="Payment reversal failed" message={reverseError} /> : null}
+
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold text-fk-ink">Reversal confirmation</h3>
+              <p className="text-xs text-fk-muted">
+                Fields marked <span className="text-fk-danger">*</span> are required.
               </p>
-            ) : null}
-            <div className="space-y-1.5">
-              <Label htmlFor="reverse-reason" required>Reason</Label>
-              <textarea
-                id="reverse-reason"
-                value={reverseReason}
-                onChange={(e) => setReverseReason(e.target.value)}
-                rows={3}
-                required
-                placeholder="Reason for reversal (required)"
-                className="w-full rounded-lg border border-fk-border bg-fk-surface px-3 py-2 text-sm text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue   "
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setReverseTarget(null)}>Cancel</Button>
+              {reverseTarget ? (
+                <p className="text-sm text-fk-muted">
+                  Reversing payment of{' '}
+                  <span className="font-semibold text-fk-ink tabular-nums">
+                    {formatINR(reverseTarget.amountPaidPaise)}
+                  </span>{' '}
+                  via {reverseTarget.paymentMethod} for {studentLabel(reverseTarget.studentId)}.
+                </p>
+              ) : null}
+              <div className="space-y-1.5">
+                <Label htmlFor="reverse-reason" required>Reason</Label>
+                <textarea
+                  id="reverse-reason"
+                  value={reverseReason}
+                  onChange={(e) => setReverseReason(e.target.value)}
+                  rows={3}
+                  maxLength={500}
+                  required
+                  placeholder="Reason for reversal (required)"
+                  className="w-full rounded-lg border border-fk-border bg-fk-surface px-3 py-2 text-sm text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue"
+                />
+              </div>
+            </section>
+
+            <div className={FORM_FOOTER}>
+              <Button type="button" variant="outline" onClick={() => setReverseTarget(null)} disabled={reversing}>
+                Cancel
+              </Button>
               <Button
-                type="button"
+                type="submit"
                 variant="destructive"
-                onClick={handleReverse}
                 disabled={reversing || !reverseReason.trim()}
               >
                 {reversing ? 'Reversing…' : 'Confirm Reversal'}
               </Button>
             </div>
-          </div>
+          </form>
         </Dialog>
 
         {adjustmentModalCtx ? (
@@ -1886,45 +1934,64 @@ export default function AdminFinancePage() {
 
         <Dialog
           open={Boolean(voidTarget)}
-          onClose={() => setVoidTarget(null)}
+          onClose={() => {
+            if (!voiding) setVoidTarget(null);
+          }}
           title="Void Fee Adjustment"
+          titleClassName="text-base"
           description="Voiding reverses the adjustment effect on the invoice and is recorded permanently."
         >
-          <div className="space-y-4">
-            {voidError ? <p role="alert" className="text-sm text-fk-danger ">{voidError}</p> : null}
-            {voidTarget ? (
-              <p className="text-sm text-fk-muted ">
-                Voiding {voidTarget.adjustmentType} of{' '}
-                <span className="font-semibold text-fk-ink ">
-                  {formatINR(voidTarget.amountPaise)}
-                </span>{' '}
-                ({voidTarget.reason}).
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleVoidAdjustment();
+            }}
+            className="space-y-6"
+          >
+            {voidError ? <ErrorBanner title="Could not void adjustment" message={voidError} /> : null}
+
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold text-fk-ink">Void confirmation</h3>
+              <p className="text-xs text-fk-muted">
+                Fields marked <span className="text-fk-danger">*</span> are required.
               </p>
-            ) : null}
-            <div className="space-y-1.5">
-              <Label htmlFor="void-reason" required>Void Reason</Label>
-              <textarea
-                id="void-reason"
-                value={voidReason}
-                onChange={(e) => setVoidReason(e.target.value)}
-                rows={3}
-                required
-                placeholder="Reason for voiding this adjustment"
-                className="w-full rounded-lg border border-fk-border bg-fk-surface px-3 py-2 text-sm text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue   "
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setVoidTarget(null)}>Cancel</Button>
+              {voidTarget ? (
+                <p className="text-sm text-fk-muted">
+                  Voiding {voidTarget.adjustmentType} of{' '}
+                  <span className="font-semibold text-fk-ink tabular-nums">
+                    {formatINR(voidTarget.amountPaise)}
+                  </span>{' '}
+                  ({voidTarget.reason}).
+                </p>
+              ) : null}
+              <div className="space-y-1.5">
+                <Label htmlFor="void-reason" required>Void Reason</Label>
+                <textarea
+                  id="void-reason"
+                  value={voidReason}
+                  onChange={(e) => setVoidReason(e.target.value)}
+                  rows={3}
+                  maxLength={500}
+                  required
+                  placeholder="Reason for voiding this adjustment"
+                  className="w-full rounded-lg border border-fk-border bg-fk-surface px-3 py-2 text-sm text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue"
+                />
+              </div>
+            </section>
+
+            <div className={FORM_FOOTER}>
+              <Button type="button" variant="outline" onClick={() => setVoidTarget(null)} disabled={voiding}>
+                Cancel
+              </Button>
               <Button
-                type="button"
+                type="submit"
                 variant="destructive"
-                onClick={handleVoidAdjustment}
                 disabled={voiding || !voidReason.trim()}
               >
                 {voiding ? 'Voiding…' : 'Confirm Void'}
               </Button>
             </div>
-          </div>
+          </form>
         </Dialog>
 
         {componentDialog ? (
@@ -2149,287 +2216,322 @@ function GenerateInvoicesDialog({
       open={open}
       onClose={onClose}
       title="Generate Monthly Invoices"
+      titleClassName="text-base"
       description="Create Combined, Coaching-only, or Mess-only invoices using class fee structures and student overrides."
       className="max-w-xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant={mode === 'bulk' ? 'default' : 'outline'}
-            onClick={() => {
-              setMode('bulk');
-              setErrorMsg('');
-            }}
-          >
-            Bulk Class Billing
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={mode === 'single' ? 'default' : 'outline'}
-            onClick={() => {
-              setMode('single');
-              setErrorMsg('');
-            }}
-          >
-            Single Student
-          </Button>
-        </div>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not generate invoices" message={errorMsg} /> : null}
 
-        {errorMsg ? (
-          <p role="alert" className="rounded-lg border border-fk-danger bg-fk-danger/10 px-3 py-2 text-sm text-fk-danger   ">
-            {errorMsg}
-          </p>
-        ) : null}
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-fk-ink">
+                {mode === 'bulk' ? 'Class billing scope' : 'Student billing scope'}
+              </h3>
+              <p className="text-xs text-fk-muted">
+                Fields marked <span className="text-fk-danger">*</span> are required.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === 'bulk' ? 'default' : 'outline'}
+                onClick={() => {
+                  setMode('bulk');
+                  setErrorMsg('');
+                }}
+              >
+                Bulk Class Billing
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === 'single' ? 'default' : 'outline'}
+                onClick={() => {
+                  setMode('single');
+                  setErrorMsg('');
+                }}
+              >
+                Single Student
+              </Button>
+            </div>
+          </div>
 
-        {mode === 'bulk' ? (
+          {mode === 'bulk' ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="gen-session" required>Academic Session</Label>
+                <Select
+                  id="gen-session"
+                  value={resolvedSessionId}
+                  onChange={(e) => {
+                    setSessionId(e.target.value);
+                    loadClassEnrollments(e.target.value, classId);
+                  }}
+                  required
+                >
+                  <option value="">Select session…</option>
+                  {sessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}{s.isActive ? ' (Active)' : ''}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="gen-class" required>Class</Label>
+                <Select
+                  id="gen-class"
+                  value={classId}
+                  onChange={(e) => {
+                    setClassId(e.target.value);
+                    loadClassEnrollments(resolvedSessionId, e.target.value);
+                  }}
+                  required
+                >
+                  <option value="">Select class…</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}{c.section ? ` - ${c.section}` : ''}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="gen-student" required>Student</Label>
+                <Select
+                  id="gen-student"
+                  value={studentId}
+                  onChange={(e) => handleSingleStudentChange(e.target.value)}
+                  required
+                >
+                  <option value="">Select student…</option>
+                  {students.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.fullName} ({st.admissionNumber})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="gen-enrollment" required>Active Enrollment</Label>
+                <Select
+                  id="gen-enrollment"
+                  value={enrollmentId}
+                  onChange={(e) => setEnrollmentId(e.target.value)}
+                  required
+                >
+                  <option value="">Select enrollment…</option>
+                  {studentEnrollments.map((enr) => (
+                    <option key={enr.id} value={enr.id}>
+                      {enr.academicSessionId || enr.classId
+                        ? `${sessionLabel ? sessionLabel(enr.academicSessionId) : enr.academicSessionId?.slice(0, 8)} · ${classLabel ? classLabel(enr.classId) : enr.classId?.slice(0, 8)}${enr.rollNumber ? ` · Roll ${enr.rollNumber}` : ''}`
+                        : `${enr.rollNumber ? `Roll ${enr.rollNumber} · ` : ''}${enr.id.slice(0, 8)}…`}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Billing period &amp; schedule</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="gen-session" required>Academic Session</Label>
+              <Label htmlFor="gen-month" required>Billing Month</Label>
               <Select
-                id="gen-session"
-                value={resolvedSessionId}
+                id="gen-month"
+                value={String(billingMonth)}
                 onChange={(e) => {
-                  setSessionId(e.target.value);
-                  loadClassEnrollments(e.target.value, classId);
+                  const nextMonth = Number(e.target.value);
+                  setBillingMonth(nextMonth);
+                  setDueDate(defaultDueDateForPeriod(billingYear, nextMonth));
                 }}
                 required
               >
-                <option value="">Select session…</option>
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}{s.isActive ? ' (Active)' : ''}
-                  </option>
+                {MONTHS.map((m) => (
+                  <option key={m.value} value={String(m.value)}>{m.label}</option>
                 ))}
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="gen-class" required>Class</Label>
-              <Select
-                id="gen-class"
-                value={classId}
+              <Label htmlFor="gen-year" required>Billing Year</Label>
+              <Input
+                id="gen-year"
+                type="number"
+                min="2000"
+                max="2100"
+                value={billingYear}
                 onChange={(e) => {
-                  setClassId(e.target.value);
-                  loadClassEnrollments(resolvedSessionId, e.target.value);
+                  const nextYear = Number(e.target.value);
+                  setBillingYear(nextYear);
+                  if (nextYear >= 2000 && nextYear <= 2100) {
+                    setDueDate(defaultDueDateForPeriod(nextYear, billingMonth));
+                  }
                 }}
                 required
-              >
-                <option value="">Select class…</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}{c.section ? ` - ${c.section}` : ''}
-                  </option>
-                ))}
-              </Select>
+              />
             </div>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="gen-student" required>Student</Label>
-              <Select
-                id="gen-student"
-                value={studentId}
-                onChange={(e) => handleSingleStudentChange(e.target.value)}
-                required
-              >
-                <option value="">Select student…</option>
-                {students.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.fullName} ({st.admissionNumber})
-                  </option>
+              <Label htmlFor="gen-type" required>Invoice Type</Label>
+              <Select id="gen-type" value={invoiceType} onChange={(e) => setInvoiceType(e.target.value)} required>
+                {INVOICE_TYPES.map((t) => (
+                  <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
                 ))}
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="gen-enrollment" required>Active Enrollment</Label>
-              <Select
-                id="gen-enrollment"
-                value={enrollmentId}
-                onChange={(e) => setEnrollmentId(e.target.value)}
-                required
-              >
-                <option value="">Select enrollment…</option>
-                {studentEnrollments.map((enr) => (
-                  <option key={enr.id} value={enr.id}>
-                    {enr.academicSessionId || enr.classId
-                      ? `${sessionLabel ? sessionLabel(enr.academicSessionId) : enr.academicSessionId?.slice(0, 8)} · ${classLabel ? classLabel(enr.classId) : enr.classId?.slice(0, 8)}${enr.rollNumber ? ` · Roll ${enr.rollNumber}` : ''}`
-                      : `${enr.rollNumber ? `Roll ${enr.rollNumber} · ` : ''}${enr.id.slice(0, 8)}…`}
-                  </option>
-                ))}
-              </Select>
+              <Label htmlFor="gen-due" required>Due Date</Label>
+              <Input id="gen-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required />
             </div>
           </div>
-        )}
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="gen-month" required>Billing Month</Label>
-            <Select
-              id="gen-month"
-              value={String(billingMonth)}
-              onChange={(e) => {
-                const nextMonth = Number(e.target.value);
-                setBillingMonth(nextMonth);
-                setDueDate(defaultDueDateForPeriod(billingYear, nextMonth));
-              }}
-            >
-              {MONTHS.map((m) => (
-                <option key={m.value} value={String(m.value)}>{m.label}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="gen-year" required>Billing Year</Label>
-            <Input
-              id="gen-year"
-              type="number"
-              min="2000"
-              max="2100"
-              value={billingYear}
-              onChange={(e) => {
-                const nextYear = Number(e.target.value);
-                setBillingYear(nextYear);
-                if (nextYear >= 2000 && nextYear <= 2100) {
-                  setDueDate(defaultDueDateForPeriod(nextYear, billingMonth));
-                }
-              }}
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="gen-type" required>Invoice Type</Label>
-            <Select id="gen-type" value={invoiceType} onChange={(e) => setInvoiceType(e.target.value)}>
-              {INVOICE_TYPES.map((t) => (
-                <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="gen-due" required>Due Date</Label>
-            <Input id="gen-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required />
-          </div>
-        </div>
+        </section>
 
         {mode === 'bulk' && classId ? (
-          <div className="space-y-2 rounded-lg border border-fk-border p-3 ">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
-                Target Students ({selectedStudentIds.length > 0 ? `${selectedStudentIds.length} selected` : 'All active in class'})
-              </span>
-              {loadingEnrollments ? <span className="text-xs text-fk-muted">Loading…</span> : null}
-            </div>
-            {classEnrollments.length === 0 ? (
-              <p className="text-xs text-fk-muted ">No active enrollments found for this class/session.</p>
-            ) : (
-              <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
-                {classEnrollments.map((enr) => {
-                  const st = students.find((s) => s.id === enr.studentId);
-                  return (
-                    <label key={enr.id} className="flex items-center gap-2 text-xs text-fk-ink ">
-                      <input
-                        type="checkbox"
-                        checked={selectedStudentIds.includes(enr.studentId)}
-                        onChange={() => toggleBulkStudent(enr.studentId)}
-                        className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue"
-                      />
-                      <span>
-                        {st ? `${st.fullName} (${st.admissionNumber})` : enr.studentId}
-                        {enr.rollNumber ? ` · Roll ${enr.rollNumber}` : ''}
-                      </span>
-                    </label>
-                  );
-                })}
+          <>
+            <div className="border-t border-fk-border" />
+
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-fk-ink">Target students (optional)</h3>
+                <span className="text-xs text-fk-muted">
+                  {loadingEnrollments
+                    ? 'Loading…'
+                    : selectedStudentIds.length > 0
+                      ? `${selectedStudentIds.length} selected`
+                      : 'All active in class'}
+                </span>
               </div>
-            )}
-          </div>
+              <div className="space-y-2 rounded-lg border border-fk-border p-3">
+                {classEnrollments.length === 0 ? (
+                  <p className="text-xs text-fk-muted">No active enrollments found for this class/session.</p>
+                ) : (
+                  <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
+                    {classEnrollments.map((enr) => {
+                      const st = students.find((s) => s.id === enr.studentId);
+                      return (
+                        <label key={enr.id} className="flex items-center gap-2 text-xs text-fk-ink">
+                          <input
+                            type="checkbox"
+                            checked={selectedStudentIds.includes(enr.studentId)}
+                            onChange={() => toggleBulkStudent(enr.studentId)}
+                            className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue"
+                          />
+                          <span>
+                            {st ? `${st.fullName} (${st.admissionNumber})` : enr.studentId}
+                            {enr.rollNumber ? ` · Roll ${enr.rollNumber}` : ''}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+          </>
         ) : null}
 
         {mode === 'single' ? (
-          <div className="space-y-3 rounded-lg border border-fk-border p-3 ">
-            <label className="flex items-center gap-2 text-sm text-fk-ink ">
-              <input
-                type="checkbox"
-                checked={useCustomItems}
-                onChange={(e) => setUseCustomItems(e.target.checked)}
-                className="h-4 w-4 rounded border-fk-border text-fk-blue"
-              />
-              Specify custom line items (instead of class structure defaults)
-            </label>
-            {useCustomItems ? (
-              <div className="space-y-2">
-                {customItems.map((row, idx) => (
-                  <div key={idx} className="grid gap-2 sm:grid-cols-12">
-                    <Select
-                      aria-label={`Item ${idx + 1} component`}
-                      value={row.feeComponentId}
-                      onChange={(e) =>
-                        setCustomItems((prev) =>
-                          prev.map((item, i) => (i === idx ? { ...item, feeComponentId: e.target.value } : item))
-                        )
-                      }
-                      className="h-9 sm:col-span-4"
-                    >
-                      <option value="">Component…</option>
-                      {components.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </Select>
-                    <Input
-                      aria-label={`Item ${idx + 1} description`}
-                      value={row.description}
-                      onChange={(e) =>
-                        setCustomItems((prev) =>
-                          prev.map((item, i) => (i === idx ? { ...item, description: e.target.value } : item))
-                        )
-                      }
-                      placeholder="Description"
-                      className="h-9 sm:col-span-5"
-                    />
-                    <div className="flex gap-1 sm:col-span-3">
-                      <Input
-                        aria-label={`Item ${idx + 1} INR amount`}
-                        inputMode="decimal"
-                        value={row.amountRupees}
-                        onChange={(e) =>
-                          setCustomItems((prev) =>
-                            prev.map((item, i) => (i === idx ? { ...item, amountRupees: e.target.value } : item))
-                          )
-                        }
-                        placeholder="₹0.00"
-                        className="h-9"
-                      />
-                      {customItems.length > 1 ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setCustomItems((prev) => prev.filter((_, i) => i !== idx))}
+          <>
+            <div className="border-t border-fk-border" />
+
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold text-fk-ink">Custom line items (optional)</h3>
+              <div className="space-y-3 rounded-lg border border-fk-border p-3">
+                <label className="flex items-center gap-2 text-sm text-fk-ink">
+                  <input
+                    type="checkbox"
+                    checked={useCustomItems}
+                    onChange={(e) => setUseCustomItems(e.target.checked)}
+                    className="h-4 w-4 rounded border-fk-border text-fk-blue"
+                  />
+                  Specify custom line items (instead of class structure defaults)
+                </label>
+                {useCustomItems ? (
+                  <div className="space-y-2">
+                    {customItems.map((row, idx) => (
+                      <div key={idx} className="grid gap-2 sm:grid-cols-12">
+                        <Select
+                          aria-label={`Item ${idx + 1} component`}
+                          value={row.feeComponentId}
+                          onChange={(e) =>
+                            setCustomItems((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, feeComponentId: e.target.value } : item))
+                            )
+                          }
+                          required={useCustomItems}
+                          className="h-9 sm:col-span-4"
                         >
-                          ×
-                        </Button>
-                      ) : null}
-                    </div>
+                          <option value="">Component…</option>
+                          {components.map((c) => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                          ))}
+                        </Select>
+                        <Input
+                          aria-label={`Item ${idx + 1} description`}
+                          value={row.description}
+                          onChange={(e) =>
+                            setCustomItems((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, description: e.target.value } : item))
+                            )
+                          }
+                          required={useCustomItems}
+                          placeholder="Description"
+                          className="h-9 sm:col-span-5"
+                        />
+                        <div className="flex gap-1 sm:col-span-3">
+                          <Input
+                            aria-label={`Item ${idx + 1} INR amount`}
+                            inputMode="decimal"
+                            value={row.amountRupees}
+                            onChange={(e) =>
+                              setCustomItems((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, amountRupees: e.target.value } : item))
+                              )
+                            }
+                            required={useCustomItems}
+                            placeholder="₹0.00"
+                            className="h-9 tabular-nums"
+                          />
+                          {customItems.length > 1 ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setCustomItems((prev) => prev.filter((_, i) => i !== idx))}
+                            >
+                              ×
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setCustomItems((prev) => [...prev, { feeComponentId: '', description: '', amountRupees: '' }])
+                      }
+                    >
+                      + Add Line Item
+                    </Button>
                   </div>
-                ))}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    setCustomItems((prev) => [...prev, { feeComponentId: '', description: '', amountRupees: '' }])
-                  }
-                >
-                  + Add Line Item
-                </Button>
+                ) : null}
               </div>
-            ) : null}
-          </div>
+            </section>
+          </>
         ) : null}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
           <Button type="submit" disabled={submitting}>{submitting ? 'Generating…' : 'Generate'}</Button>
         </div>
@@ -2487,51 +2589,66 @@ function InvoiceDetailDialog({
       open
       onClose={onClose}
       title={invoice ? `Invoice ${invoice.invoiceNumber}` : 'Invoice Details'}
+      titleClassName="text-base"
       description={invoice ? `${studentLabel(invoice.studentId)} · ${String(invoice.billingMonth).padStart(2, '0')}/${invoice.billingYear} · ${invoice.invoiceType}` : 'Loading invoice breakdown…'}
       className="max-w-2xl"
     >
       {loading ? (
         <LoadingSkeleton rows={5} />
       ) : errorMsg ? (
-        <ErrorBanner title="Could not load invoice" message={errorMsg} />
-      ) : !invoice ? (
-        <EmptyState title="Invoice not found" />
-      ) : (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={invoiceVariant(invoice.status)}>{invoice.status}</Badge>
-              {overdue ? <Badge variant="danger">OVERDUE</Badge> : null}
-              <span className="text-xs text-fk-muted ">
-                Due {formatDisplayDate(invoice.dueDate)}
-              </span>
-            </div>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={() => onAddAdjustment(invoice)}>
-                + Adjustment
-              </Button>
-              {invoice.outstandingPaise > 0 ? (
-                <Button size="sm" onClick={() => onRecordPayment(invoice)}>
-                  Record Payment
-                </Button>
-              ) : null}
-            </div>
+        <div className="space-y-6">
+          <ErrorBanner title="Could not load invoice" message={errorMsg} />
+          <div className={FORM_FOOTER}>
+            <Button type="button" variant="outline" onClick={onClose}>Close</Button>
           </div>
+        </div>
+      ) : !invoice ? (
+        <div className="space-y-6">
+          <EmptyState title="Invoice not found" />
+          <div className={FORM_FOOTER}>
+            <Button type="button" variant="outline" onClick={onClose}>Close</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={invoiceVariant(invoice.status)}>{invoice.status}</Badge>
+                {overdue ? <Badge variant="danger">OVERDUE</Badge> : null}
+                <span className="text-xs text-fk-muted">
+                  Due {formatDisplayDate(invoice.dueDate)}
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => onAddAdjustment(invoice)}>
+                  + Adjustment
+                </Button>
+                {invoice.outstandingPaise > 0 ? (
+                  <Button size="sm" onClick={() => onRecordPayment(invoice)}>
+                    Record Payment
+                  </Button>
+                ) : null}
+              </div>
+            </div>
 
-          <StatStrip
-            items={[
-              { label: 'Billed', value: formatINR(invoice.totalAmountPaise), color: 'ink' },
-              { label: 'Adjustments', value: formatINR(adjustmentTotal), color: 'orange' },
-              { label: 'Net Payable', value: formatINR(invoice.netPayablePaise), color: 'blue' },
-              { label: 'Paid', value: formatINR(invoice.paidPaise), color: 'green' },
-              { label: 'Outstanding', value: formatINR(invoice.outstandingPaise), color: 'danger' },
-            ]}
-          />
+            <StatStrip
+              items={[
+                { label: 'Billed', value: formatINR(invoice.totalAmountPaise), color: 'ink' },
+                { label: 'Adjustments', value: formatINR(adjustmentTotal), color: 'orange' },
+                { label: 'Net Payable', value: formatINR(invoice.netPayablePaise), color: 'blue' },
+                { label: 'Paid', value: formatINR(invoice.paidPaise), color: 'green' },
+                { label: 'Outstanding', value: formatINR(invoice.outstandingPaise), color: 'danger' },
+              ]}
+            />
+          </section>
 
-          <div className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
+          <div className="border-t border-fk-border" />
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold text-fk-ink">
               Line Items ({invoice.items?.length || 0})
-            </h4>
+            </h3>
             {!invoice.items || invoice.items.length === 0 ? (
               <p className="text-xs text-fk-muted">No line items recorded.</p>
             ) : (
@@ -2549,19 +2666,21 @@ function InvoiceDetailDialog({
                       <TableCell className="font-mono">{item.componentCode}</TableCell>
                       <TableCell>{item.description}</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">
-                        <span className="text-fk-ink ">{formatINR(item.amountPaise)}</span>
+                        <span className="text-fk-ink">{formatINR(item.amountPaise)}</span>
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             )}
-          </div>
+          </section>
 
-          <div className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
+          <div className="border-t border-fk-border" />
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold text-fk-ink">
               Payment Allocations ({allocations.length})
-            </h4>
+            </h3>
             {allocations.length === 0 ? (
               <p className="text-xs text-fk-muted">No payment allocations applied to this invoice yet.</p>
             ) : (
@@ -2586,7 +2705,7 @@ function InvoiceDetailDialog({
                             : '—'}
                       </TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">
-                        <span className="text-fk-ink ">{formatINR(a.allocatedAmountPaise)}</span>
+                        <span className="text-fk-ink">{formatINR(a.allocatedAmountPaise)}</span>
                       </TableCell>
                       <TableCell>
                         <Badge variant={a.paymentStatus === 'POSTED' ? 'success' : 'danger'}>
@@ -2604,12 +2723,14 @@ function InvoiceDetailDialog({
                 </TableBody>
               </Table>
             )}
-          </div>
+          </section>
 
-          <div className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
+          <div className="border-t border-fk-border" />
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold text-fk-ink">
               Fee Adjustments ({adjustments.length})
-            </h4>
+            </h3>
             {adjustments.length === 0 ? (
               <p className="text-xs text-fk-muted">No fee adjustments applied to this invoice.</p>
             ) : (
@@ -2628,7 +2749,7 @@ function InvoiceDetailDialog({
                     <TableRow key={adj.id}>
                       <TableCell>{adj.adjustmentType}</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">
-                        <span className="text-fk-ink ">{formatINR(adj.amountPaise)}</span>
+                        <span className="text-fk-ink">{formatINR(adj.amountPaise)}</span>
                       </TableCell>
                       <TableCell>{adj.reason}</TableCell>
                       <TableCell>
@@ -2653,6 +2774,10 @@ function InvoiceDetailDialog({
                 </TableBody>
               </Table>
             )}
+          </section>
+
+          <div className={FORM_FOOTER}>
+            <Button type="button" variant="outline" onClick={onClose}>Close</Button>
           </div>
         </div>
       )}
@@ -2742,79 +2867,99 @@ function AllocatePaymentDialog({ payment, studentLabel, onClose, onAllocated }) 
       open
       onClose={onClose}
       title="Allocate Unallocated Payment"
+      titleClassName="text-base"
       description={`Payment for ${studentLabel(payment.studentId)} (${formatINR(payment.amountPaidPaise)}).`}
     >
       {loading ? (
         <LoadingSkeleton rows={3} />
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {errorMsg ? (
-            <p role="alert" className="text-sm text-fk-danger ">{errorMsg}</p>
-          ) : null}
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {errorMsg ? <ErrorBanner title="Allocation failed" message={errorMsg} /> : null}
 
-          <div className="rounded-lg border border-fk-border bg-fk-canvas px-3 py-2 text-sm  ">
-            Remaining Unallocated:{' '}
-            <span className="font-semibold text-fk-ink ">
+          <div className="flex items-center justify-between rounded-lg border border-fk-border bg-fk-canvas px-3 py-2 text-sm">
+            <span className="text-fk-muted">Remaining Unallocated</span>
+            <span className="font-semibold text-fk-ink tabular-nums">
               {formatINR(paymentDetail?.unallocatedPaise ?? 0)}
             </span>
           </div>
 
           {paymentDetail?.unallocatedPaise <= 0 ? (
-            <p className="text-sm text-fk-muted ">
-              This payment is already 100% allocated to invoices.
-            </p>
+            <>
+              <p className="text-sm text-fk-muted">
+                This payment is already 100% allocated to invoices.
+              </p>
+              <div className={FORM_FOOTER}>
+                <Button type="button" variant="outline" onClick={onClose}>Close</Button>
+              </div>
+            </>
           ) : openInvoices.length === 0 ? (
-            <p className="text-sm text-fk-muted ">
-              No remaining unallocated open invoices found for this student.
-            </p>
+            <>
+              <p className="text-sm text-fk-muted">
+                No remaining unallocated open invoices found for this student.
+              </p>
+              <div className={FORM_FOOTER}>
+                <Button type="button" variant="outline" onClick={onClose}>Close</Button>
+              </div>
+            </>
           ) : (
             <>
-              <div className="space-y-1.5">
-                <Label htmlFor="alloc-inv" required>Target Invoice</Label>
-                <Select
-                  id="alloc-inv"
-                  value={invoiceId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    setInvoiceId(nextId);
-                    const inv = openInvoices.find((x) => x.id === nextId);
-                    if (inv && paymentDetail?.unallocatedPaise > 0) {
-                      const invOut =
-                        typeof inv.outstandingPaise === 'number'
-                          ? inv.outstandingPaise
-                          : inv.totalAmountPaise;
-                      setAmountRupees(paiseToRupeesString(Math.min(paymentDetail.unallocatedPaise, invOut)));
-                    }
-                  }}
-                  required
-                >
-                  <option value="">Select invoice…</option>
-                  {openInvoices.map((inv) => {
-                    const out =
-                      typeof inv.outstandingPaise === 'number'
-                        ? inv.outstandingPaise
-                        : inv.totalAmountPaise;
-                    return (
-                      <option key={inv.id} value={inv.id}>
-                        {inv.invoiceNumber} ({inv.billingMonth}/{inv.billingYear}) · Due {formatINR(out)}
-                      </option>
-                    );
-                  })}
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="alloc-amt" required>Allocated Amount (INR ₹)</Label>
-                <Input
-                  id="alloc-amt"
-                  inputMode="decimal"
-                  value={amountRupees}
-                  onChange={(e) => setAmountRupees(e.target.value)}
-                  required
-                  placeholder="0.00"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+              <div className="border-t border-fk-border" />
+
+              <section className="space-y-3">
+                <h3 className="text-sm font-semibold text-fk-ink">Allocation details</h3>
+                <p className="text-xs text-fk-muted">
+                  Fields marked <span className="text-fk-danger">*</span> are required.
+                </p>
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="alloc-inv" required>Target Invoice</Label>
+                    <Select
+                      id="alloc-inv"
+                      value={invoiceId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setInvoiceId(nextId);
+                        const inv = openInvoices.find((x) => x.id === nextId);
+                        if (inv && paymentDetail?.unallocatedPaise > 0) {
+                          const invOut =
+                            typeof inv.outstandingPaise === 'number'
+                              ? inv.outstandingPaise
+                              : inv.totalAmountPaise;
+                          setAmountRupees(paiseToRupeesString(Math.min(paymentDetail.unallocatedPaise, invOut)));
+                        }
+                      }}
+                      required
+                    >
+                      <option value="">Select invoice…</option>
+                      {openInvoices.map((inv) => {
+                        const out =
+                          typeof inv.outstandingPaise === 'number'
+                            ? inv.outstandingPaise
+                            : inv.totalAmountPaise;
+                        return (
+                          <option key={inv.id} value={inv.id}>
+                            {inv.invoiceNumber} ({inv.billingMonth}/{inv.billingYear}) · Due {formatINR(out)}
+                          </option>
+                        );
+                      })}
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="alloc-amt" required>Allocated Amount (INR ₹)</Label>
+                    <Input
+                      id="alloc-amt"
+                      inputMode="decimal"
+                      value={amountRupees}
+                      onChange={(e) => setAmountRupees(e.target.value)}
+                      required
+                      placeholder="0.00"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <div className={FORM_FOOTER}>
+                <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
                 <Button type="submit" disabled={submitting}>
                   {submitting ? 'Allocating…' : 'Allocate'}
                 </Button>
@@ -2963,109 +3108,126 @@ function CreateAdjustmentDialog({ initialContext, students, components, onClose,
       open
       onClose={onClose}
       title="Create Fee Adjustment"
+      titleClassName="text-base"
       description="Waivers/Discounts reduce invoice net payable; Late Fines increase it; Corrections accept signed amounts."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p role="alert" className="text-sm text-fk-danger ">{errorMsg}</p> : null}
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not post adjustment" message={errorMsg} /> : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="adj-student" required>Student</Label>
-            <Select
-              id="adj-student"
-              value={studentId}
-              onChange={(e) => handleStudentChange(e.target.value)}
-              disabled={Boolean(initialContext?.studentId)}
-              required
-            >
-              <option value="">Select student…</option>
-              {students.map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.fullName} ({st.admissionNumber})
-                </option>
-              ))}
-            </Select>
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Student &amp; invoice</h3>
+          <p className="text-xs text-fk-muted">
+            Fields marked <span className="text-fk-danger">*</span> are required.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="adj-student" required>Student</Label>
+              <Select
+                id="adj-student"
+                value={studentId}
+                onChange={(e) => handleStudentChange(e.target.value)}
+                disabled={Boolean(initialContext?.studentId)}
+                required
+              >
+                <option value="">Select student…</option>
+                {students.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.fullName} ({st.admissionNumber})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="adj-invoice" required>Target Invoice</Label>
+              <Select
+                id="adj-invoice"
+                value={invoiceId}
+                onChange={(e) => handleInvoiceChange(e.target.value)}
+                disabled={Boolean(initialContext?.invoiceId)}
+                required
+              >
+                <option value="">Select invoice…</option>
+                {invoices.map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    {inv.invoiceNumber} ({inv.billingMonth}/{inv.billingYear})
+                  </option>
+                ))}
+              </Select>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="adj-invoice" required>Target Invoice</Label>
-            <Select
-              id="adj-invoice"
-              value={invoiceId}
-              onChange={(e) => handleInvoiceChange(e.target.value)}
-              disabled={Boolean(initialContext?.invoiceId)}
-              required
-            >
-              <option value="">Select invoice…</option>
-              {invoices.map((inv) => (
-                <option key={inv.id} value={inv.id}>
-                  {inv.invoiceNumber} ({inv.billingMonth}/{inv.billingYear})
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="adj-type" required>Adjustment Type</Label>
-            <Select
-              id="adj-type"
-              value={adjustmentType}
-              onChange={(e) => setAdjustmentType(e.target.value)}
-            >
-              {ADJUSTMENT_TYPES.map((t) => (
-                <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="adj-comp">Fee Component (optional)</Label>
-            <Select
-              id="adj-comp"
-              value={feeComponentId}
-              onChange={(e) => setFeeComponentId(e.target.value)}
-            >
-              <option value="">Invoice-wide</option>
-              {components.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="adj-amt" required>
-              {adjustmentType === 'WAIVER' || adjustmentType === 'DISCOUNT'
-                ? 'Waiver / Discount Amount (INR ₹, applied as negative credit)'
-                : adjustmentType === 'LATE_FINE'
-                  ? 'Late Fine Amount (INR ₹, positive)'
-                  : 'Signed Correction Amount (INR ₹, e.g. -250.00 or 250.00)'}
-            </Label>
-            <Input
-              id="adj-amt"
-              inputMode="decimal"
-              value={amountRupees}
-              onChange={(e) => setAmountRupees(e.target.value)}
-              required
-              placeholder={adjustmentType === 'CORRECTION' ? '-250.00 or 250.00' : '500.00'}
-            />
-            {previewPaise !== null ? (
-              <p className="text-xs text-fk-muted ">
-                Ledger delta: <span className="font-semibold">{formatINR(previewPaise)}</span>
-              </p>
-            ) : null}
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="adj-reason" required>Reason</Label>
-            <textarea
-              id="adj-reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              rows={3}
-              required
-              placeholder="Reason for adjustment (required)"
-              className="w-full rounded-lg border border-fk-border bg-fk-surface px-3 py-2 text-sm text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue   "
-            />
-          </div>
-        </div>
+        </section>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Adjustment details</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="adj-type" required>Adjustment Type</Label>
+              <Select
+                id="adj-type"
+                value={adjustmentType}
+                onChange={(e) => setAdjustmentType(e.target.value)}
+                required
+              >
+                {ADJUSTMENT_TYPES.map((t) => (
+                  <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="adj-comp">Fee Component (optional)</Label>
+              <Select
+                id="adj-comp"
+                value={feeComponentId}
+                onChange={(e) => setFeeComponentId(e.target.value)}
+              >
+                <option value="">Invoice-wide</option>
+                {components.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="adj-amt" required>
+                {adjustmentType === 'WAIVER' || adjustmentType === 'DISCOUNT'
+                  ? 'Waiver / Discount Amount (INR ₹, applied as negative credit)'
+                  : adjustmentType === 'LATE_FINE'
+                    ? 'Late Fine Amount (INR ₹, positive)'
+                    : 'Signed Correction Amount (INR ₹, e.g. -250.00 or 250.00)'}
+              </Label>
+              <Input
+                id="adj-amt"
+                inputMode="decimal"
+                value={amountRupees}
+                onChange={(e) => setAmountRupees(e.target.value)}
+                required
+                placeholder={adjustmentType === 'CORRECTION' ? '-250.00 or 250.00' : '500.00'}
+              />
+              {previewPaise !== null ? (
+                <p className="text-xs text-fk-muted tabular-nums">
+                  Ledger delta: <span className="font-semibold text-fk-ink">{formatINR(previewPaise)}</span>
+                </p>
+              ) : null}
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="adj-reason" required>Reason</Label>
+              <textarea
+                id="adj-reason"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={3}
+                maxLength={500}
+                required
+                placeholder="Reason for adjustment (required)"
+                className="w-full rounded-lg border border-fk-border bg-fk-surface px-3 py-2 text-sm text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue"
+              />
+            </div>
+          </div>
+        </section>
+
+        <div className={FORM_FOOTER}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
           <Button type="submit" disabled={submitting}>{submitting ? 'Posting…' : 'Post Adjustment'}</Button>
         </div>
       </form>
@@ -3116,30 +3278,41 @@ function FeeComponentDialog({ dialogState, onClose, onSaved }) {
       open
       onClose={onClose}
       title={isEdit ? `Edit ${existing.code} Component` : 'Add Fee Component'}
+      titleClassName="text-base"
       description="Configure institute charge heads."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p role="alert" className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        {!isEdit ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="comp-code" required>Code</Label>
-            <Select id="comp-code" value={code} onChange={(e) => setCode(e.target.value)}>
-              {FEE_COMPONENT_CODES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </Select>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not save fee component" message={errorMsg} /> : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Component details</h3>
+          <p className="text-xs text-fk-muted">
+            Fields marked <span className="text-fk-danger">*</span> are required.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {!isEdit ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="comp-code" required>Code</Label>
+                <Select id="comp-code" value={code} onChange={(e) => setCode(e.target.value)} required>
+                  {FEE_COMPONENT_CODES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
+            <div className={isEdit ? 'space-y-1.5 sm:col-span-2' : 'space-y-1.5'}>
+              <Label htmlFor="comp-name" required>Name</Label>
+              <Input id="comp-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Coaching Fee" />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="comp-desc">Description (optional)</Label>
+              <Input id="comp-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Monthly tuition charge" />
+            </div>
           </div>
-        ) : null}
-        <div className="space-y-1.5">
-          <Label htmlFor="comp-name" required>Name</Label>
-          <Input id="comp-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Coaching Fee" />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="comp-desc">Description (optional)</Label>
-          <Input id="comp-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Monthly tuition charge" />
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        </section>
+
+        <div className={FORM_FOOTER}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
           <Button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</Button>
         </div>
       </form>
@@ -3212,63 +3385,82 @@ function FeeStructureDialog({ dialogState, sessions, defaultSessionId, classes, 
       open
       onClose={onClose}
       title={isEdit ? `Edit Fee Structure (${existing.componentCode})` : 'Add Class Fee Structure'}
+      titleClassName="text-base"
       description="Default monthly component amount in INR (stored as integer paise)."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p role="alert" className="text-sm text-fk-danger ">{errorMsg}</p> : null}
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not save fee structure" message={errorMsg} /> : null}
 
         {!isEdit ? (
           <>
-            <div className="space-y-1.5">
-              <Label htmlFor="fs-session" required>Academic Session</Label>
-              <Select id="fs-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
-                <option value="">Select session…</option>
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="fs-class" required>Class</Label>
-              <Select id="fs-class" value={classId} onChange={(e) => setClassId(e.target.value)} required>
-                <option value="">Select class…</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="fs-comp" required>Fee Component</Label>
-              <Select id="fs-comp" value={feeComponentId} onChange={(e) => setFeeComponentId(e.target.value)} required>
-                <option value="">Select component…</option>
-                {components.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
-                ))}
-              </Select>
-            </div>
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold text-fk-ink">Class &amp; component</h3>
+              <p className="text-xs text-fk-muted">
+                Fields marked <span className="text-fk-danger">*</span> are required.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="fs-session" required>Academic Session</Label>
+                  <Select id="fs-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
+                    <option value="">Select session…</option>
+                    {sessions.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="fs-class" required>Class</Label>
+                  <Select id="fs-class" value={classId} onChange={(e) => setClassId(e.target.value)} required>
+                    <option value="">Select class…</option>
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="fs-comp" required>Fee Component</Label>
+                  <Select id="fs-comp" value={feeComponentId} onChange={(e) => setFeeComponentId(e.target.value)} required>
+                    <option value="">Select component…</option>
+                    {components.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+            </section>
+
+            <div className="border-t border-fk-border" />
           </>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="fs-amt" required>Default Amount (INR ₹)</Label>
-            <Input
-              id="fs-amt"
-              inputMode="decimal"
-              value={amountRupees}
-              onChange={(e) => setAmountRupees(e.target.value)}
-              required
-              placeholder="1500.00"
-            />
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Fee amount &amp; schedule</h3>
+          {isEdit ? (
+            <p className="text-xs text-fk-muted">
+              Fields marked <span className="text-fk-danger">*</span> are required.
+            </p>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="fs-amt" required>Default Amount (INR ₹)</Label>
+              <Input
+                id="fs-amt"
+                inputMode="decimal"
+                value={amountRupees}
+                onChange={(e) => setAmountRupees(e.target.value)}
+                required
+                placeholder="1500.00"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fs-eff">Effective From</Label>
+              <Input id="fs-eff" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="fs-eff">Effective From</Label>
-            <Input id="fs-eff" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
-          </div>
-        </div>
+        </section>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        <div className={FORM_FOOTER}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
           <Button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</Button>
         </div>
       </form>
@@ -3361,69 +3553,88 @@ function StudentOverrideDialog({ dialogState, students, components, sessionLabel
       open
       onClose={onClose}
       title={isEdit ? `Edit Fee Override (${existing.componentCode})` : 'Add Student Fee Override'}
+      titleClassName="text-base"
       description="Override class default fee amount for a specific enrollment."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p role="alert" className="text-sm text-fk-danger ">{errorMsg}</p> : null}
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not save student fee override" message={errorMsg} /> : null}
 
         {!isEdit ? (
           <>
-            <div className="space-y-1.5">
-              <Label htmlFor="ov-student" required>Student</Label>
-              <Select id="ov-student" value={studentId} onChange={(e) => handleStudentChange(e.target.value)} required>
-                <option value="">Select student…</option>
-                {students.map((st) => (
-                  <option key={st.id} value={st.id}>{st.fullName} ({st.admissionNumber})</option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ov-enr" required>Enrollment</Label>
-              <Select id="ov-enr" value={enrollmentId} onChange={(e) => setEnrollmentId(e.target.value)} required>
-                <option value="">Select enrollment…</option>
-                {enrollments.map((enr) => (
-                  <option key={enr.id} value={enr.id}>
-                    {sessionLabel(enr.academicSessionId)} · {classLabel(enr.classId)} ({enr.enrollmentStatus})
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ov-comp" required>Fee Component</Label>
-              <Select id="ov-comp" value={feeComponentId} onChange={(e) => setFeeComponentId(e.target.value)} required>
-                <option value="">Select component…</option>
-                {components.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
-                ))}
-              </Select>
-            </div>
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold text-fk-ink">Student &amp; component</h3>
+              <p className="text-xs text-fk-muted">
+                Fields marked <span className="text-fk-danger">*</span> are required.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="ov-student" required>Student</Label>
+                  <Select id="ov-student" value={studentId} onChange={(e) => handleStudentChange(e.target.value)} required>
+                    <option value="">Select student…</option>
+                    {students.map((st) => (
+                      <option key={st.id} value={st.id}>{st.fullName} ({st.admissionNumber})</option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ov-enr" required>Enrollment</Label>
+                  <Select id="ov-enr" value={enrollmentId} onChange={(e) => setEnrollmentId(e.target.value)} required>
+                    <option value="">Select enrollment…</option>
+                    {enrollments.map((enr) => (
+                      <option key={enr.id} value={enr.id}>
+                        {sessionLabel(enr.academicSessionId)} · {classLabel(enr.classId)} ({enr.enrollmentStatus})
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="ov-comp" required>Fee Component</Label>
+                  <Select id="ov-comp" value={feeComponentId} onChange={(e) => setFeeComponentId(e.target.value)} required>
+                    <option value="">Select component…</option>
+                    {components.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+            </section>
+
+            <div className="border-t border-fk-border" />
           </>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="ov-amt" required>Custom Amount (INR ₹)</Label>
-            <Input
-              id="ov-amt"
-              inputMode="decimal"
-              value={amountRupees}
-              onChange={(e) => setAmountRupees(e.target.value)}
-              required
-              placeholder="1000.00"
-            />
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Override amount &amp; schedule</h3>
+          {isEdit ? (
+            <p className="text-xs text-fk-muted">
+              Fields marked <span className="text-fk-danger">*</span> are required.
+            </p>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ov-amt" required>Custom Amount (INR ₹)</Label>
+              <Input
+                id="ov-amt"
+                inputMode="decimal"
+                value={amountRupees}
+                onChange={(e) => setAmountRupees(e.target.value)}
+                required
+                placeholder="1000.00"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ov-eff" required>Effective From</Label>
+              <Input id="ov-eff" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="ov-reason">Reason (optional)</Label>
+              <Input id="ov-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Sibling concession / merit scholarship" />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ov-eff" required>Effective From</Label>
-            <Input id="ov-eff" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="ov-reason">Reason (optional)</Label>
-            <Input id="ov-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Sibling concession / merit scholarship" />
-          </div>
-        </div>
+        </section>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        <div className={FORM_FOOTER}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
           <Button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</Button>
         </div>
       </form>

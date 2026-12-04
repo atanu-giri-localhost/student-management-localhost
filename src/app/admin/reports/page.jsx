@@ -329,7 +329,7 @@ export default function AdminReportsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6">
+        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
           <div className="flex justify-end">
             <a href={csvDownloadHref} className={buttonVariants({ variant: 'default', size: 'sm' })}>
               Export CSV
@@ -339,7 +339,7 @@ export default function AdminReportsPage() {
           <div
             role="tablist"
             aria-label="Report categories"
-            className="flex flex-wrap gap-2 border-b border-fk-border pb-3 "
+            className="flex flex-wrap gap-2 border-b border-fk-border pb-3"
           >
             {REPORT_TABS.map((tab) => {
               const isSelected = activeTab === tab.id;
@@ -353,7 +353,7 @@ export default function AdminReportsPage() {
                   className={
                     isSelected
                       ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white transition-colors'
-                      : 'rounded-lg border border-fk-border bg-fk-surface px-3.5 py-2 text-xs font-medium text-fk-ink transition-colors hover:border-fk-blue hover:text-fk-blue-hover     '
+                      : 'rounded-lg border border-fk-border bg-fk-surface px-3.5 py-2 text-xs font-medium text-fk-ink transition-colors hover:border-fk-blue hover:text-fk-blue-hover'
                   }
                 >
                   {tab.label}
@@ -363,12 +363,12 @@ export default function AdminReportsPage() {
           </div>
 
           <Card>
-            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <div className="min-w-0">
                 <CardTitle>{currentTabMeta.label} Report</CardTitle>
-                <CardDescription>{currentTabMeta.description}</CardDescription>
+                <CardDescription className="text-xs sm:text-sm">{currentTabMeta.description}</CardDescription>
               </div>
-              <a href={csvDownloadHref} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              <a href={csvDownloadHref} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'shrink-0 self-start sm:self-auto' })}>
                 Download Filtered CSV
               </a>
             </CardHeader>
@@ -693,13 +693,15 @@ export default function AdminReportsPage() {
                       <TableBody>
                         {studentsReport.data.map((st, i) => (
                           <TableRow key={st.id}>
-                            <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
+                            <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                              {(studentsReport.page - 1) * studentsReport.pageSize + i + 1}
+                            </TableCell>
                             <TableCell className="font-mono text-xs">{st.admissionNumber}</TableCell>
-                            <TableCell className="font-medium text-fk-ink ">{st.fullName}</TableCell>
+                            <TableCell className="font-medium text-fk-ink">{st.fullName}</TableCell>
                             <TableCell>{classLabel(st.classId)}</TableCell>
-                            <TableCell className="font-mono text-xs text-fk-muted  tabular-nums">{st.rollNumber || '—'}</TableCell>
-                            <TableCell className="font-mono text-xs text-fk-muted ">{st.contactPhone || '—'}</TableCell>
-                            <TableCell className="font-mono text-xs text-fk-muted ">{st.admissionDate || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted tabular-nums">{st.rollNumber || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted">{st.contactPhone || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted">{st.admissionDate || '—'}</TableCell>
                             <TableCell>
                               <Badge variant={st.lifecycleStatus === 'ACTIVE' ? 'success' : st.lifecycleStatus === 'LEFT' ? 'danger' : 'default'}>
                                 {st.lifecycleStatus}
@@ -728,22 +730,24 @@ export default function AdminReportsPage() {
                       <TableBody>
                         {attendanceReport.data.map((row, i) => (
                           <TableRow key={row.enrollmentId}>
-                            <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
-                            <TableCell className="text-fk-ink ">
+                            <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                              {(attendanceReport.page - 1) * attendanceReport.pageSize + i + 1}
+                            </TableCell>
+                            <TableCell className="text-fk-ink">
                               {enrollmentLabel(row.enrollmentId)}
                             </TableCell>
                             <TableCell className="lg:text-right tabular-nums">{row.totalRecords}</TableCell>
                             <TableCell className="lg:text-right tabular-nums">
-                              <span className="text-fk-green ">{row.presentCount}</span>
+                              <span className="text-fk-green">{row.presentCount}</span>
                             </TableCell>
                             <TableCell className="lg:text-right tabular-nums">
-                              <span className="text-fk-danger ">{row.absentCount}</span>
+                              <span className="text-fk-danger">{row.absentCount}</span>
                             </TableCell>
                             <TableCell className="lg:text-right tabular-nums">
-                              <span className="text-fk-gold ">{row.lateCount}</span>
+                              <span className="text-fk-gold">{row.lateCount}</span>
                             </TableCell>
                             <TableCell className="lg:text-right tabular-nums">{row.leaveCount}</TableCell>
-                            <TableCell className="font-semibold text-fk-ink  lg:text-right tabular-nums">{row.attendancePercentage}%</TableCell>
+                            <TableCell className="font-semibold text-fk-ink lg:text-right tabular-nums">{row.attendancePercentage}%</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -766,12 +770,14 @@ export default function AdminReportsPage() {
                       <TableBody>
                         {examsReport.data.map((ex, i) => (
                           <TableRow key={ex.id}>
-                            <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
-                            <TableCell className="font-medium text-fk-ink ">{ex.name}</TableCell>
+                            <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                              {(examsReport.page - 1) * examsReport.pageSize + i + 1}
+                            </TableCell>
+                            <TableCell className="font-medium text-fk-ink">{ex.name}</TableCell>
                             <TableCell>{ex.examType}</TableCell>
                             <TableCell>{sessionLabel(ex.academicSessionId)}</TableCell>
-                            <TableCell className="font-mono text-xs text-fk-muted ">{ex.startDate}</TableCell>
-                            <TableCell className="font-mono text-xs text-fk-muted ">{ex.endDate}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted">{ex.startDate}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted">{ex.endDate}</TableCell>
                             <TableCell>
                               <Badge variant={ex.isPublished ? 'success' : 'warning'}>
                                 {ex.isPublished ? 'PUBLISHED' : 'DRAFT'}
@@ -799,12 +805,14 @@ export default function AdminReportsPage() {
                       <TableBody>
                         {collectionReport.data.map((p, i) => (
                           <TableRow key={p.id}>
-                            <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
-                            <TableCell className="text-fk-ink ">{studentLabel(p.studentId)}</TableCell>
-                            <TableCell className="font-semibold text-fk-ink  lg:text-right tabular-nums">{formatINR(p.amountPaidPaise)}</TableCell>
+                            <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                              {(collectionReport.page - 1) * collectionReport.pageSize + i + 1}
+                            </TableCell>
+                            <TableCell className="text-fk-ink">{studentLabel(p.studentId)}</TableCell>
+                            <TableCell className="font-semibold text-fk-ink lg:text-right tabular-nums">{formatINR(p.amountPaidPaise)}</TableCell>
                             <TableCell>{p.paymentMethod}</TableCell>
-                            <TableCell className="font-mono text-xs text-fk-muted ">{p.transactionReference || '—'}</TableCell>
-                            <TableCell className="font-mono text-xs text-fk-muted ">{p.paymentDate || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted">{p.transactionReference || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted">{p.paymentDate || '—'}</TableCell>
                             <TableCell>
                               <Badge variant={p.status === 'POSTED' ? 'success' : 'danger'}>{p.status}</Badge>
                             </TableCell>
@@ -845,18 +853,20 @@ export default function AdminReportsPage() {
                               : outstanding > 0 && Boolean(inv.dueDate) && inv.dueDate < todayIso;
                           return (
                             <TableRow key={inv.id}>
-                              <TableCell className="whitespace-nowrap text-fk-muted">{i + 1}</TableCell>
-                              <TableCell className="font-mono text-xs text-fk-ink ">{inv.invoiceNumber}</TableCell>
-                              <TableCell className="text-fk-ink ">{studentLabel(inv.studentId)}</TableCell>
-                              <TableCell className="text-xs text-fk-muted ">
+                              <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                                {(outstandingReport.page - 1) * outstandingReport.pageSize + i + 1}
+                              </TableCell>
+                              <TableCell className="font-mono text-xs text-fk-ink">{inv.invoiceNumber}</TableCell>
+                              <TableCell className="text-fk-ink">{studentLabel(inv.studentId)}</TableCell>
+                              <TableCell className="text-xs text-fk-muted">
                                 {String(inv.billingMonth).padStart(2, '0')}/{inv.billingYear} · {inv.invoiceType}
                               </TableCell>
-                              <TableCell className="text-fk-ink  lg:text-right tabular-nums">{formatINR(netPayable)}</TableCell>
+                              <TableCell className="text-fk-ink lg:text-right tabular-nums">{formatINR(netPayable)}</TableCell>
                               <TableCell className="lg:text-right tabular-nums">
-                                <span className="text-fk-green ">{formatINR(paid)}</span>
+                                <span className="text-fk-green">{formatINR(paid)}</span>
                               </TableCell>
-                              <TableCell className="font-semibold text-fk-ink  lg:text-right tabular-nums">{formatINR(outstanding)}</TableCell>
-                              <TableCell className="font-mono text-xs text-fk-muted ">{inv.dueDate || '—'}</TableCell>
+                              <TableCell className="font-semibold text-fk-ink lg:text-right tabular-nums">{formatINR(outstanding)}</TableCell>
+                              <TableCell className="font-mono text-xs text-fk-muted">{inv.dueDate || '—'}</TableCell>
                               <TableCell>
                                 <div className="flex flex-wrap gap-1">
                                   <Badge variant={invoiceStatusVariant(inv.status)}>{inv.status}</Badge>
@@ -872,7 +882,7 @@ export default function AdminReportsPage() {
                 </>
               )}
             </CardContent>
-            <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+            <div className="border-t border-fk-border px-4 py-3 lg:px-5">
               <ListPagination
                 page={activeList.page}
                 totalPages={activeList.totalPages}

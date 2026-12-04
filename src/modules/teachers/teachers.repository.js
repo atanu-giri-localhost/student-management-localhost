@@ -64,6 +64,14 @@ export async function listTeachersPaginated(dbAcademics, filters) {
     where.push('employment_status = ?');
     params.push(filters.employmentStatus);
   }
+  if (filters.qualification) {
+    where.push('qualification LIKE ?');
+    params.push(`%${filters.qualification}%`);
+  }
+  if (filters.specialization) {
+    where.push('specialization LIKE ?');
+    params.push(`%${filters.specialization}%`);
+  }
   if (filters.search) {
     where.push('(full_name LIKE ? OR employee_code LIKE ?)');
     params.push(`%${filters.search}%`, `%${filters.search}%`);

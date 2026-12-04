@@ -102,6 +102,8 @@ export async function listTeachersService(dbAcademics, query) {
   return await listTeachersPaginated(dbAcademics, {
     search: query.search,
     employmentStatus: query.employmentStatus,
+    qualification: query.qualification,
+    specialization: query.specialization,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });

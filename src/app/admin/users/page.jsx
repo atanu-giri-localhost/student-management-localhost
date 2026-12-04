@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
+import { PlusIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -40,6 +41,8 @@ const ALL_ROLES = [
 ];
 
 const EMPTY_FORM = { phone: '', email: '', roles: ['COACHING_ADMIN'], isActive: true };
+
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
 function toggleRoleValue(roles, roleValue) {
   return roles.includes(roleValue) ? roles.filter((r) => r !== roleValue) : [...roles, roleValue];
@@ -120,53 +123,68 @@ function RegisterUserDialog({ open, onClose, onCreated }) {
       open={open}
       onClose={onClose}
       title="Create User"
+      titleClassName="text-base"
       description="Register a login account and assign one or more portal roles."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-6">
         {validationMsg || errorMsg ? (
-          <p className="text-sm text-fk-danger ">{validationMsg || errorMsg}</p>
+          <ErrorBanner title="Could not create user" message={validationMsg || errorMsg} />
         ) : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="aphone">Phone (login)</Label>
-            <Input
-              id="aphone"
-              value={form.phone}
-              onChange={(e) => set('phone', e.target.value)}
-              required
-              placeholder="+91…"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="aemail">Email</Label>
-            <Input
-              id="aemail"
-              type="email"
-              value={form.email}
-              onChange={(e) => set('email', e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>Assigned Roles</Label>
-            <RoleCheckboxes
-              selectedRoles={form.roles}
-              onToggle={handleRoleToggle}
-              idPrefix="create-role"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
-              <input
-                type="checkbox"
-                checked={form.isActive}
-                onChange={(e) => set('isActive', e.target.checked)}
-                className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Account details</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="aphone" required>Phone (login)</Label>
+              <Input
+                id="aphone"
+                value={form.phone}
+                onChange={(e) => set('phone', e.target.value)}
+                required
+                placeholder="+91…"
               />
-              Account is active
-            </label>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="aemail">Email</Label>
+              <Input
+                id="aemail"
+                type="email"
+                value={form.email}
+                onChange={(e) => set('email', e.target.value)}
+              />
+            </div>
           </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Roles &amp; status</h3>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label required>Assigned Roles</Label>
+              <RoleCheckboxes
+                selectedRoles={form.roles}
+                onToggle={handleRoleToggle}
+                idPrefix="create-role"
+              />
+            </div>
+            <div>
+              <label className="flex items-center gap-2 text-sm font-medium text-fk-ink">
+                <input
+                  type="checkbox"
+                  checked={form.isActive}
+                  onChange={(e) => set('isActive', e.target.checked)}
+                  className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+                />
+                Account is active
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -243,47 +261,60 @@ function EditUserDialog({ user, open, onClose, onSaved }) {
       open={open}
       onClose={onClose}
       title="Edit User & Roles"
+      titleClassName="text-base"
       description={user ? `Update login details and assigned roles for ${user.phoneNormalized}.` : ''}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-6">
         {validationMsg || errorMsg ? (
-          <p className="text-sm text-fk-danger ">{validationMsg || errorMsg}</p>
+          <ErrorBanner title="Could not save changes" message={validationMsg || errorMsg} />
         ) : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="ephone">Phone (login)</Label>
-            <Input
-              id="ephone"
-              value={form.phone}
-              onChange={(e) => set('phone', e.target.value)}
-              required
-              placeholder="+91…"
-            />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Account details</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ephone" required>Phone (login)</Label>
+              <Input
+                id="ephone"
+                value={form.phone}
+                onChange={(e) => set('phone', e.target.value)}
+                required
+                placeholder="+91…"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="eemail">Email</Label>
+              <Input
+                id="eemail"
+                type="email"
+                value={form.email}
+                onChange={(e) => set('email', e.target.value)}
+              />
+            </div>
           </div>
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Assigned roles</h3>
           <div className="space-y-1.5">
-            <Label htmlFor="eemail">Email</Label>
-            <Input
-              id="eemail"
-              type="email"
-              value={form.email}
-              onChange={(e) => set('email', e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>Assigned Roles</Label>
+            <Label required>Assigned Roles</Label>
             <RoleCheckboxes
               selectedRoles={form.roles}
               onToggle={handleRoleToggle}
               idPrefix="edit-role"
             />
           </div>
-        </div>
-        <p className="text-xs text-fk-gold ">
-          {willRevokeSessions
-            ? 'Phone or role changes will immediately revoke all active sessions for this user.'
-            : 'Email-only updates preserve existing active sessions.'}
-        </p>
-        <div className="flex justify-end gap-2 pt-2">
+          <p className="text-xs text-fk-gold">
+            {willRevokeSessions
+              ? 'Phone or role changes will immediately revoke all active sessions for this user.'
+              : 'Email-only updates preserve existing active sessions.'}
+          </p>
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -315,20 +346,21 @@ function DeactivateUserDialog({ user, open, onClose, onDeactivated }) {
       open={open}
       onClose={onClose}
       title="Deactivate User"
+      titleClassName="text-base"
       description="Deactivating a user immediately revokes their active sessions and blocks OTP sign-in."
     >
-      <div className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
+      <div className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not deactivate user" message={errorMsg} /> : null}
         {user ? (
-          <p className="text-sm text-fk-ink ">
+          <p className="text-sm text-fk-ink">
             Are you sure you want to deactivate{' '}
-            <span className="font-mono font-semibold text-fk-ink ">
+            <span className="font-mono font-semibold text-fk-ink">
               {user.phoneNormalized}
             </span>
             ?
           </p>
         ) : null}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -360,20 +392,21 @@ function ReactivateUserDialog({ user, open, onClose, onReactivated }) {
       open={open}
       onClose={onClose}
       title="Reactivate User"
+      titleClassName="text-base"
       description="Allow this deactivated user to sign in via WhatsApp OTP again."
     >
-      <div className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
+      <div className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not reactivate user" message={errorMsg} /> : null}
         {user ? (
-          <p className="text-sm text-fk-ink ">
+          <p className="text-sm text-fk-ink">
             Reactivate account{' '}
-            <span className="font-mono font-semibold text-fk-ink ">
+            <span className="font-mono font-semibold text-fk-ink">
               {user.phoneNormalized}
             </span>
             ?
           </p>
         ) : null}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -406,25 +439,26 @@ function RevokeSessionsDialog({ user, isSelf, open, onClose, onRevoked }) {
       open={open}
       onClose={onClose}
       title="Revoke Active Sessions"
+      titleClassName="text-base"
       description="Force-logout every active browser or device session for this user without deactivating their account."
     >
-      <div className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
+      <div className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not revoke sessions" message={errorMsg} /> : null}
         {user ? (
-          <p className="text-sm text-fk-ink ">
+          <p className="text-sm text-fk-ink">
             Revoke all active sessions for{' '}
-            <span className="font-mono font-semibold text-fk-ink ">
+            <span className="font-mono font-semibold text-fk-ink">
               {user.phoneNormalized}
             </span>
             ?
           </p>
         ) : null}
         {isSelf ? (
-          <p className="rounded-lg border border-fk-gold bg-fk-gold/10 p-3 text-xs text-fk-gold   ">
+          <p className="rounded-lg border border-fk-gold bg-fk-gold/10 p-3 text-xs text-fk-gold">
             Warning: this is your own account. Revoking your sessions will sign you out immediately.
           </p>
         ) : null}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -468,6 +502,7 @@ function UserDetailDialog({ userId, open, onClose }) {
       open={open}
       onClose={onClose}
       title="User Details & Linked Profiles"
+      titleClassName="text-base"
       description="Identity record and hydrated cross-database portal profiles."
     >
       {loading ? (
@@ -475,9 +510,9 @@ function UserDetailDialog({ userId, open, onClose }) {
       ) : errorMsg ? (
         <ErrorBanner title="Could not load user" message={errorMsg} />
       ) : !detail ? (
-        <EmptyState title="No details" description="Select a user to inspect." />
+        <EmptyState variant="plain" title="No details" description="Select a user to inspect." />
       ) : (
-        <div className="space-y-4 text-sm">
+        <div className="space-y-6 text-sm">
           <div className="grid gap-3 rounded-lg border border-fk-border p-3 sm:grid-cols-2 ">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">User ID</p>
@@ -558,7 +593,7 @@ function UserDetailDialog({ userId, open, onClose }) {
             </div>
           </div>
 
-          <div className="flex justify-end pt-2">
+          <div className={FORM_FOOTER}>
             <Button type="button" variant="outline" onClick={onClose}>Close</Button>
           </div>
         </div>
@@ -595,6 +630,9 @@ export default function AdminUsersPage() {
   const [revokeTarget, setRevokeTarget] = useState(null);
   const [detailUserId, setDetailUserId] = useState(null);
   const [statusMsg, setStatusMsg] = useState('');
+  const anyModalOpen =
+    dialogOpen ||
+    Boolean(editTarget || deactivateTarget || reactivateTarget || revokeTarget || detailUserId);
 
   function handleMutationSuccess(msg) {
     setStatusMsg(msg || '');
@@ -658,11 +696,13 @@ export default function AdminUsersPage() {
             <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
               <div className="min-w-0">
                 <CardTitle>All Users</CardTitle>
-                <CardDescription>Login accounts, assigned roles, and session controls.</CardDescription>
+                <CardDescription className="text-xs sm:text-sm">Login accounts, assigned roles, and session controls.</CardDescription>
               </div>
-              <Button onClick={() => setDialogOpen(true)} size="sm" className="shrink-0">
-                Create User
-              </Button>
+              <span className="hidden lg:inline-flex">
+                <Button onClick={() => setDialogOpen(true)} size="sm" className="shrink-0">
+                  Create User
+                </Button>
+              </span>
             </CardHeader>
             <ListControls
               filters={
@@ -847,6 +887,16 @@ export default function AdminUsersPage() {
         open={Boolean(detailUserId)}
         onClose={() => setDetailUserId(null)}
       />
+      {isAuthorized && !anyModalOpen ? (
+        <button
+          type="button"
+          onClick={() => setDialogOpen(true)}
+          aria-label="Create User"
+          className="fixed bottom-24 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 lg:hidden"
+        >
+          <PlusIcon className="h-6 w-6" />
+        </button>
+      ) : null}
     </PortalShell>
   );
 }

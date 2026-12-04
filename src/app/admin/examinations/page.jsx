@@ -35,6 +35,7 @@ const TABS = [
 
 const EXAM_TYPES = ['UNIT_TEST', 'MONTHLY_TEST', 'HALF_YEARLY', 'FINAL'];
 const PERFORMANCE_CATEGORIES = ['CLASS_TEST', 'HOMEWORK', 'CLASSWORK', 'GENERAL'];
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
 export default function AdminExaminationsPage() {
   const {
@@ -305,7 +306,7 @@ export default function AdminExaminationsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6">
+        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
@@ -335,13 +336,14 @@ export default function AdminExaminationsPage() {
           {/* TAB 1: EXAMINATIONS */}
           {activeTab === 'exams' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <div className="min-w-0">
                   <CardTitle>Examinations</CardTitle>
-                  <CardDescription>Create exams, edit dates, and control student/parent result publication.</CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">Create exams, edit dates, and control student/parent result publication.</CardDescription>
                 </div>
                 <Button
                   size="sm"
+                  className="shrink-0"
                   disabled={sessions.data.length === 0}
                   onClick={() => setExamDialog({ mode: 'create' })}
                 >
@@ -416,7 +418,7 @@ export default function AdminExaminationsPage() {
                     <TableBody>
                       {list.data.map((e, i) => (
                         <TableRow key={e.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted">
+                          <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
                             {(list.page - 1) * list.pageSize + i + 1}
                           </TableCell>
                           <TableCell className="font-medium text-fk-ink ">{e.name}</TableCell>
@@ -483,7 +485,7 @@ export default function AdminExaminationsPage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                 <ListPagination
                   page={list.page}
                   totalPages={list.totalPages}
@@ -498,15 +500,16 @@ export default function AdminExaminationsPage() {
 
           {/* TAB 2: EXAM SUBJECTS & MARKS ENTRY */}
           {activeTab === 'marks' ? (
-            <div className="space-y-3.5 sm:space-y-6">
+            <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
                     <CardTitle>Exam Subjects (Papers)</CardTitle>
-                    <CardDescription>Schedule class/subject papers, max/passing marks, and enter student marks.</CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">Schedule class/subject papers, max/passing marks, and enter student marks.</CardDescription>
                   </div>
                   <Button
                     size="sm"
+                    className="shrink-0"
                     disabled={!selectedMarksExam || classes.data.length === 0 || subjects.data.length === 0}
                     onClick={() => setExamSubjectDialog({ mode: 'create' })}
                   >
@@ -640,9 +643,11 @@ export default function AdminExaminationsPage() {
           {activeTab === 'results' ? (
             <div className="space-y-3.5 sm:space-y-6">
               <Card className="print:hidden">
-                <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                  <CardTitle>Class Results Sheet</CardTitle>
-                  <CardDescription>Consolidated grades, percentages, and printable student report cards (`OD-09`).</CardDescription>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
+                    <CardTitle>Class Results Sheet</CardTitle>
+                    <CardDescription className="text-xs sm:text-sm">Consolidated grades, percentages, and printable student report cards (`OD-09`).</CardDescription>
+                  </div>
                 </CardHeader>
                 <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -813,12 +818,12 @@ export default function AdminExaminationsPage() {
           {activeTab === 'scales' ? (
             <div className="space-y-3.5 sm:space-y-6">
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
                     <CardTitle>Grading Scales</CardTitle>
-                    <CardDescription>Non-overlapping percentage bands per session (or Global when session is omitted).</CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">Non-overlapping percentage bands per session (or Global when session is omitted).</CardDescription>
                   </div>
-                  <Button size="sm" onClick={() => setScaleDialog({ mode: 'create' })}>
+                  <Button size="sm" className="shrink-0" onClick={() => setScaleDialog({ mode: 'create' })}>
                     + Add Grade Band
                   </Button>
                 </CardHeader>
@@ -867,6 +872,7 @@ export default function AdminExaminationsPage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Scale Name</TableHead>
                           <TableHead>Scope</TableHead>
                           <TableHead>Grade</TableHead>
@@ -879,8 +885,11 @@ export default function AdminExaminationsPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {gradingScales.data.map((gs) => (
+                        {gradingScales.data.map((gs, i) => (
                           <TableRow key={gs.id}>
+                            <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
+                              {(gradingScales.page - 1) * gradingScales.pageSize + i + 1}
+                            </TableCell>
                             <TableCell className="font-medium text-fk-ink ">{gs.name}</TableCell>
                             <TableCell className="text-xs text-fk-muted ">
                               {gs.academicSessionId ? (sessionMap.get(gs.academicSessionId) || gs.academicSessionId.slice(0, 8)) : 'Global'}
@@ -924,7 +933,7 @@ export default function AdminExaminationsPage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                   <ListPagination
                     page={gradingScales.page}
                     totalPages={gradingScales.totalPages}
@@ -937,19 +946,19 @@ export default function AdminExaminationsPage() {
               </Card>
 
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                  <div className="min-w-0">
                     <CardTitle>Daily Performance &amp; Remarks</CardTitle>
-                    <CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">
                       Class tests, homework, classwork, and faculty remarks.
                     </CardDescription>
                   </div>
                   {hasTeacherProfile ? (
-                    <Button size="sm" onClick={() => setPerfDialogOpen(true)}>
+                    <Button size="sm" className="shrink-0" onClick={() => setPerfDialogOpen(true)}>
                       + Record Evaluation
                     </Button>
                   ) : (
-                    <p className="text-xs text-fk-muted ">
+                    <p className="shrink-0 text-xs text-fk-muted">
                       Teacher profile required to record evaluations
                     </p>
                   )}
@@ -1000,6 +1009,7 @@ export default function AdminExaminationsPage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Sl No</TableHead>
                           <TableHead>Date</TableHead>
                           <TableHead>Category</TableHead>
                           <TableHead>Subject</TableHead>
@@ -1009,10 +1019,13 @@ export default function AdminExaminationsPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {performanceRecords.data.map((pr) => {
+                        {performanceRecords.data.map((pr, i) => {
                           const student = resolvePerfStudent(pr.enrollmentId);
                           return (
                             <TableRow key={pr.id}>
+                              <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
+                                {(performanceRecords.page - 1) * performanceRecords.pageSize + i + 1}
+                              </TableCell>
                               <TableCell className="font-mono text-xs text-fk-muted ">{pr.evaluationDate}</TableCell>
                               <TableCell className="text-xs font-medium text-fk-muted ">
                                 {pr.category ? pr.category.replace(/_/g, ' ') : '—'}
@@ -1053,7 +1066,7 @@ export default function AdminExaminationsPage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
                   <ListPagination
                     page={performanceRecords.page}
                     totalPages={performanceRecords.totalPages}
@@ -1174,51 +1187,75 @@ function ExamFormDialog({ mode, item, sessions, defaultSessionId, onClose, onSav
   }
 
   return (
-    <Dialog open onClose={onClose} title={isEdit ? 'Edit Examination' : 'Create Examination'}>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        {!isEdit ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="ex-session">Academic Session</Label>
-            <Select id="ex-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
-              ))}
-            </Select>
-          </div>
-        ) : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="ex-name">Examination Name</Label>
-            <Input id="ex-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Mid-Term Examination" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ex-type">Exam Type</Label>
-            <Select id="ex-type" value={examType} onChange={(e) => setExamType(e.target.value)} required>
-              {EXAM_TYPES.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ex-start">Start Date</Label>
-            <Input id="ex-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ex-end">End Date</Label>
-            <Input id="ex-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
-          </div>
-        </div>
-        <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
-          <input
-            type="checkbox"
-            checked={isPublished}
-            onChange={(e) => setIsPublished(e.target.checked)}
-            className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+    <Dialog
+      open
+      onClose={onClose}
+      title={isEdit ? 'Edit Examination' : 'Create Examination'}
+      titleClassName="text-base"
+    >
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? (
+          <ErrorBanner
+            title={isEdit ? 'Could not update examination' : 'Could not create examination'}
+            message={errorMsg}
           />
-          Publish results to Student &amp; Parent portals
-        </label>
-        <div className="flex justify-end gap-2 pt-2">
+        ) : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Examination details</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {!isEdit ? (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="ex-session" required>Academic Session</Label>
+                <Select id="ex-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
+                  {sessions.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
+            <div className="space-y-1.5">
+              <Label htmlFor="ex-name" required>Examination Name</Label>
+              <Input id="ex-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Mid-Term Examination" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ex-type" required>Exam Type</Label>
+              <Select id="ex-type" value={examType} onChange={(e) => setExamType(e.target.value)} required>
+                {EXAM_TYPES.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Schedule &amp; publication</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ex-start" required>Start Date</Label>
+              <Input id="ex-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ex-end" required>End Date</Label>
+              <Input id="ex-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
+            </div>
+          </div>
+          <label className="flex items-center gap-2 pt-1 text-sm font-medium text-fk-ink">
+            <input
+              type="checkbox"
+              checked={isPublished}
+              onChange={(e) => setIsPublished(e.target.checked)}
+              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+            />
+            Publish results to Student &amp; Parent portals
+          </label>
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Examination'}</Button>
         </div>
@@ -1277,53 +1314,78 @@ function ExamSubjectDialog({ mode, item, exam, classes, subjects, onClose, onSav
       open
       onClose={onClose}
       title={isEdit ? 'Edit Exam Paper' : 'Add Exam Subject Paper'}
+      titleClassName="text-base"
       description="Subject must be mapped to the class in Academics → Class Curriculum for this exam's session."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        {!isEdit ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="es-class">Class</Label>
-              <Select
-                id="es-class"
-                value={classId}
-                onChange={(e) => {
-                  setClassId(e.target.value);
-                  setSubjectId('');
-                }}
-                required
-              >
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="es-subject">Subject {mappedSubjects.data.length === 0 ? '(Map in Curriculum)' : ''}</Label>
-              <Select id="es-subject" value={effectiveSubjectId} onChange={(e) => setSubjectId(e.target.value)} required>
-                {subjectOptions.map((o) => (
-                  <option key={o.id} value={o.id}>{o.label}</option>
-                ))}
-              </Select>
-            </div>
-          </div>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? (
+          <ErrorBanner
+            title={isEdit ? 'Could not update exam paper' : 'Could not add exam paper'}
+            message={errorMsg}
+          />
         ) : null}
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="es-date">Exam Date</Label>
-            <Input id="es-date" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} required />
+
+        {!isEdit ? (
+          <>
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold text-fk-ink">Class &amp; subject</h3>
+              <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="es-class" required>Class</Label>
+                  <Select
+                    id="es-class"
+                    value={classId}
+                    onChange={(e) => {
+                      setClassId(e.target.value);
+                      setSubjectId('');
+                    }}
+                    required
+                  >
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="es-subject" required>
+                    Subject {mappedSubjects.data.length === 0 ? '(Map in Curriculum)' : ''}
+                  </Label>
+                  <Select id="es-subject" value={effectiveSubjectId} onChange={(e) => setSubjectId(e.target.value)} required>
+                    {subjectOptions.map((o) => (
+                      <option key={o.id} value={o.id}>{o.label}</option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+            </section>
+
+            <div className="border-t border-fk-border" />
+          </>
+        ) : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Paper schedule &amp; marks</h3>
+          {isEdit ? (
+            <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="es-date" required>Exam Date</Label>
+              <Input id="es-date" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="es-max" required>Max Marks</Label>
+              <Input id="es-max" type="number" step="0.5" min="1" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="es-pass" required>Passing Marks</Label>
+              <Input id="es-pass" type="number" step="0.5" min="0" value={passingMarks} onChange={(e) => setPassingMarks(e.target.value)} required />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="es-max">Max Marks</Label>
-            <Input id="es-max" type="number" step="0.5" min="1" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="es-pass">Passing Marks</Label>
-            <Input id="es-pass" type="number" step="0.5" min="0" value={passingMarks} onChange={(e) => setPassingMarks(e.target.value)} required />
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading || (!isEdit && (!classId || !effectiveSubjectId))}>
             {loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Add Paper'}
@@ -1496,17 +1558,18 @@ function MarksEntryPanel({
 
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+        <div className="min-w-0">
           <CardTitle>
             Marks Entry — {classLabel} · {subjectLabel}
           </CardTitle>
-          <CardDescription>
+          <CardDescription className="text-xs sm:text-sm">
             {exam.name} · Pass: {examSubject.passingMarks} / Max: {examSubject.maxMarks}
           </CardDescription>
         </div>
         <Button
           size="sm"
+          className="shrink-0"
           disabled={dirtyCount === 0 || savingAll}
           onClick={handleSaveAllDirty}
         >
@@ -1648,65 +1711,87 @@ function GradingScaleDialog({ mode, item, sessions, onClose, onSaved }) {
   }
 
   return (
-    <Dialog open onClose={onClose} title={isEdit ? 'Edit Grading Band' : 'Add Grading Band'}>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="gs-name">Scale Name</Label>
-            <Input id="gs-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Standard Scale" />
+    <Dialog
+      open
+      onClose={onClose}
+      title={isEdit ? 'Edit Grading Band' : 'Add Grading Band'}
+      titleClassName="text-base"
+    >
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? (
+          <ErrorBanner
+            title={isEdit ? 'Could not update grading band' : 'Could not add grading band'}
+            message={errorMsg}
+          />
+        ) : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Band identity &amp; percentage bounds</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="gs-name" required>Scale Name</Label>
+              <Input id="gs-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Standard Scale" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gs-session">Academic Session (optional)</Label>
+              <Select id="gs-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)}>
+                <option value="">Global (all sessions)</option>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gs-label" required>Grade Label</Label>
+              <Input id="gs-label" value={gradeLabel} onChange={(e) => setGradeLabel(e.target.value)} required placeholder="A+" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gs-gp">Grade Point (optional)</Label>
+              <Input id="gs-gp" type="number" step="0.1" min="0" value={gradePoint} onChange={(e) => setGradePoint(e.target.value)} placeholder="10" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gs-min" required>Min %</Label>
+              <Input id="gs-min" type="number" step="0.01" min="0" max="100" value={minPercentage} onChange={(e) => setMinPercentage(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gs-max" required>Max %</Label>
+              <Input id="gs-max" type="number" step="0.01" min="0" max="100" value={maxPercentage} onChange={(e) => setMaxPercentage(e.target.value)} required />
+            </div>
           </div>
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Effective date &amp; grading flags</h3>
           <div className="space-y-1.5">
-            <Label htmlFor="gs-session">Academic Session (optional)</Label>
-            <Select id="gs-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)}>
-              <option value="">Global (all sessions)</option>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="gs-label">Grade Label</Label>
-            <Input id="gs-label" value={gradeLabel} onChange={(e) => setGradeLabel(e.target.value)} required placeholder="A+" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="gs-gp">Grade Point (optional)</Label>
-            <Input id="gs-gp" type="number" step="0.1" min="0" value={gradePoint} onChange={(e) => setGradePoint(e.target.value)} placeholder="10" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="gs-min">Min %</Label>
-            <Input id="gs-min" type="number" step="0.01" min="0" max="100" value={minPercentage} onChange={(e) => setMinPercentage(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="gs-max">Max %</Label>
-            <Input id="gs-max" type="number" step="0.01" min="0" max="100" value={maxPercentage} onChange={(e) => setMaxPercentage(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="gs-eff">Effective From</Label>
+            <Label htmlFor="gs-eff" required>Effective From</Label>
             <Input id="gs-eff" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} required />
           </div>
-        </div>
-        <div className="flex flex-wrap gap-4">
-          <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
-            <input
-              type="checkbox"
-              checked={isPassing}
-              onChange={(e) => setIsPassing(e.target.checked)}
-              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-            />
-            Counts as Passing
-          </label>
-          <label className="flex items-center gap-2 text-sm font-medium text-fk-ink ">
-            <input
-              type="checkbox"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-            />
-            Active
-          </label>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-wrap gap-4 pt-1">
+            <label className="flex items-center gap-2 text-sm font-medium text-fk-ink">
+              <input
+                type="checkbox"
+                checked={isPassing}
+                onChange={(e) => setIsPassing(e.target.checked)}
+                className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+              />
+              Counts as Passing
+            </label>
+            <label className="flex items-center gap-2 text-sm font-medium text-fk-ink">
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+                className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+              />
+              Active
+            </label>
+          </div>
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Add Grade Band'}</Button>
         </div>
@@ -1761,76 +1846,112 @@ function PerformanceRecordDialog({ sessions, classes, subjects, defaultSessionId
   }
 
   return (
-    <Dialog open onClose={onClose} title="Record Daily Performance" description="Record daily class test score, homework, or remarks.">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="pr-session">Session</Label>
-            <Select id="pr-session" value={academicSessionId} onChange={(e) => { setAcademicSessionId(e.target.value); setEnrollmentId(''); }}>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pr-class">Class</Label>
-            <Select id="pr-class" value={classId} onChange={(e) => { setClassId(e.target.value); setEnrollmentId(''); }}>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="pr-enr">Student</Label>
-            <Select id="pr-enr" value={effectiveEnrollmentId} onChange={(e) => setEnrollmentId(e.target.value)} required>
-              {enrollments.data.map((enr) => {
-                const st = studentById.get(enr.studentId);
-                return (
-                  <option key={enr.id} value={enr.id}>
-                    {st ? `${st.fullName} (${st.admissionNumber})` : enr.id}
-                  </option>
-                );
-              })}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pr-cat">Category</Label>
-            <Select id="pr-cat" value={category} onChange={(e) => setCategory(e.target.value)} required>
-              {PERFORMANCE_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pr-sub">Subject (optional)</Label>
-            <Select id="pr-sub" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-              <option value="">General</option>
-              {subjects.map((sub) => (
-                <option key={sub.id} value={sub.id}>{sub.code} — {sub.name}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pr-date">Date</Label>
-            <Input id="pr-date" type="date" value={evaluationDate} onChange={(e) => setEvaluationDate(e.target.value)} required />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
+    <Dialog
+      open
+      onClose={onClose}
+      title="Record Daily Performance"
+      titleClassName="text-base"
+      description="Record daily class test score, homework, or remarks."
+    >
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not record performance" message={errorMsg} /> : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Student scope</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="pr-marks">Marks</Label>
-              <Input id="pr-marks" type="number" step="0.5" min="0" value={marksObtained} onChange={(e) => setMarksObtained(e.target.value)} />
+              <Label htmlFor="pr-session" required>Session</Label>
+              <Select
+                id="pr-session"
+                value={academicSessionId}
+                onChange={(e) => {
+                  setAcademicSessionId(e.target.value);
+                  setEnrollmentId('');
+                }}
+                required
+              >
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
+                ))}
+              </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="pr-max">Max</Label>
-              <Input id="pr-max" type="number" step="0.5" min="1" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} />
+              <Label htmlFor="pr-class" required>Class</Label>
+              <Select
+                id="pr-class"
+                value={classId}
+                onChange={(e) => {
+                  setClassId(e.target.value);
+                  setEnrollmentId('');
+                }}
+                required
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="pr-enr" required>Student</Label>
+              <Select id="pr-enr" value={effectiveEnrollmentId} onChange={(e) => setEnrollmentId(e.target.value)} required>
+                {enrollments.data.map((enr) => {
+                  const st = studentById.get(enr.studentId);
+                  return (
+                    <option key={enr.id} value={enr.id}>
+                      {st ? `${st.fullName} (${st.admissionNumber})` : enr.id}
+                    </option>
+                  );
+                })}
+              </Select>
             </div>
           </div>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="pr-rem">Remarks</Label>
-          <Input id="pr-rem" value={remarks} onChange={(e) => setRemarks(e.target.value)} required maxLength={1000} placeholder="Evaluation feedback…" />
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Evaluation score &amp; remarks</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="pr-cat" required>Category</Label>
+              <Select id="pr-cat" value={category} onChange={(e) => setCategory(e.target.value)} required>
+                {PERFORMANCE_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pr-sub">Subject (optional)</Label>
+              <Select id="pr-sub" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
+                <option value="">General</option>
+                {subjects.map((sub) => (
+                  <option key={sub.id} value={sub.id}>{sub.code} — {sub.name}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pr-date" required>Date</Label>
+              <Input id="pr-date" type="date" value={evaluationDate} onChange={(e) => setEvaluationDate(e.target.value)} required />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="pr-marks">Marks</Label>
+                <Input id="pr-marks" type="number" step="0.5" min="0" value={marksObtained} onChange={(e) => setMarksObtained(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="pr-max">Max</Label>
+                <Input id="pr-max" type="number" step="0.5" min="1" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} />
+              </div>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="pr-rem" required>Remarks</Label>
+              <Input id="pr-rem" value={remarks} onChange={(e) => setRemarks(e.target.value)} required maxLength={1000} placeholder="Evaluation feedback…" />
+            </div>
+          </div>
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading || !effectiveEnrollmentId || !remarks.trim()}>
             {loading ? 'Saving…' : 'Record Evaluation'}

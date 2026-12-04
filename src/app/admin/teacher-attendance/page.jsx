@@ -27,7 +27,7 @@ const STATUS_OPTIONS = [
 ];
 
 const IDLE_BUTTON =
-  'border-fk-border text-fk-muted hover:border-fk-border hover:bg-fk-canvas   ';
+  'border-fk-border text-fk-muted hover:border-fk-border hover:bg-fk-canvas';
 
 function toInitials(name) {
   if (!name || typeof name !== 'string') return '?';
@@ -228,7 +228,7 @@ export default function AdminTeacherAttendancePage() {
           restrictedMessage="Teacher attendance administration is restricted to institute administrators."
         />
       ) : (
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
+        <div className="space-y-3.5 pb-20 sm:space-y-6 sm:pb-0 lg:space-y-6">
 
           {teachersError ? <ErrorBanner title="Unable to load teachers" message={teachersError} /> : null}
           {errorMsg ? <ErrorBanner title="Attendance error" message={errorMsg} /> : null}
@@ -236,151 +236,158 @@ export default function AdminTeacherAttendancePage() {
           <Card>
             <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
               <CardTitle>Mark Teacher Attendance</CardTitle>
-              <CardDescription className="hidden sm:block">
+              <CardDescription className="text-xs sm:text-sm">
                 Select a date, mark each teacher, then save. Saving again on the same date updates the existing records.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
-              <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-                <div className="min-w-0 space-y-1.5">
-                  <Label htmlFor="ta-date">Attendance Date</Label>
-                  <Input
-                    id="ta-date"
-                    type="date"
-                    value={attendanceDate}
-                    onChange={(e) => setAttendanceDate(e.target.value)}
+            <CardContent className="space-y-4 px-3.5 py-3 sm:px-5 sm:py-4">
+              <section className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor="ta-date" required>Attendance Date</Label>
+                    <Input
+                      id="ta-date"
+                      type="date"
+                      value={attendanceDate}
+                      onChange={(e) => setAttendanceDate(e.target.value)}
+                      className="h-11 sm:h-9"
+                      required
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <p className="text-xs text-fk-muted">
+                      {savedAt && !hasChanges
+                        ? `Saved for ${savedAt}.`
+                        : hasChanges
+                          ? 'Unsaved changes.'
+                          : 'No changes yet.'}
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              <div className="border-t border-fk-border" />
+
+              <section className="space-y-3">
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => markAll('PRESENT')}
+                    disabled={saving || teachersLoading || teachers.length === 0}
                     className="h-11 sm:h-9"
+                  >
+                    All Present
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => markAll('ABSENT')}
+                    disabled={saving || teachersLoading || teachers.length === 0}
+                    className="h-11 sm:h-9"
+                  >
+                    All Absent
+                  </Button>
+                </div>
+
+                {teachersLoading ? (
+                  <LoadingSkeleton rows={4} />
+                ) : teachers.length === 0 ? (
+                  <EmptyState
+                    variant="plain"
+                    title="No active teachers"
+                    description="Add active teacher profiles in the Teachers module before marking attendance."
                   />
-                </div>
-                <div className="flex items-end">
-                  <p className="text-xs text-fk-muted ">
-                    {savedAt && !hasChanges
-                      ? `Saved for ${savedAt}.`
-                      : hasChanges
-                        ? 'Unsaved changes.'
-                        : 'No changes yet.'}
-                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {teachers.map((teacher) => {
+                      const status = statuses[teacher.id];
+                      return (
+                        <div
+                          key={teacher.id}
+                          className="rounded-xl border border-fk-border bg-fk-surface p-3"
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-fk-canvas text-sm font-semibold text-fk-muted">
+                              {toInitials(teacher.fullName)}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium text-fk-ink">
+                                {teacher.fullName || 'Unnamed teacher'}
+                              </p>
+                              <p className="truncate font-mono text-[11px] text-fk-muted">
+                                {teacher.employeeCode || teacher.id}
+                              </p>
+                            </div>
+                            {status ? (
+                              <Badge
+                                variant={
+                                  status === 'PRESENT'
+                                    ? 'success'
+                                    : status === 'ABSENT'
+                                      ? 'danger'
+                                      : status === 'LATE'
+                                        ? 'warning'
+                                        : 'default'
+                                }
+                              >
+                                {status}
+                              </Badge>
+                            ) : null}
+                          </div>
+
+                          <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                            {STATUS_OPTIONS.map((option) => (
+                              <button
+                                key={option.value}
+                                type="button"
+                                title={option.title}
+                                aria-label={option.title}
+                                aria-pressed={status === option.value}
+                                disabled={saving || recordsLoading}
+                                onClick={() => setStatus(teacher.id, option.value)}
+                                className={cn(
+                                  'inline-flex h-11 items-center justify-center rounded-lg border text-sm font-semibold transition-all duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50',
+                                  status === option.value ? option.active : IDLE_BUTTON
+                                )}
+                              >
+                                {option.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <Input
+                            value={remarks[teacher.id] ?? ''}
+                            onChange={(e) => setRemark(teacher.id, e.target.value)}
+                            disabled={saving || recordsLoading}
+                            maxLength={500}
+                            placeholder="Add remark (optional)…"
+                            aria-label={`Remarks for ${teacher.fullName || 'teacher'}`}
+                            className="mt-2 h-10 text-sm"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-2xl border border-fk-border bg-fk-surface/95 px-3 py-2.5 shadow-lg shadow-fk-footer/10 backdrop-blur sm:static sm:inset-auto sm:mx-0 sm:max-w-none sm:rounded-none sm:border-x-0 sm:border-b-0 sm:border-t sm:border-fk-border sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-4 sm:shadow-none sm:backdrop-blur-none">
+                <div className="flex items-center gap-3">
+                  <div className="min-w-0 flex-1 text-xs font-medium text-fk-ink">
+                    {hasChanges ? 'Unsaved changes' : savedAt ? 'All changes saved' : 'No changes'}
+                    <span className="mt-0.5 block truncate text-[11px] font-normal text-fk-muted">
+                      P {counts.PRESENT} · A {counts.ABSENT} · L {counts.LATE} · Lv {counts.LEAVE}
+                      {counts.unmarked > 0 ? ` · Unmarked ${counts.unmarked}` : ''}
+                    </span>
+                  </div>
+                  <Button onClick={handleSave} disabled={saving || !hasChanges} className="h-11 shrink-0 px-5 sm:h-9">
+                    {saving ? 'Saving…' : 'Save'}
+                  </Button>
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => markAll('PRESENT')}
-                  disabled={saving || teachersLoading || teachers.length === 0}
-                  className="h-11 sm:h-9"
-                >
-                  All Present
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => markAll('ABSENT')}
-                  disabled={saving || teachersLoading || teachers.length === 0}
-                  className="h-11 sm:h-9"
-                >
-                  All Absent
-                </Button>
-              </div>
-
-              {teachersLoading ? (
-                <LoadingSkeleton rows={4} />
-              ) : teachers.length === 0 ? (
-                <EmptyState
-                  variant="plain"
-                  title="No active teachers"
-                  description="Add active teacher profiles in the Teachers module before marking attendance."
-                />
-              ) : (
-                <div className="space-y-2">
-                  {teachers.map((teacher) => {
-                    const status = statuses[teacher.id];
-                    return (
-                      <div
-                        key={teacher.id}
-                        className="rounded-xl border border-fk-border bg-fk-surface p-3  "
-                      >
-                        <div className="flex items-center gap-2">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-fk-canvas text-sm font-semibold text-fk-muted  ">
-                            {toInitials(teacher.fullName)}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-fk-ink ">
-                              {teacher.fullName || 'Unnamed teacher'}
-                            </p>
-                            <p className="truncate font-mono text-[11px] text-fk-muted ">
-                              {teacher.employeeCode || teacher.id}
-                            </p>
-                          </div>
-                          {status ? (
-                            <Badge
-                              variant={
-                                status === 'PRESENT'
-                                  ? 'success'
-                                  : status === 'ABSENT'
-                                    ? 'danger'
-                                    : status === 'LATE'
-                                      ? 'warning'
-                                      : 'default'
-                              }
-                            >
-                              {status}
-                            </Badge>
-                          ) : null}
-                        </div>
-
-                        <div className="mt-2.5 grid grid-cols-4 gap-1.5">
-                          {STATUS_OPTIONS.map((option) => (
-                            <button
-                              key={option.value}
-                              type="button"
-                              title={option.title}
-                              aria-label={option.title}
-                              aria-pressed={status === option.value}
-                              disabled={saving || recordsLoading}
-                              onClick={() => setStatus(teacher.id, option.value)}
-                              className={cn(
-                                'inline-flex h-11 items-center justify-center rounded-lg border text-sm font-semibold transition-all duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50',
-                                status === option.value ? option.active : IDLE_BUTTON
-                              )}
-                            >
-                              {option.label}
-                            </button>
-                          ))}
-                        </div>
-
-                        <Input
-                          value={remarks[teacher.id] ?? ''}
-                          onChange={(e) => setRemark(teacher.id, e.target.value)}
-                          disabled={saving || recordsLoading}
-                          maxLength={500}
-                          placeholder="Add remark (optional)…"
-                          aria-label={`Remarks for ${teacher.fullName || 'teacher'}`}
-                          className="mt-2 h-10 text-sm"
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </CardContent>
           </Card>
-
-          <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-2xl border border-fk-border bg-fk-surface/95 px-3 py-2.5 shadow-lg shadow-fk-footer/10 backdrop-blur sm:static sm:inset-auto sm:mx-0 sm:max-w-none sm:rounded-xl sm:bg-fk-surface sm:shadow-none sm:backdrop-blur-none    sm:">
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1 text-xs font-medium text-fk-ink ">
-                {hasChanges ? 'Unsaved changes' : savedAt ? 'All changes saved' : 'No changes'}
-                <span className="mt-0.5 block truncate text-[11px] font-normal text-fk-muted ">
-                  P {counts.PRESENT} · A {counts.ABSENT} · L {counts.LATE} · Lv {counts.LEAVE}
-                  {counts.unmarked > 0 ? ` · Unmarked ${counts.unmarked}` : ''}
-                </span>
-              </div>
-              <Button onClick={handleSave} disabled={saving || !hasChanges} className="h-11 shrink-0 px-5 sm:h-9">
-                {saving ? 'Saving…' : 'Save'}
-              </Button>
-            </div>
-          </div>
         </div>
       )}
     </PortalShell>
