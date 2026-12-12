@@ -1,10 +1,11 @@
 import { getClientIp } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb, resolveWorkerEnv } from '@/lib/cloudflare/bindings';
+import { withApiHandler } from '@/lib/http/api-handler';
 import { assertSameOrigin } from '@/lib/http/csrf';
-import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
+import { jsonOk } from '@/lib/http/response';
 import { parseJsonBody } from '@/lib/validation/common';
 import { otpRequestSchema } from '@/modules/auth/auth.schemas';
-import { AuthServiceError, requestOtpService } from '@/modules/auth/auth.service';
+import { requestOtpService } from '@/modules/auth/auth.service';
 
 /**
  * Request a WhatsApp OTP challenge (`POST /api/v1/auth/otp/request`).
@@ -12,10 +13,8 @@ import { AuthServiceError, requestOtpService } from '@/modules/auth/auth.service
  *
  * @param {Request} request
  */
-export async function POST(request) {
-  const requestId = createRequestId(request);
-
-  try {
+export const POST = withApiHandler(
+  async (request, _context, { requestId }) => {
     const workerEnv = await resolveWorkerEnv();
     const csrfError = assertSameOrigin(request, { workerEnv, requestId });
     if (csrfError) return csrfError;
@@ -24,7 +23,7 @@ export async function POST(request) {
     if (!parsed.ok) return parsed.response;
 
     const identityDb = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
-    const clientIp = getClientIp(request);
+    const clientIp = getClientIp(request, workerEnv);
 
     const data = await requestOtpService(identityDb, workerEnv, {
       phoneNormalized: parsed.data.phone,
@@ -32,22 +31,10 @@ export async function POST(request) {
     });
 
     return jsonOk(data, { requestId });
-  } catch (error) {
-    if (error instanceof AuthServiceError) {
-      const headers = new Headers();
-      if (typeof error.extra?.retryAfterSeconds === 'number') {
-        headers.set('Retry-After', String(error.extra.retryAfterSeconds));
-      }
-      return jsonError(error.code, error.message, {
-        status: error.status,
-        requestId,
-        headers,
-      });
-    }
-
-    return jsonError('AUTH_REQUEST_FAILED', 'Unable to process OTP request.', {
-      status: 503,
-      requestId,
-    });
+  },
+  {
+    fallbackCode: 'AUTH_REQUEST_FAILED',
+    fallbackMessage: 'Unable to process OTP request.',
+    fallbackStatus: 503,
   }
-}
+);

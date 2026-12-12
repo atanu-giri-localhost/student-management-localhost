@@ -4,6 +4,8 @@ import {
   ALLOWED_AUDIT_ACTIONS,
   buildAuditInsertStatement,
   buildAuditOutboxInsertStatement,
+  buildSystemEventInsertStatement,
+  failBlankIdOutboxEvents,
   insertAuditLogsIdempotentBatch,
   listAuditLogsPaginated,
   listPendingOutboxEvents,
@@ -12,45 +14,73 @@ import {
 } from '@/modules/audit/audit.repository';
 import { AUDIT_OUTBOX_DOMAINS } from '@/modules/audit/audit.schemas';
 
-const SENSITIVE_KEYS = new Set([
+const NORMALIZED_SENSITIVE_KEYS = new Set([
   'otp',
-  'otpCode',
-  'otp_hash',
-  'otpHash',
+  'otpcode',
+  'otphash',
   'token',
-  'rawToken',
-  'token_hash',
-  'tokenHash',
-  'accessToken',
-  'refreshToken',
+  'rawtoken',
+  'tokenhash',
+  'accesstoken',
+  'refreshtoken',
+  'sessiontoken',
   'password',
-  'passwordHash',
+  'passwordhash',
+  'newpassword',
+  'currentpassword',
   'secret',
-  'SESSION_SECRET',
-  'WHATSAPP_API_KEY',
-  'apiKey',
+  'sessionsecret',
+  'whatsappapikey',
+  'transportapikey',
+  'apikey',
   'authorization',
   'cookie',
-  'setupCode',
-  'student_setup_hash',
+  'setupcode',
+  'studentsetuphash',
+  'setuphash',
   'phone',
-  'phoneNormalized',
-  'oldPhoneNormalized',
+  'phonenormalized',
+  'oldphonenormalized',
+  'guardianphone',
+  'emergencycontactphone',
+  'emergencycontactname',
+  'supportphone',
   'email',
-  'fullName',
-  'dateOfBirth',
+  'supportemail',
+  'fullname',
+  'dateofbirth',
+  'dob',
   'address',
-  'residentialAddress',
+  'residentialaddress',
   'notes',
   'remarks',
   'reason',
-  'voidReason',
-  'r2ObjectKey',
-  'transactionReference',
+  'voidreason',
+  'r2objectkey',
+  'transactionreference',
 ]);
+
+const SENSITIVE_KEY_PATTERNS = [
+  /password/i,
+  /secret/i,
+  /api_?key/i,
+  /(?:otp|token|setup)_?hash/i,
+  /(?:access|refresh|session|raw)_?token/i,
+  /setup_?code/i,
+  /authorization/i,
+];
+
+function isSensitiveAuditKey(key) {
+  const normalized = String(key).replace(/[_-]/g, '').toLowerCase();
+  if (NORMALIZED_SENSITIVE_KEYS.has(normalized)) {
+    return true;
+  }
+  return SENSITIVE_KEY_PATTERNS.some((pattern) => pattern.test(key));
+}
 
 /**
  * Recursively strip sensitive fields from audit snapshots before JSON serialization.
+ * Serializes `Date` instances to ISO-8601 strings instead of `{}`.
  *
  * @param {unknown} value
  * @returns {unknown}
@@ -59,13 +89,16 @@ export function redactAuditPayload(value) {
   if (value === null || value === undefined) {
     return null;
   }
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime()) ? value.toISOString() : null;
+  }
   if (Array.isArray(value)) {
     return value.map((item) => redactAuditPayload(item));
   }
   if (typeof value === 'object') {
     const out = {};
     for (const [key, val] of Object.entries(value)) {
-      if (SENSITIVE_KEYS.has(key)) {
+      if (isSensitiveAuditKey(key)) {
         out[key] = '[REDACTED]';
       } else {
         out[key] = redactAuditPayload(val);
@@ -130,6 +163,7 @@ export function createAuditStatement(auditDb, params) {
  *   ipAddress?: string | null,
  *   requestId?: string | null,
  *   createdAt?: string,
+ *   onlyIfChanged?: boolean,
  * }} params
  */
 export function createAuditOutboxStatement(domainDb, params) {
@@ -184,23 +218,66 @@ export function normalizeOutboxEvent(row) {
   };
 }
 
+async function emitOutboxFailureSystemEvents(auditDb, sourceDomain, events, errorCode, createdAt) {
+  if (!Array.isArray(events) || events.length === 0) {
+    return;
+  }
+  try {
+    const statements = events.map((evt) =>
+      buildSystemEventInsertStatement(auditDb, {
+        eventType: 'OUTBOX_PERMANENT_FAILURE',
+        severity: 'ERROR',
+        sourceDomain: sourceDomain || 'UNKNOWN_DOMAIN',
+        entityType: typeof evt.entity_type === 'string' && evt.entity_type.trim() ? evt.entity_type.trim() : 'AUDIT_OUTBOX',
+        entityId: typeof evt.id === 'string' && evt.id.trim() ? evt.id.trim() : null,
+        requestId: typeof evt.request_id === 'string' ? evt.request_id : null,
+        payloadJson: JSON.stringify({
+          errorCode,
+          attempts: Number(evt.attempts ?? 0) + 1,
+          originalAction: evt.action ?? null,
+        }),
+        createdAt,
+      })
+    );
+    await auditDb.batch(statements);
+  } catch {
+    // System-event logging must never block or throw outbox reconciliation.
+  }
+}
+
 /**
  * Deliver a bounded batch of `PENDING` outbox events from one domain D1 into `DB_AUDIT.audit_logs`.
  * Central `INSERT OR IGNORE` runs before marking source events `DELIVERED`.
+ * Isolates poison entries when multi-row central batch fails, marks blank-ID rows `FAILED`,
+ * returns `PARTIAL_FAILURE` when partial failures/malformed rows occur, and logs permanent
+ * `FAILED` transitions into `DB_AUDIT.system_events`.
  *
  * @param {import('@cloudflare/workers-types').D1Database} domainDb
  * @param {import('@cloudflare/workers-types').D1Database} auditDb
- * @param {{ batchSize?: number, maxAttempts?: number, deliveredAt?: string }} [options]
+ * @param {{ batchSize?: number, maxAttempts?: number, deliveredAt?: string, retryFailed?: boolean, sourceDomain?: string }} [options]
  */
 export async function deliverDomainOutboxBatch(domainDb, auditDb, options = {}) {
   const batchSize = Math.min(50, Math.max(1, Number(options.batchSize) || 25));
   const maxAttempts = Math.min(20, Math.max(1, Number(options.maxAttempts) || 5));
   const deliveredAt = options.deliveredAt || nowIso();
+  const sourceDomain = options.sourceDomain || 'UNKNOWN_DOMAIN';
 
   let pendingRows;
   try {
     pendingRows = await listPendingOutboxEvents(domainDb, batchSize, options.retryFailed);
-  } catch {
+  } catch (err) {
+    if (
+      sourceDomain === D1_BINDINGS.PERFORMANCE &&
+      typeof err?.message === 'string' &&
+      err.message.includes('no such table')
+    ) {
+      return {
+        status: 'OK',
+        attempted: 0,
+        delivered: 0,
+        failed: 0,
+      };
+    }
     return {
       status: 'SOURCE_READ_FAILED',
       attempted: 0,
@@ -218,15 +295,29 @@ export async function deliverDomainOutboxBatch(domainDb, auditDb, options = {}) 
     };
   }
 
-  const validEntries = [];
-  const malformedIds = [];
+  const validItems = [];
+  const malformedRows = [];
+  const blankIdRows = [];
 
   for (const row of pendingRows) {
     const normalized = normalizeOutboxEvent(row);
     if (normalized.ok) {
-      validEntries.push(normalized.entry);
+      validItems.push({ row, entry: normalized.entry });
     } else if (typeof row?.id === 'string' && row.id.trim()) {
-      malformedIds.push(row.id.trim());
+      malformedRows.push(row);
+    } else {
+      blankIdRows.push(row);
+    }
+  }
+
+  const malformedIds = malformedRows.map((r) => r.id.trim());
+  const permanentMalformed = [...malformedRows, ...blankIdRows];
+
+  if (blankIdRows.length > 0) {
+    try {
+      await failBlankIdOutboxEvents(domainDb, 'MALFORMED_OUTBOX_EVENT_BLANK_ID');
+    } catch {
+      // Best-effort failure marking for blank-ID records.
     }
   }
 
@@ -238,54 +329,106 @@ export async function deliverDomainOutboxBatch(domainDb, auditDb, options = {}) 
     }
   }
 
-  if (validEntries.length === 0) {
+  if (permanentMalformed.length > 0) {
+    await emitOutboxFailureSystemEvents(
+      auditDb,
+      sourceDomain,
+      permanentMalformed,
+      'MALFORMED_OUTBOX_EVENT',
+      deliveredAt
+    );
+  }
+
+  const malformedFailedCount = malformedIds.length + blankIdRows.length;
+
+  if (validItems.length === 0) {
     return {
       status: 'MALFORMED_ONLY',
       attempted: pendingRows.length,
       delivered: 0,
-      failed: malformedIds.length,
+      failed: malformedFailedCount,
     };
   }
 
-  const validIds = validEntries.map((e) => e.id);
+  const validEntries = validItems.map((item) => item.entry);
+  let succeededItems = validItems;
+  let failedItems = [];
 
   try {
     await insertAuditLogsIdempotentBatch(auditDb, validEntries);
   } catch {
+    if (validItems.length === 1) {
+      succeededItems = [];
+      failedItems = validItems;
+    } else {
+      succeededItems = [];
+      failedItems = [];
+      for (const item of validItems) {
+        try {
+          await insertAuditLogsIdempotentBatch(auditDb, [item.entry]);
+          succeededItems.push(item);
+        } catch {
+          failedItems.push(item);
+        }
+      }
+    }
+  }
+
+  if (failedItems.length > 0) {
+    const failedIds = failedItems.map((item) => item.entry.id);
     try {
       await recordOutboxDeliveryFailureBatch(
         domainDb,
-        validIds,
+        failedIds,
         'CENTRAL_AUDIT_INSERT_FAILED',
         maxAttempts
       );
     } catch {
       // Preserve pending rows if source D1 also fails.
     }
+
+    const newlyPermanentFailed = failedItems
+      .filter((item) => item.row.status !== 'FAILED' && Number(item.row.attempts ?? 0) + 1 >= maxAttempts)
+      .map((item) => item.row);
+
+    if (newlyPermanentFailed.length > 0) {
+      await emitOutboxFailureSystemEvents(
+        auditDb,
+        sourceDomain,
+        newlyPermanentFailed,
+        'CENTRAL_AUDIT_INSERT_FAILED',
+        deliveredAt
+      );
+    }
+  }
+
+  if (succeededItems.length === 0) {
     return {
       status: 'CENTRAL_INSERT_FAILED',
       attempted: pendingRows.length,
       delivered: 0,
-      failed: validIds.length + malformedIds.length,
+      failed: failedItems.length + malformedFailedCount,
     };
   }
 
+  const succeededIds = succeededItems.map((item) => item.entry.id);
   try {
-    await markOutboxEventsDeliveredBatch(domainDb, validIds, deliveredAt);
+    await markOutboxEventsDeliveredBatch(domainDb, succeededIds, deliveredAt);
   } catch {
     return {
       status: 'SOURCE_MARK_FAILED',
       attempted: pendingRows.length,
-      delivered: validIds.length,
-      failed: malformedIds.length,
+      delivered: succeededIds.length,
+      failed: failedItems.length + malformedFailedCount,
     };
   }
 
+  const hasFailures = failedItems.length > 0 || malformedFailedCount > 0;
   return {
-    status: 'OK',
+    status: hasFailures ? 'PARTIAL_FAILURE' : 'OK',
     attempted: pendingRows.length,
-    delivered: validIds.length,
-    failed: malformedIds.length,
+    delivered: succeededIds.length,
+    failed: failedItems.length + malformedFailedCount,
   };
 }
 
@@ -341,7 +484,7 @@ export async function listAuditLogsService(auditDb, query) {
  * Processes each domain independently with bounded batches.
  *
  * @param {Record<string, unknown>} workerEnv
- * @param {{ domains?: string[], batchSize?: number, maxAttempts?: number }} [options]
+ * @param {{ domains?: string[], batchSize?: number, maxAttempts?: number, retryFailed?: boolean }} [options]
  */
 export async function reconcileAuditOutboxes(workerEnv, options = {}) {
   const targetDomains =
@@ -388,6 +531,7 @@ export async function reconcileAuditOutboxes(workerEnv, options = {}) {
       batchSize: options.batchSize,
       maxAttempts: options.maxAttempts,
       retryFailed: options.retryFailed,
+      sourceDomain: domainBinding,
     });
     if (summary.status !== 'OK') {
       allOk = false;

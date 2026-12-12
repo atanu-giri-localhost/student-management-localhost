@@ -16,6 +16,13 @@ describe('audit payload redaction, normalization, RBAC, and best-effort delivery
       otp: '123456',
       rawToken: 'tok_abc',
       password: 'secret',
+      password_hash: 'hash_1',
+      newPassword: 'np_1',
+      TRANSPORT_API_KEY: 'key_1',
+      phone_normalized: '+919876543210',
+      r2_object_key: 'students/a.png',
+      transaction_reference: 'UTR123',
+      when: new Date('2026-11-26T00:00:00.000Z'),
       accessToken: 'acc_1',
       authorization: 'Bearer xyz',
       nested: { cookie: 'sms_session=1', role: 'SUPER_ADMIN' },
@@ -26,6 +33,13 @@ describe('audit payload redaction, normalization, RBAC, and best-effort delivery
       otp: '[REDACTED]',
       rawToken: '[REDACTED]',
       password: '[REDACTED]',
+      password_hash: '[REDACTED]',
+      newPassword: '[REDACTED]',
+      TRANSPORT_API_KEY: '[REDACTED]',
+      phone_normalized: '[REDACTED]',
+      r2_object_key: '[REDACTED]',
+      transaction_reference: '[REDACTED]',
+      when: '2026-11-26T00:00:00.000Z',
       accessToken: '[REDACTED]',
       authorization: '[REDACTED]',
       nested: { cookie: '[REDACTED]', role: 'SUPER_ADMIN' },
@@ -181,5 +195,47 @@ describe('audit payload redaction, normalization, RBAC, and best-effort delivery
     const res2 = await deliverDomainOutboxBatch(failMarkDomainDb, healthyAuditDb);
     expect(res2.status).toBe('SOURCE_MARK_FAILED');
     expect(res2.delivered).toBe(1);
+  });
+
+  it('returns PARTIAL_FAILURE when malformed outbox rows coexist with valid entries', async () => {
+    const validRow = {
+      id: 'evt_ok_1',
+      actor_user_id: 'u_1',
+      action: 'CREATE',
+      entity_type: 'USER',
+      entity_id: 'u_2',
+      old_values: null,
+      new_values: '{"ok":true}',
+      ip_address: '10.0.0.1',
+      request_id: 'req_1',
+      status: 'PENDING',
+      attempts: 0,
+      last_error: null,
+      created_at: '2026-11-26T00:00:00.000Z',
+      delivered_at: null,
+    };
+    const malformedRow = {
+      id: 'evt_bad_1',
+      action: 'NOT_VALID',
+      entity_type: 'USER',
+      entity_id: 'u_2',
+      status: 'PENDING',
+      attempts: 0,
+      created_at: '2026-11-26T00:00:00.000Z',
+    };
+
+    const domainDb = {
+      prepare: () => ({ bind: () => ({ all: async () => ({ results: [validRow, malformedRow] }) }) }),
+      batch: vi.fn(async () => []),
+    };
+    const auditDb = {
+      prepare: () => ({ bind: () => ({}) }),
+      batch: vi.fn(async () => []),
+    };
+
+    const res = await deliverDomainOutboxBatch(domainDb, auditDb, { sourceDomain: D1_BINDINGS.IDENTITY });
+    expect(res.status).toBe('PARTIAL_FAILURE');
+    expect(res.delivered).toBe(1);
+    expect(res.failed).toBe(1);
   });
 });

@@ -1,6 +1,7 @@
 import { getClientIp, requireAuth } from '@/lib/auth/session';
+import { withApiHandler } from '@/lib/http/api-handler';
 import { assertSameOrigin } from '@/lib/http/csrf';
-import { createRequestId, jsonOk } from '@/lib/http/response';
+import { jsonOk } from '@/lib/http/response';
 import { parseJsonBody } from '@/lib/validation/common';
 import { assertCanRevokeSessions } from '@/modules/auth/auth.permissions';
 import { sessionRevokeSchema } from '@/modules/auth/auth.schemas';
@@ -12,26 +13,32 @@ import { revokeUserSessionsService } from '@/modules/auth/auth.service';
  *
  * @param {Request} request
  */
-export async function POST(request) {
-  const requestId = createRequestId(request);
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
+export const POST = withApiHandler(
+  async (request, _context, { requestId }) => {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) return auth.response;
 
-  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
-  if (csrfError) return csrfError;
+    const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+    if (csrfError) return csrfError;
 
-  const permissionError = assertCanRevokeSessions(auth.session, requestId);
-  if (permissionError) return permissionError;
+    const permissionError = assertCanRevokeSessions(auth.session, requestId);
+    if (permissionError) return permissionError;
 
-  const parsed = await parseJsonBody(request, sessionRevokeSchema, requestId);
-  if (!parsed.ok) return parsed.response;
+    const parsed = await parseJsonBody(request, sessionRevokeSchema, requestId);
+    if (!parsed.ok) return parsed.response;
 
-  const data = await revokeUserSessionsService(auth.identityDb, {
-    actorSession: auth.session,
-    targetUserId: parsed.data.userId,
-    clientIp: getClientIp(request),
-    requestId,
-  });
+    const data = await revokeUserSessionsService(auth.identityDb, {
+      actorSession: auth.session,
+      targetUserId: parsed.data.userId,
+      clientIp: getClientIp(request, auth.workerEnv),
+      requestId,
+    });
 
-  return jsonOk(data, { requestId });
-}
+    return jsonOk(data, { requestId });
+  },
+  {
+    fallbackCode: 'AUTH_REVOKE_FAILED',
+    fallbackMessage: 'Unable to revoke user sessions.',
+    fallbackStatus: 500,
+  }
+);

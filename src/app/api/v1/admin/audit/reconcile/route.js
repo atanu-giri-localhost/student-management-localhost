@@ -1,7 +1,9 @@
 import { requireAuth } from '@/lib/auth/session';
+import { withApiHandler } from '@/lib/http/api-handler';
 import { assertSameOrigin } from '@/lib/http/csrf';
-import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
+import { jsonError, jsonOk } from '@/lib/http/response';
 import { formatZodIssues } from '@/lib/validation/common';
+import { toAuditReconcileResultDto } from '@/modules/audit/audit.dto';
 import { assertCanAccessAudit } from '@/modules/audit/audit.permissions';
 import { reconcileAuditSchema } from '@/modules/audit/audit.schemas';
 import { reconcileAuditOutboxes } from '@/modules/audit/audit.service';
@@ -12,49 +14,55 @@ import { reconcileAuditOutboxes } from '@/modules/audit/audit.service';
  *
  * @param {Request} request
  */
-export async function POST(request) {
-  const requestId = createRequestId(request);
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
+export const POST = withApiHandler(
+  async (request, _context, { requestId }) => {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) return auth.response;
 
-  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
-  if (csrfError) return csrfError;
+    const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+    if (csrfError) return csrfError;
 
-  const permissionError = assertCanAccessAudit(auth.session, requestId);
-  if (permissionError) return permissionError;
+    const permissionError = assertCanAccessAudit(auth.session, requestId);
+    if (permissionError) return permissionError;
 
-  let rawBody = {};
-  const contentLength = request.headers.get('content-length');
-  if (contentLength !== '0') {
-    try {
-      const text = await request.text();
-      if (text.trim().length > 0) {
-        rawBody = JSON.parse(text);
+    let rawBody = {};
+    const contentLength = request.headers.get('content-length');
+    if (contentLength !== '0') {
+      try {
+        const text = await request.text();
+        if (text.trim().length > 0) {
+          rawBody = JSON.parse(text);
+        }
+      } catch {
+        return jsonError('VALIDATION_ERROR', 'Request body must be valid JSON.', {
+          status: 400,
+          requestId,
+        });
       }
-    } catch {
-      return jsonError('VALIDATION_ERROR', 'Request body must be valid JSON.', {
+    }
+
+    const parsed = reconcileAuditSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return jsonError('VALIDATION_ERROR', 'Invalid audit reconciliation parameters.', {
         status: 400,
+        details: formatZodIssues(parsed.error),
         requestId,
       });
     }
-  }
 
-  const parsed = reconcileAuditSchema.safeParse(rawBody);
-  if (!parsed.success) {
-    return jsonError('VALIDATION_ERROR', 'Invalid audit reconciliation parameters.', {
-      status: 400,
-      details: formatZodIssues(parsed.error),
-      requestId,
-    });
-  }
+    const summary = await reconcileAuditOutboxes(auth.workerEnv, parsed.data);
+    if (!summary.ok && summary.error === 'AUDIT_DB_UNAVAILABLE') {
+      return jsonError('AUDIT_DB_UNAVAILABLE', 'Central audit database is unavailable.', {
+        status: 503,
+        requestId,
+      });
+    }
 
-  const summary = await reconcileAuditOutboxes(auth.workerEnv, parsed.data);
-  if (!summary.ok && summary.error === 'AUDIT_DB_UNAVAILABLE') {
-    return jsonError('AUDIT_DB_UNAVAILABLE', 'Central audit database is unavailable.', {
-      status: 503,
-      requestId,
-    });
+    return jsonOk(toAuditReconcileResultDto(summary), { requestId });
+  },
+  {
+    fallbackCode: 'AUDIT_RECONCILE_FAILED',
+    fallbackMessage: 'Unable to reconcile audit outbox.',
+    fallbackStatus: 500,
   }
-
-  return jsonOk(summary, { requestId });
-}
+);

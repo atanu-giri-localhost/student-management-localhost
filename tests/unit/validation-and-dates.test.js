@@ -49,6 +49,9 @@ describe('Common Zod validation and phone normalization', () => {
     expect(normalizePhoneToE164('919876543210')).toBe('+919876543210');
     expect(normalizePhoneToE164('+91-98765-43210')).toBe('+919876543210');
     expect(e164PhoneSchema.parse('9876543210')).toBe('+919876543210');
+    expect(e164PhoneSchema.parse('(+91) 98765 - 43210')).toBe('+919876543210');
+    expect(e164PhoneSchema.parse('+68312345')).toBe('+68312345');
+    expect(() => normalizePhoneToE164('+911234567890')).toThrow(RangeError);
     expect(() => normalizePhoneToE164('12345')).toThrow(RangeError);
     expect(e164PhoneSchema.safeParse('12345').success).toBe(false);
   });
@@ -59,6 +62,8 @@ describe('Common Zod validation and phone normalization', () => {
     expect(isoDateSchema.safeParse('2026-02-29').success).toBe(false);
     expect(isoDateSchema.safeParse('2026-11-24').success).toBe(true);
     expect(paginationSchema.parse({})).toEqual({ page: 1, pageSize: 25 });
+    expect(paginationSchema.parse({ page: '', pageSize: '' })).toEqual({ page: 1, pageSize: 25 });
+    expect(paginationSchema.safeParse({ page: 10_001, pageSize: 25 }).success).toBe(false);
     expect(paginationSchema.safeParse({ page: 0, pageSize: 200 }).success).toBe(false);
   });
 
@@ -82,6 +87,15 @@ describe('Common Zod validation and phone normalization', () => {
     const body = await invalidFieldResult.response.json();
     expect(body.error.code).toBe('VALIDATION_ERROR');
     expect(body.error.details[0].field).toBe('name');
+
+    const oversizedReq = new Request('http://localhost/api/v1/test', {
+      method: 'POST',
+      headers: { 'content-length': '2000000' },
+      body: JSON.stringify({ name: 'Abc' }),
+    });
+    const oversizedResult = await parseJsonBody(oversizedReq, schema, 'req_big', { maxBytes: 1024 });
+    expect(oversizedResult.ok).toBe(false);
+    expect(oversizedResult.response.status).toBe(413);
   });
 
   it('excludes all fee/finance links from Student portal navigation config', () => {

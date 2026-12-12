@@ -15,10 +15,16 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
     }
   });
 
-  it('initializes all 8 D1 databases with exact table counts (48 tables total)', async () => {
+  it('initializes all 8 D1 databases with exact table counts (49 tables total) and enforces PRAGMA foreign_keys', async () => {
     let totalTables = 0;
     for (const spec of DOMAIN_D1_SPECS) {
       const db = ctx.dbs[spec.binding];
+      const fkRow = await db.prepare('PRAGMA foreign_keys').first();
+      expect(fkRow?.foreign_keys).toBe(1);
+
+      const fkCheck = await db.prepare('PRAGMA foreign_key_check').all();
+      expect(fkCheck.results || []).toEqual([]);
+
       const row = await db
         .prepare(
           "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('_cf_KV', 'd1_migrations')"
@@ -27,7 +33,17 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
       expect(row?.count).toBe(spec.tables);
       totalTables += row?.count ?? 0;
     }
-    expect(totalTables).toBe(48);
+    expect(totalTables).toBe(49);
+
+    const idMigrations = await ctx.dbs[D1_BINDINGS.IDENTITY]
+      .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
+      .all();
+    expect((idMigrations.results || []).map((r) => r.name)).toContain('0006_security_and_indexes.sql');
+
+    const auditMigrations = await ctx.dbs[D1_BINDINGS.AUDIT]
+      .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
+      .all();
+    expect((auditMigrations.results || []).map((r) => r.name)).toContain('0002_indexes.sql');
 
     const settingsRow = await ctx.dbs[D1_BINDINGS.IDENTITY]
       .prepare('SELECT id, institute_name, default_due_day_of_month FROM institute_settings WHERE id = ?')

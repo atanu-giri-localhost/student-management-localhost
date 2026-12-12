@@ -1,6 +1,11 @@
+import { toAuditLogDto } from '@/modules/audit/audit.dto';
+
 /**
- * D1 repository helpers for central `DB_AUDIT.audit_logs` and domain-local `audit_outbox` tables.
+ * D1 repository helpers for central `DB_AUDIT.audit_logs`, `system_events`,
+ * and domain-local `audit_outbox` tables.
  */
+
+const CHUNK_SIZE = 90;
 
 export const ALLOWED_AUDIT_ACTIONS = new Set([
   'CREATE',
@@ -12,6 +17,14 @@ export const ALLOWED_AUDIT_ACTIONS = new Set([
   'REVOKE',
   'UNLINK',
 ]);
+
+function chunkArray(items, chunkSize = CHUNK_SIZE) {
+  const chunks = [];
+  for (let i = 0; i < items.length; i += chunkSize) {
+    chunks.push(items.slice(i, i + chunkSize));
+  }
+  return chunks;
+}
 
 /**
  * Build an idempotent prepared INSERT statement for `DB_AUDIT.audit_logs`.
@@ -58,8 +71,44 @@ export function buildAuditInsertStatement(auditDb, entry) {
 }
 
 /**
- * Build a prepared INSERT statement for a domain-local `audit_outbox` table
- * (`DB_IDENTITY`, `DB_STUDENTS`, `DB_ATTENDANCE`, `DB_FINANCE`) inside a domain `batch([...])`.
+ * Build a prepared INSERT statement for `DB_AUDIT.system_events`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} auditDb
+ * @param {{
+ *   id?: string,
+ *   eventType: string,
+ *   severity: 'INFO' | 'WARN' | 'ERROR' | 'CRITICAL',
+ *   sourceDomain: string,
+ *   entityType?: string | null,
+ *   entityId?: string | null,
+ *   requestId?: string | null,
+ *   payloadJson?: string | null,
+ *   createdAt: string,
+ * }} event
+ */
+export function buildSystemEventInsertStatement(auditDb, event) {
+  return auditDb
+    .prepare(
+      `INSERT OR IGNORE INTO system_events (
+        id, event_type, severity, source_domain, entity_type, entity_id,
+        request_id, payload_json, resolved_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
+    )
+    .bind(
+      event.id || crypto.randomUUID(),
+      event.eventType,
+      event.severity,
+      event.sourceDomain,
+      event.entityType ?? null,
+      event.entityId ?? null,
+      event.requestId ?? null,
+      event.payloadJson ?? null,
+      event.createdAt
+    );
+}
+
+/**
+ * Build a prepared INSERT statement for a domain-local `audit_outbox` table inside a domain `batch([...])`.
  *
  * @param {import('@cloudflare/workers-types').D1Database} domainDb
  * @param {{
@@ -73,6 +122,7 @@ export function buildAuditInsertStatement(auditDb, entry) {
  *   ipAddress?: string | null,
  *   requestId?: string | null,
  *   createdAt: string,
+ *   onlyIfChanged?: boolean,
  * }} entry
  */
 export function buildAuditOutboxInsertStatement(domainDb, entry) {
@@ -116,26 +166,6 @@ export async function insertAuditLogsIdempotentBatch(auditDb, entries) {
   }
   const statements = entries.map((entry) => buildAuditInsertStatement(auditDb, entry));
   return await auditDb.batch(statements);
-}
-
-/**
- * Map a raw `audit_logs` row to the API camelCase shape.
- *
- * @param {Record<string, unknown>} row
- */
-function mapAuditLogRow(row) {
-  return {
-    id: row.id,
-    actorUserId: row.actor_user_id ?? null,
-    action: row.action,
-    entityType: row.entity_type,
-    entityId: row.entity_id,
-    oldValues: row.old_values ?? null,
-    newValues: row.new_values ?? null,
-    ipAddress: row.ip_address ?? null,
-    requestId: row.request_id ?? null,
-    createdAt: row.created_at,
-  };
 }
 
 /**
@@ -194,15 +224,16 @@ export async function listAuditLogsPaginated(auditDb, filters) {
 
   return {
     total: Number(countRes.results[0]?.total ?? 0),
-    logs: (rowsRes.results || []).map(mapAuditLogRow),
+    logs: (rowsRes.results || []).map(toAuditLogDto),
   };
 }
 
 /**
- * Read a bounded batch of `PENDING` events from a domain `audit_outbox` table.
+ * Read a bounded batch of `PENDING` (and optionally `FAILED`) events from a domain `audit_outbox` table.
  *
  * @param {import('@cloudflare/workers-types').D1Database} domainDb
- * @param {number} limit
+ * @param {number} [limit=25]
+ * @param {boolean} [retryFailed=false]
  */
 export async function listPendingOutboxEvents(domainDb, limit = 25, retryFailed = false) {
   const safeLimit = Math.min(50, Math.max(1, Number.parseInt(String(limit), 10) || 25));
@@ -224,7 +255,7 @@ export async function listPendingOutboxEvents(domainDb, limit = 25, retryFailed 
 }
 
 /**
- * Mark delivered outbox events as `DELIVERED` in the source domain D1.
+ * Mark delivered outbox events as `DELIVERED` in the source domain D1 using a batched `IN (...)` UPDATE.
  *
  * @param {import('@cloudflare/workers-types').D1Database} domainDb
  * @param {string[]} eventIds
@@ -234,29 +265,31 @@ export async function markOutboxEventsDeliveredBatch(domainDb, eventIds, deliver
   if (!Array.isArray(eventIds) || eventIds.length === 0) {
     return [];
   }
-  const statements = eventIds.map((id) =>
-    domainDb
+  const statements = chunkArray(eventIds).map((chunk) => {
+    const placeholders = chunk.map(() => '?').join(', ');
+    return domainDb
       .prepare(
         `UPDATE audit_outbox
          SET status = 'DELIVERED',
              delivered_at = ?,
              last_error = NULL
-         WHERE id = ?
+         WHERE id IN (${placeholders})
            AND status IN ('PENDING', 'FAILED')`
       )
-      .bind(deliveredAt, id)
-  );
+      .bind(deliveredAt, ...chunk);
+  });
   return await domainDb.batch(statements);
 }
 
 /**
- * Increment retry attempts and record sanitized error metadata on failed outbox deliveries.
- * Marks `FAILED` only when `attempts + 1 >= maxAttempts`.
+ * Increment retry attempts and record sanitized error metadata on failed outbox deliveries
+ * across both `PENDING` and `FAILED` rows (supporting `retryFailed: true` runs).
+ * Marks `FAILED` when `attempts + 1 >= maxAttempts`.
  *
  * @param {import('@cloudflare/workers-types').D1Database} domainDb
  * @param {string[]} eventIds
  * @param {string} errorMessage
- * @param {number} maxAttempts
+ * @param {number} [maxAttempts=5]
  */
 export async function recordOutboxDeliveryFailureBatch(domainDb, eventIds, errorMessage, maxAttempts = 5) {
   if (!Array.isArray(eventIds) || eventIds.length === 0) {
@@ -264,19 +297,66 @@ export async function recordOutboxDeliveryFailureBatch(domainDb, eventIds, error
   }
   const safeError = String(errorMessage || 'Audit delivery failed').slice(0, 500);
   const safeMax = Math.max(1, Number.parseInt(String(maxAttempts), 10) || 5);
-  const statements = eventIds.map((id) =>
-    domainDb
+  const statements = chunkArray(eventIds).map((chunk) => {
+    const placeholders = chunk.map(() => '?').join(', ');
+    return domainDb
       .prepare(
         `UPDATE audit_outbox
          SET attempts = attempts + 1,
              last_error = ?,
              status = CASE WHEN attempts + 1 >= ? THEN 'FAILED' ELSE 'PENDING' END
-         WHERE id = ?
-           AND status = 'PENDING'`
+         WHERE id IN (${placeholders})
+           AND status IN ('PENDING', 'FAILED')`
       )
-      .bind(safeError, safeMax, id)
-  );
+      .bind(safeError, safeMax, ...chunk);
+  });
   return await domainDb.batch(statements);
+}
+
+/**
+ * Quarantine blank-ID poison rows in `audit_outbox` so they cannot stall queue head delivery.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} domainDb
+ * @param {string} errorMessage
+ */
+export async function failBlankIdOutboxEvents(domainDb, errorMessage = 'MALFORMED_OUTBOX_EVENT_BLANK_ID') {
+  const safeError = String(errorMessage).slice(0, 500);
+  return await domainDb.batch([
+    domainDb
+      .prepare(
+        `UPDATE audit_outbox
+         SET attempts = attempts + 1,
+             last_error = ?,
+             status = 'FAILED'
+         WHERE (id IS NULL OR length(trim(id)) = 0)
+           AND status IN ('PENDING', 'FAILED')`
+      )
+      .bind(safeError),
+  ]);
+}
+
+/**
+ * Prune aged `DELIVERED` outbox rows in bounded chunks (`LIMIT 500`).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} domainDb
+ * @param {string} cutoffIso
+ * @param {number} [limit=500]
+ */
+export async function pruneDeliveredOutboxEvents(domainDb, cutoffIso, limit = 500) {
+  const safeLimit = Math.min(500, Math.max(1, Number.parseInt(String(limit), 10) || 500));
+  return await domainDb
+    .prepare(
+      `DELETE FROM audit_outbox
+       WHERE id IN (
+         SELECT id FROM audit_outbox
+         WHERE status = 'DELIVERED'
+           AND delivered_at IS NOT NULL
+           AND delivered_at < ?
+         LIMIT ?
+       )`
+    )
+    .bind(cutoffIso, safeLimit)
+    .run();
 }
 
 /**

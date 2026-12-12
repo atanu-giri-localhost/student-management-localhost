@@ -3,6 +3,7 @@ import { createOgensyncWhatsAppProvider } from '@/lib/whatsapp/ogensync';
 
 /**
  * Read a configuration variable from Worker `env` or Node `process.env` safely.
+ * Supports string, finite number, and boolean primitives in Worker `env`.
  *
  * @param {Record<string, unknown>} workerEnv
  * @param {string} key
@@ -13,6 +14,12 @@ export function readConfigString(workerEnv, key, fallback) {
   const fromWorker = workerEnv?.[key];
   if (typeof fromWorker === 'string' && fromWorker.trim().length > 0) {
     return fromWorker.trim();
+  }
+  if (typeof fromWorker === 'number' && Number.isFinite(fromWorker)) {
+    return String(fromWorker);
+  }
+  if (typeof fromWorker === 'boolean') {
+    return String(fromWorker);
   }
   const fromProcess = typeof process !== 'undefined' ? process.env?.[key] : undefined;
   if (typeof fromProcess === 'string' && fromProcess.trim().length > 0) {
@@ -28,7 +35,12 @@ export function readConfigString(workerEnv, key, fallback) {
  */
 export function createWhatsAppProvider(workerEnv = {}) {
   const providerName = (readConfigString(workerEnv, 'WHATSAPP_PROVIDER', 'MOCK') || 'MOCK').toUpperCase();
-  const environment = readConfigString(workerEnv, 'ENVIRONMENT', readConfigString(workerEnv, 'NODE_ENV', 'development'));
+  const environment = String(
+    readConfigString(workerEnv, 'ENVIRONMENT', readConfigString(workerEnv, 'NODE_ENV', 'development')) ||
+      'development'
+  )
+    .trim()
+    .toLowerCase();
   const instituteName = readConfigString(workerEnv, 'NEXT_PUBLIC_INSTITUTE_NAME', 'Shri Ramkrishna Bhaban');
 
   if (providerName === 'MOCK') {
@@ -45,6 +57,7 @@ export function createWhatsAppProvider(workerEnv = {}) {
       apiKey: apiKey ?? '',
       baseUrl,
       instituteName,
+      environment,
     });
   }
 

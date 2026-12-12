@@ -1,34 +1,14 @@
+import { toInstituteSettingsDto } from '@/modules/settings/settings.dto';
+
 export const DEFAULT_INSTITUTE_SETTINGS_ID = 'default';
 
 /**
  * Map a raw `institute_settings` row to a camelCase DTO.
  *
  * @param {Record<string, unknown> | null | undefined} row
- * @returns {{
- *   id: string,
- *   instituteName: string,
- *   tagline: string | null,
- *   defaultDueDayOfMonth: number,
- *   supportPhone: string | null,
- *   supportEmail: string | null,
- *   address: string | null,
- *   updatedByUserId: string | null,
- *   updatedAt: string | null
- * } | null}
  */
 export function mapInstituteSettingsRow(row) {
-  if (!row) return null;
-  return {
-    id: String(row.id),
-    instituteName: String(row.institute_name),
-    tagline: row.tagline ? String(row.tagline) : null,
-    defaultDueDayOfMonth: Number(row.default_due_day_of_month),
-    supportPhone: row.support_phone ? String(row.support_phone) : null,
-    supportEmail: row.support_email ? String(row.support_email) : null,
-    address: row.address ? String(row.address) : null,
-    updatedByUserId: row.updated_by_user_id ? String(row.updated_by_user_id) : null,
-    updatedAt: row.updated_at ? String(row.updated_at) : null,
-  };
+  return toInstituteSettingsDto(row);
 }
 
 /**

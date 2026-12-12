@@ -1,29 +1,16 @@
-import { sortRolesCanonically } from '@/lib/portals';
+import { toUserSummaryDto } from '@/modules/users/users.dto';
 
 /**
  * Direct Cloudflare D1 (`DB_IDENTITY`) repository for `users`, `roles`, and `user_roles`.
  */
 
-function mapUserRow(row) {
-  if (!row) return null;
-  const rawRoles =
-    typeof row.role_names === 'string' && row.role_names.length > 0
-      ? row.role_names.split(',').filter(Boolean)
-      : [];
-
-  return {
-    id: row.id,
-    phoneNormalized: row.phone_normalized,
-    email: row.email ?? null,
-    isActive: row.is_active === 1,
-    roles: sortRolesCanonically(rawRoles),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
+function escapeLikePattern(value) {
+  return String(value).replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
 /**
  * List users with pagination and optional search, role, and active-status filters.
+ * Paginates `users` inside a CTE before joining `user_roles`/`roles` to avoid scanning all role joins.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
  * @param {{ search?: string, role?: string, isActive?: number, limit: number, offset: number }} filters
@@ -37,8 +24,9 @@ export async function listUsersPaginated(db, filters) {
     params.push(filters.isActive);
   }
   if (filters.search) {
-    where.push('(u.phone_normalized LIKE ? OR u.email LIKE ?)');
-    params.push(`%${filters.search}%`, `%${filters.search}%`);
+    const escaped = `%${escapeLikePattern(filters.search)}%`;
+    where.push("(u.phone_normalized LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\')");
+    params.push(escaped, escaped);
   }
   if (filters.role) {
     where.push(
@@ -57,28 +45,33 @@ export async function listUsersPaginated(db, filters) {
     db.prepare(`SELECT COUNT(*) AS total FROM users u ${clause}`).bind(...params),
     db
       .prepare(
-        `SELECT
-           u.id,
-           u.phone_normalized,
-           u.email,
-           u.is_active,
-           u.created_at,
-           u.updated_at,
+        `WITH paged_users AS (
+           SELECT u.id, u.phone_normalized, u.email, u.is_active, u.created_at, u.updated_at
+           FROM users u
+           ${clause}
+           ORDER BY u.created_at DESC, u.id DESC
+           LIMIT ? OFFSET ?
+         )
+         SELECT
+           pu.id,
+           pu.phone_normalized,
+           pu.email,
+           pu.is_active,
+           pu.created_at,
+           pu.updated_at,
            GROUP_CONCAT(r.name) AS role_names
-         FROM users u
-         LEFT JOIN user_roles ur ON ur.user_id = u.id
+         FROM paged_users pu
+         LEFT JOIN user_roles ur ON ur.user_id = pu.id
          LEFT JOIN roles r ON r.id = ur.role_id
-         ${clause}
-         GROUP BY u.id
-         ORDER BY u.created_at DESC
-         LIMIT ? OFFSET ?`
+         GROUP BY pu.id, pu.phone_normalized, pu.email, pu.is_active, pu.created_at, pu.updated_at
+         ORDER BY pu.created_at DESC, pu.id DESC`
       )
       .bind(...params, filters.limit, filters.offset),
   ]);
 
   return {
     total: Number(countRes.results[0]?.total ?? 0),
-    users: (rowsRes.results || []).map(mapUserRow),
+    users: (rowsRes.results || []).map(toUserSummaryDto),
   };
 }
 
@@ -113,7 +106,31 @@ export async function findUserDetailById(identityDb, userId) {
     return null;
   }
 
-  return mapUserRow(row);
+  return toUserSummaryDto(row);
+}
+
+/**
+ * Count active `SUPER_ADMIN` accounts other than `excludeUserId`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} identityDb
+ * @param {string} excludeUserId
+ * @returns {Promise<number>}
+ */
+export async function countOtherActiveSuperAdmins(identityDb, excludeUserId) {
+  const row = await identityDb
+    .prepare(
+      `SELECT COUNT(DISTINCT u.id) AS cnt
+       FROM users u
+       INNER JOIN user_roles ur ON ur.user_id = u.id
+       INNER JOIN roles r ON r.id = ur.role_id
+       WHERE r.name = 'SUPER_ADMIN'
+         AND u.is_active = 1
+         AND u.id != ?`
+    )
+    .bind(excludeUserId)
+    .first();
+
+  return Number(row?.cnt ?? 0);
 }
 
 /**

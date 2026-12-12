@@ -54,5 +54,8 @@ describe('Web Crypto OTP, session hashing, and password hashing', () => {
     expect(await verifyPassword('2011-05-14', hashA)).toBe(true);
     expect(await verifyPassword('2011-05-15', hashA)).toBe(false);
     expect(await verifyPassword('2011-05-14', 'invalid-format')).toBe(false);
+    expect(await verifyPassword('2011-05-14', hashA.replace('$100000$', '$100000foo$'))).toBe(false);
+    expect(await verifyPassword('2011-05-14', hashA.replace('$100000$', '$250000$'))).toBe(false);
+    expect(await verifyPassword('2011-05-14', `${hashA.slice(0, -4)}zzzz`)).toBe(false);
   });
 });

@@ -6,6 +6,7 @@ export const AUDIT_OUTBOX_DOMAINS = Object.freeze([
   D1_BINDINGS.IDENTITY,
   D1_BINDINGS.STUDENTS,
   D1_BINDINGS.ATTENDANCE,
+  D1_BINDINGS.PERFORMANCE,
   D1_BINDINGS.FINANCE,
 ]);
 
@@ -17,11 +18,12 @@ export const reconcileAuditSchema = z
           D1_BINDINGS.IDENTITY,
           D1_BINDINGS.STUDENTS,
           D1_BINDINGS.ATTENDANCE,
+          D1_BINDINGS.PERFORMANCE,
           D1_BINDINGS.FINANCE,
         ])
       )
       .min(1)
-      .max(4)
+      .max(5)
       .optional(),
     batchSize: z.coerce.number().int().min(1).max(50).default(25),
     retryFailed: z.boolean().default(false),

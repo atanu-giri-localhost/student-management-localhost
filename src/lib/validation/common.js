@@ -9,6 +9,8 @@ import { jsonError } from '@/lib/http/response';
 const E164_PATTERN = /^\+[1-9]\d{7,14}$/;
 const INDIAN_LOCAL_10_PATTERN = /^[6-9]\d{9}$/;
 const INDIAN_91_12_PATTERN = /^91[6-9]\d{9}$/;
+const INDIAN_E164_PATTERN = /^\+91[6-9]\d{9}$/;
+const DEFAULT_MAX_JSON_BYTES = 1_048_576; // 1 MiB
 
 /** RFC 4122 UUID v4 schema. */
 export const uuidSchema = z.string().uuid('Must be a valid UUID.');
@@ -28,7 +30,8 @@ export const isoTimestampSchema = z.string().datetime({
 });
 
 /**
- * Normalize phone input into E.164 format (defaulting 10-digit Indian mobile numbers to `+91`).
+ * Normalize phone input into E.164 format (defaulting 10-digit Indian mobile numbers to `+91`,
+ * and enforcing `[6-9]\d{9}` when `+91` is specified).
  *
  * @param {string} rawPhone
  * @returns {string}
@@ -45,6 +48,12 @@ export function normalizePhoneToE164(rawPhone) {
   if (INDIAN_91_12_PATTERN.test(stripped)) {
     return `+${stripped}`;
   }
+  if (stripped.startsWith('+91')) {
+    if (INDIAN_E164_PATTERN.test(stripped)) {
+      return stripped;
+    }
+    throw new RangeError('Invalid Indian mobile number. Expected +91 followed by 10 digits starting with 6-9.');
+  }
   if (E164_PATTERN.test(stripped)) {
     return stripped;
   }
@@ -56,9 +65,16 @@ export function normalizePhoneToE164(rawPhone) {
 export const e164PhoneSchema = z
   .string()
   .trim()
-  .min(10, 'Phone number is too short.')
-  .max(20, 'Phone number is too long.')
+  .max(32, 'Phone number is too long.')
   .transform((value, ctx) => {
+    const stripped = value.replace(/[\s\-()]/g, '');
+    if (stripped.length < 9) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Phone number is too short.',
+      });
+      return z.NEVER;
+    }
     try {
       return normalizePhoneToE164(value);
     } catch (error) {
@@ -70,10 +86,15 @@ export const e164PhoneSchema = z
     }
   });
 
+function emptyToUndefined(value) {
+  if (value === '' || value === null) return undefined;
+  return value;
+}
+
 /** Standard pagination query parameters (`page`, `pageSize`). */
 export const paginationSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  page: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(10_000).default(1)),
+  pageSize: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100).default(25)),
 });
 
 /**
@@ -104,18 +125,57 @@ export function formatZodIssues(zodError) {
 }
 
 /**
- * Parse and validate a JSON request body using a Zod schema.
+ * Parse and validate a JSON request body using a Zod schema with payload size enforcement.
  *
  * @template T
  * @param {Request} request
  * @param {import('zod').ZodType<T>} schema
  * @param {string} [requestId]
+ * @param {{ maxBytes?: number }} [options]
  * @returns {Promise<{ ok: true, data: T } | { ok: false, response: Response }>}
  */
-export async function parseJsonBody(request, schema, requestId) {
+export async function parseJsonBody(request, schema, requestId, options = {}) {
+  const maxBytes = options?.maxBytes ?? DEFAULT_MAX_JSON_BYTES;
+  const contentLengthHeader = request?.headers?.get?.('content-length');
+  if (contentLengthHeader) {
+    const contentLength = Number.parseInt(contentLengthHeader, 10);
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      return {
+        ok: false,
+        response: jsonError('PAYLOAD_TOO_LARGE', 'Request body exceeds maximum allowed size.', {
+          status: 413,
+          requestId,
+        }),
+      };
+    }
+  }
+
+  let rawText;
+  try {
+    rawText = await request.text();
+  } catch {
+    return {
+      ok: false,
+      response: jsonError('VALIDATION_ERROR', 'Request body must be valid JSON.', {
+        status: 400,
+        requestId,
+      }),
+    };
+  }
+
+  if (rawText.length > maxBytes) {
+    return {
+      ok: false,
+      response: jsonError('PAYLOAD_TOO_LARGE', 'Request body exceeds maximum allowed size.', {
+        status: 413,
+        requestId,
+      }),
+    };
+  }
+
   let rawBody;
   try {
-    rawBody = await request.json();
+    rawBody = JSON.parse(rawText);
   } catch {
     return {
       ok: false,

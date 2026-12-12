@@ -26,9 +26,11 @@ describe('integer paise money helpers', () => {
 
   it('rejects non-integer numbers in formatINR and assertIntegerPaise', () => {
     expect(() => formatINR(12.5)).toThrow(RangeError);
+    expect(() => formatINR('150000')).toThrow(TypeError);
     expect(() => assertIntegerPaise(19.99)).toThrow(RangeError);
     expect(() => assertIntegerPaise(-1)).toThrow(RangeError);
     expect(() => assertIntegerPaise(0, { allowZero: false })).toThrow(RangeError);
+    expect(() => assertIntegerPaise(100, 'amountPaise')).toThrow(TypeError);
     expect(() => assertIntegerPaise('100')).toThrow(RangeError);
     expect(assertIntegerPaise(1500)).toBe(1500);
   });
@@ -40,6 +42,7 @@ describe('integer paise money helpers', () => {
     expect(rupeesToPaise('1,500.5')).toBe(150050);
     expect(rupeesToPaise('3600')).toBe(360000);
     expect(rupeesToPaise('0.05')).toBe(5);
+    expect(Object.is(rupeesToPaise('-0'), 0)).toBe(true);
     expect(paiseToRupeesString(1999)).toBe('19.99');
     expect(paiseToRupeesString(360000)).toBe('3600.00');
 
@@ -69,5 +72,6 @@ describe('integer paise money helpers', () => {
     expect(deriveInvoiceStatus(360000, 0)).toBe('UNPAID');
     expect(deriveInvoiceStatus(360000, 150000)).toBe('PARTIALLY_PAID');
     expect(deriveInvoiceStatus(360000, 360000)).toBe('PAID');
+    expect(deriveInvoiceStatus(0, 0)).toBe('PAID');
   });
 });

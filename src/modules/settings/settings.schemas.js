@@ -29,6 +29,18 @@ const optionalNullableEmail = z.preprocess(
     .optional()
 );
 
+const SUPPORT_PHONE_PATTERN = /^[+\d][\d\s\-()]{5,24}$/;
+
+const optionalNullablePhone = z.preprocess(
+  normalizeOptionalText,
+  z
+    .string()
+    .regex(SUPPORT_PHONE_PATTERN, 'Support phone must be a valid phone number.')
+    .max(32, 'Support phone must be at most 32 characters.')
+    .nullable()
+    .optional()
+);
+
 /**
  * Payload schema for `PATCH /api/v1/admin/settings` (`SUPER_ADMIN` only).
  */
@@ -44,7 +56,7 @@ export const updateInstituteSettingsSchema = z
       .min(1, 'Default due day must be between 1 and 28.')
       .max(28, 'Default due day must be between 1 and 28.')
       .optional(),
-    supportPhone: optionalNullableString(32, 'Support phone'),
+    supportPhone: optionalNullablePhone,
     supportEmail: optionalNullableEmail,
     address: optionalNullableString(500, 'Address'),
   })

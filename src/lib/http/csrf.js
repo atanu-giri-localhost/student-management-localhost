@@ -1,4 +1,5 @@
 import { jsonError } from '@/lib/http/response';
+import { readConfigString } from '@/lib/whatsapp/provider';
 
 const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -29,12 +30,29 @@ export function parseOrigin(value) {
 
 /**
  * Build the set of trusted same-origin origins for the current request and Worker env.
+ * In production, when `NEXT_PUBLIC_APP_URL` is configured, strictly pin to its origin.
+ * Untrusted `X-Forwarded-Host` / `X-Forwarded-Proto` headers are ignored unless `TRUST_PROXY_HEADERS === 'true'`.
  *
  * @param {Request} request
  * @param {Record<string, unknown>} [workerEnv]
  * @returns {Set<string>}
  */
 export function getAllowedOrigins(request, workerEnv = {}) {
+  const configuredAppUrl = readConfigString(workerEnv, 'NEXT_PUBLIC_APP_URL');
+  const configuredOrigin = parseOrigin(configuredAppUrl);
+
+  const environment = String(
+    readConfigString(workerEnv, 'ENVIRONMENT', readConfigString(workerEnv, 'NODE_ENV', 'development')) ||
+      'development'
+  )
+    .trim()
+    .toLowerCase();
+  const isProduction = environment === 'production';
+
+  if (isProduction && configuredOrigin) {
+    return new Set([configuredOrigin]);
+  }
+
   const allowed = new Set();
 
   const requestUrlOrigin = parseOrigin(request?.url);
@@ -42,23 +60,24 @@ export function getAllowedOrigins(request, workerEnv = {}) {
     allowed.add(requestUrlOrigin);
   }
 
-  const forwardedHost = request?.headers?.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const trustProxyHeaders = readConfigString(workerEnv, 'TRUST_PROXY_HEADERS') === 'true';
+  const forwardedHost = trustProxyHeaders
+    ? request?.headers?.get('x-forwarded-host')?.split(',')[0]?.trim()
+    : null;
   const host = forwardedHost || request?.headers?.get('host')?.trim();
   if (host) {
-    const forwardedProto = request?.headers?.get('x-forwarded-proto')?.split(',')[0]?.trim();
+    const forwardedProto = trustProxyHeaders
+      ? request?.headers?.get('x-forwarded-proto')?.split(',')[0]?.trim()
+      : null;
     const requestProto = requestUrlOrigin?.startsWith('https://') ? 'https' : 'http';
-    const proto = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : requestProto;
+    const proto =
+      forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : requestProto;
     const hostOrigin = parseOrigin(`${proto}://${host}`);
     if (hostOrigin) {
       allowed.add(hostOrigin);
     }
   }
 
-  const configuredAppUrl =
-    typeof workerEnv?.NEXT_PUBLIC_APP_URL === 'string'
-      ? workerEnv.NEXT_PUBLIC_APP_URL
-      : process.env.NEXT_PUBLIC_APP_URL;
-  const configuredOrigin = parseOrigin(configuredAppUrl);
   if (configuredOrigin) {
     allowed.add(configuredOrigin);
   }

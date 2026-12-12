@@ -1,6 +1,7 @@
 import { nowIso } from '@/lib/dates/format';
 import { readConfigString } from '@/lib/whatsapp/provider';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
+import { toSettingsEnvelopeDto } from '@/modules/settings/settings.dto';
 import {
   DEFAULT_INSTITUTE_SETTINGS_ID,
   findInstituteSettings,
@@ -24,12 +25,6 @@ export class SettingsServiceError extends Error {
  * Collect safe, non-secret runtime environment diagnostics from Cloudflare vars.
  *
  * @param {Record<string, unknown>} [workerEnv]
- * @returns {{
- *   whatsappProvider: string,
- *   ogensyncBaseUrl: string,
- *   defaultAcademicSession: string,
- *   environment: string
- * }}
  */
 export function buildSettingsDiagnostics(workerEnv = {}) {
   return {
@@ -50,6 +45,7 @@ function buildFallbackSettings(workerEnv = {}) {
   return {
     id: DEFAULT_INSTITUTE_SETTINGS_ID,
     instituteName:
+      readConfigString(workerEnv, 'NEXT_PUBLIC_INSTITUTE_NAME') ||
       readConfigString(workerEnv, 'APP_NAME', 'Apex Coaching Institute') ||
       'Apex Coaching Institute',
     tagline: 'Student Management System',
@@ -70,10 +66,10 @@ function buildFallbackSettings(workerEnv = {}) {
  */
 export async function getInstituteSettingsService(dbIdentity, workerEnv = {}) {
   const row = await findInstituteSettings(dbIdentity);
-  return {
+  return toSettingsEnvelopeDto({
     settings: row || buildFallbackSettings(workerEnv),
     diagnostics: buildSettingsDiagnostics(workerEnv),
-  };
+  });
 }
 
 /**
@@ -90,7 +86,7 @@ export async function getInstituteSettingsService(dbIdentity, workerEnv = {}) {
  *   supportEmail?: string | null,
  *   address?: string | null
  * }} input
- * @param {{ clientIp?: string, requestId?: string }} meta
+ * @param {{ clientIp?: string | null, requestId?: string }} meta
  */
 export async function updateInstituteSettingsService(
   dbIdentity,
@@ -141,14 +137,13 @@ export async function updateInstituteSettingsService(
     auditStatement,
   });
 
-  const saved = await findInstituteSettings(dbIdentity);
-  return {
-    settings: saved || {
+  return toSettingsEnvelopeDto({
+    settings: {
       id: DEFAULT_INSTITUTE_SETTINGS_ID,
       ...nextSettings,
       updatedByUserId: actorSession.userId,
       updatedAt: timestamp,
     },
     diagnostics: buildSettingsDiagnostics(workerEnv),
-  };
+  });
 }

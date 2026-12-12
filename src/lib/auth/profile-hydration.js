@@ -64,8 +64,17 @@ export async function hydrateUserProfiles(workerEnv, { userId, roles }) {
             studentId = studentRow?.id ?? null;
             studentFullName = studentRow?.full_name ?? null;
           }
-        } catch {
+        } catch (err) {
           // Degrade gracefully when DB_STUDENTS is unavailable; identity/roles from DB_IDENTITY remain authoritative.
+          console.error(
+            JSON.stringify({
+              level: 'ERROR',
+              event: 'PROFILE_HYDRATION_FAILED',
+              domain: 'DB_STUDENTS',
+              errorName: err?.name ?? 'Error',
+              message: String(err?.message || 'Profile hydration failed').slice(0, 200),
+            })
+          );
         }
       })()
     );
@@ -88,8 +97,17 @@ export async function hydrateUserProfiles(workerEnv, { userId, roles }) {
             .first();
           teacherProfileId = teacherRow?.id ?? null;
           teacherFullName = teacherRow?.full_name ?? null;
-        } catch {
+        } catch (err) {
           // Degrade gracefully when DB_ACADEMICS is unavailable; identity/roles from DB_IDENTITY remain authoritative.
+          console.error(
+            JSON.stringify({
+              level: 'ERROR',
+              event: 'PROFILE_HYDRATION_FAILED',
+              domain: 'DB_ACADEMICS',
+              errorName: err?.name ?? 'Error',
+              message: String(err?.message || 'Profile hydration failed').slice(0, 200),
+            })
+          );
         }
       })()
     );

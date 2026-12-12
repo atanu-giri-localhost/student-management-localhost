@@ -4,8 +4,9 @@ import {
   requireAuth,
   shouldUseSecureCookie,
 } from '@/lib/auth/session';
+import { withApiHandler } from '@/lib/http/api-handler';
 import { assertSameOrigin } from '@/lib/http/csrf';
-import { createRequestId, jsonOk } from '@/lib/http/response';
+import { jsonOk } from '@/lib/http/response';
 import { logoutService } from '@/modules/auth/auth.service';
 
 /**
@@ -13,24 +14,30 @@ import { logoutService } from '@/modules/auth/auth.service';
  *
  * @param {Request} request
  */
-export async function POST(request) {
-  const requestId = createRequestId(request);
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
+export const POST = withApiHandler(
+  async (request, _context, { requestId }) => {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) return auth.response;
 
-  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
-  if (csrfError) return csrfError;
+    const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+    if (csrfError) return csrfError;
 
-  const data = await logoutService(auth.identityDb, { sessionId: auth.session.sessionId });
-  const clearCookie = buildClearSessionCookieHeader({
-    cookieName: getSessionCookieName(auth.workerEnv),
-    secure: shouldUseSecureCookie(auth.workerEnv),
-  });
+    const data = await logoutService(auth.identityDb, { sessionId: auth.session.sessionId });
+    const clearCookie = buildClearSessionCookieHeader({
+      cookieName: getSessionCookieName(auth.workerEnv),
+      secure: shouldUseSecureCookie(auth.workerEnv),
+    });
 
-  return jsonOk(data, {
-    requestId,
-    headers: {
-      'Set-Cookie': clearCookie,
-    },
-  });
-}
+    return jsonOk(data, {
+      requestId,
+      headers: {
+        'Set-Cookie': clearCookie,
+      },
+    });
+  },
+  {
+    fallbackCode: 'AUTH_LOGOUT_FAILED',
+    fallbackMessage: 'Unable to complete logout.',
+    fallbackStatus: 503,
+  }
+);

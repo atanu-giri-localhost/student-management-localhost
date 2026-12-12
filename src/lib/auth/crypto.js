@@ -180,33 +180,40 @@ export async function verifyPassword(password, storedHash) {
   if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') {
     return false;
   }
+  if (!/^\d+$/.test(parts[1])) {
+    return false;
+  }
   const iterations = Number.parseInt(parts[1], 10);
-  if (!Number.isInteger(iterations) || iterations < 10_000 || iterations > 500_000) {
+  if (!Number.isInteger(iterations) || iterations < 10_000 || iterations > PASSWORD_PBKDF2_ITERATIONS) {
     return false;
   }
   const salt = hexToBytes(parts[2]);
   const expectedHex = parts[3];
-  if (!salt || !expectedHex) {
+  if (!salt || !/^[0-9a-f]{64}$/i.test(expectedHex)) {
     return false;
   }
-  const keyMaterial = await crypto.subtle.importKey(
-    'raw',
-    textEncoder.encode(password),
-    'PBKDF2',
-    false,
-    ['deriveBits']
-  );
-  const bits = await crypto.subtle.deriveBits(
-    {
-      name: 'PBKDF2',
-      salt,
-      iterations,
-      hash: 'SHA-256',
-    },
-    keyMaterial,
-    256
-  );
-  return timingSafeEqualHex(bytesToHex(bits), expectedHex);
+  try {
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      textEncoder.encode(password),
+      'PBKDF2',
+      false,
+      ['deriveBits']
+    );
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt,
+        iterations,
+        hash: 'SHA-256',
+      },
+      keyMaterial,
+      256
+    );
+    return timingSafeEqualHex(bytesToHex(bits), expectedHex);
+  } catch {
+    return false;
+  }
 }
 
 /**

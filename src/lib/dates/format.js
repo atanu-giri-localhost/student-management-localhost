@@ -12,6 +12,32 @@ const DISPLAY_DATE_FORMATTER = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'UTC',
 });
 
+const ISO_DATE_FORMATTERS_BY_TZ = new Map();
+
+function getIsoDateFormatter(timeZone) {
+  let formatter = ISO_DATE_FORMATTERS_BY_TZ.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    if (ISO_DATE_FORMATTERS_BY_TZ.size < 16) {
+      ISO_DATE_FORMATTERS_BY_TZ.set(timeZone, formatter);
+    }
+  }
+  return formatter;
+}
+
+function makeUtcDate(year, month, day) {
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (year < 100) {
+    utcDate.setUTCFullYear(year);
+  }
+  return utcDate;
+}
+
 /**
  * Return current UTC timestamp as an ISO-8601 string.
  *
@@ -87,7 +113,7 @@ export function isValidCalendarDate(dateStr) {
     return false;
   }
 
-  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  const utcDate = makeUtcDate(year, month, day);
   return (
     utcDate.getUTCFullYear() === year &&
     utcDate.getUTCMonth() === month - 1 &&
@@ -103,12 +129,10 @@ export function isValidCalendarDate(dateStr) {
  */
 export function todayIsoDate(options = {}) {
   const { nowDate = new Date(), timeZone = IST_TIMEZONE } = options;
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(nowDate);
+  if (!(nowDate instanceof Date) || !Number.isFinite(nowDate.getTime())) {
+    throw new RangeError('nowDate must be a valid Date.');
+  }
+  const parts = getIsoDateFormatter(timeZone).formatToParts(nowDate);
 
   const year = parts.find((p) => p.type === 'year')?.value;
   const month = parts.find((p) => p.type === 'month')?.value;
@@ -127,5 +151,5 @@ export function formatDisplayDate(dateStr) {
     return '—';
   }
   const [year, month, day] = dateStr.split('-').map((part) => Number.parseInt(part, 10));
-  return DISPLAY_DATE_FORMATTER.format(new Date(Date.UTC(year, month - 1, day)));
+  return DISPLAY_DATE_FORMATTER.format(makeUtcDate(year, month, day));
 }

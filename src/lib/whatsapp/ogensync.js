@@ -5,12 +5,65 @@
  * Security & Billing Invariants:
  * - Always sends Idempotency-Key: sms-otp-<challengeId> (8-128 chars, ^[A-Za-z0-9._:-]+$).
  * - Never creates a new Idempotency-Key when retrying network/429/503 failures.
+ * - Enforces HTTPS (localhost HTTP allowed outside production), rejects baseUrl credentials/paths,
+ *   and disables HTTP redirects (`redirect: 'error'`) so Bearer keys cannot leak.
  * - Never logs bearer API keys or plaintext OTP codes.
  */
 
 const DEFAULT_OGENSYNC_BASE_URL = 'https://transport.ogensync.com';
 const SAFE_IDEMPOTENCY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
-const REQUEST_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 5_000;
+const DEFAULT_RETRY_DELAY_MS = 150;
+const MAX_RETRY_DELAY_MS = 2_000;
+const LOCALHOST_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+function validateOgensyncBaseUrl(rawBaseUrl, environment = 'production') {
+  const candidate = (
+    typeof rawBaseUrl === 'string' && rawBaseUrl.trim().length > 0
+      ? rawBaseUrl.trim()
+      : DEFAULT_OGENSYNC_BASE_URL
+  ).replace(/\/+$/, '');
+
+  let parsed;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    throw new Error('OGENSYNC_BASE_URL must be a valid URL.');
+  }
+
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('OGENSYNC_BASE_URL must not contain credentials, query parameters, or fragments.');
+  }
+  if (parsed.pathname !== '/' && parsed.pathname !== '') {
+    throw new Error('OGENSYNC_BASE_URL must not contain a base path.');
+  }
+
+  const normalizedEnv = String(environment || 'production').trim().toLowerCase();
+  const isHttps = parsed.protocol === 'https:';
+  const isLocalHttp =
+    parsed.protocol === 'http:' &&
+    normalizedEnv !== 'production' &&
+    LOCALHOST_HOSTNAMES.has(parsed.hostname.toLowerCase());
+
+  if (!isHttps && !isLocalHttp) {
+    throw new Error('OGENSYNC_BASE_URL must use https://.');
+  }
+
+  return parsed.origin;
+}
+
+function computeRetryDelayMs(retryAfterHeader, configuredDelayMs) {
+  if (typeof configuredDelayMs === 'number' && Number.isFinite(configuredDelayMs) && configuredDelayMs >= 0) {
+    return Math.min(MAX_RETRY_DELAY_MS, configuredDelayMs);
+  }
+  if (typeof retryAfterHeader === 'string' && /^\d+$/.test(retryAfterHeader.trim())) {
+    const seconds = Number.parseInt(retryAfterHeader.trim(), 10);
+    if (seconds > 0) {
+      return Math.min(MAX_RETRY_DELAY_MS, seconds * 1000);
+    }
+  }
+  return DEFAULT_RETRY_DELAY_MS;
+}
 
 /**
  * Format the plain-text WhatsApp OTP message body.
@@ -44,6 +97,8 @@ export function buildIdempotencyKey(challengeId) {
  *   apiKey: string,
  *   baseUrl?: string,
  *   instituteName?: string,
+ *   environment?: string,
+ *   retryDelayMs?: number,
  *   fetchFn?: typeof fetch,
  * }} config
  */
@@ -52,7 +107,7 @@ export function createOgensyncWhatsAppProvider(config) {
     throw new Error('Ogensync WhatsApp provider requires WHATSAPP_API_KEY.');
   }
 
-  const baseUrl = (config.baseUrl || DEFAULT_OGENSYNC_BASE_URL).replace(/\/+$/, '');
+  const baseUrl = validateOgensyncBaseUrl(config.baseUrl, config.environment);
   const apiKey = config.apiKey.trim();
   const instituteName = config.instituteName || 'Shri Ramkrishna Bhaban';
   const fetchFn = config.fetchFn || fetch;
@@ -62,7 +117,7 @@ export function createOgensyncWhatsAppProvider(config) {
    * Retries at most once on transient 429/503/network error using the exact same key.
    *
    * @param {{ phoneNormalized: string, otpCode: string, challengeId: string, expiryMinutes: number }} params
-   * @returns {Promise<{ ok: boolean, providerJobId: string | null, status: string, chargePaise?: number, errorCode?: string, httpStatus?: number }>}
+   * @returns {Promise<{ ok: boolean, providerJobId: string | null, status: string, chargePaise?: number, replayed?: boolean, errorCode?: string, httpStatus?: number }>}
    */
   async function sendOtp({ phoneNormalized, otpCode, challengeId, expiryMinutes }) {
     const idempotencyKey = buildIdempotencyKey(challengeId);
@@ -81,6 +136,7 @@ export function createOgensyncWhatsAppProvider(config) {
     };
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      let retryAfterHeader = null;
       try {
         const response = await fetchFn(`${baseUrl}/v1/messages`, {
           method: 'POST',
@@ -90,8 +146,11 @@ export function createOgensyncWhatsAppProvider(config) {
             'Idempotency-Key': idempotencyKey,
           },
           body: payload,
+          redirect: 'error',
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
+
+        retryAfterHeader = response?.headers?.get?.('retry-after') ?? null;
 
         let parsedBody = null;
         try {
@@ -101,12 +160,21 @@ export function createOgensyncWhatsAppProvider(config) {
         }
 
         if (response.status === 202 || response.ok) {
+          if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+            return {
+              ok: false,
+              providerJobId: null,
+              status: 'failed',
+              errorCode: 'INVALID_PROVIDER_RESPONSE',
+              httpStatus: response.status,
+            };
+          }
           return {
             ok: true,
-            providerJobId: parsedBody?.jobId ?? null,
-            status: parsedBody?.status ?? 'queued',
-            chargePaise: typeof parsedBody?.chargePaise === 'number' ? parsedBody.chargePaise : undefined,
-            replayed: Boolean(parsedBody?.replayed),
+            providerJobId: parsedBody.jobId ?? null,
+            status: parsedBody.status ?? 'queued',
+            chargePaise: typeof parsedBody.chargePaise === 'number' ? parsedBody.chargePaise : undefined,
+            replayed: Boolean(parsedBody.replayed),
           };
         }
 
@@ -135,6 +203,11 @@ export function createOgensyncWhatsAppProvider(config) {
           return lastResult;
         }
       }
+
+      const delayMs = computeRetryDelayMs(retryAfterHeader, config.retryDelayMs);
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
     }
 
     return lastResult;
@@ -150,10 +223,11 @@ export function createOgensyncWhatsAppProvider(config) {
         headers: {
           Authorization: `Bearer ${apiKey}`,
         },
+        redirect: 'error',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       const parsedBody = await response.json().catch(() => null);
-      if (!response.ok) {
+      if (!response.ok || !parsedBody || typeof parsedBody !== 'object') {
         return {
           ok: false,
           connected: false,

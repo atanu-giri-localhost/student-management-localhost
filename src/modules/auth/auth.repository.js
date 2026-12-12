@@ -1,3 +1,4 @@
+import { nowIso } from '@/lib/dates/format';
 import { sortRolesCanonically } from '@/lib/portals';
 
 /**
@@ -66,7 +67,8 @@ export async function findLatestPendingOtpChallengeByPhone(db, phoneNormalized) 
 }
 
 /**
- * Persist a newly created OTP challenge with hashed OTP (`otp_hash`).
+ * Atomically insert a newly created OTP challenge while enforcing per-IP hourly and
+ * per-phone cooldown limits in SQL, and invalidate any prior unconsumed OTPs for the phone.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
  * @param {{
@@ -74,25 +76,101 @@ export async function findLatestPendingOtpChallengeByPhone(db, phoneNormalized) 
  *   phoneNormalized: string,
  *   otpHash: string,
  *   expiresAt: string,
- *   requestIp: string,
+ *   requestIp: string | null,
  *   createdAt: string,
+ *   oneHourAgoIso?: string,
+ *   maxPerHourIp?: number,
+ *   cooldownSinceIso?: string,
  * }} challenge
  */
 export async function insertOtpChallenge(db, challenge) {
-  return await db
+  const createdMs = Date.parse(challenge.createdAt) || Date.now();
+  const oneHourAgoIso = challenge.oneHourAgoIso ?? new Date(createdMs - 3600_000).toISOString();
+  const cooldownSinceIso = challenge.cooldownSinceIso ?? new Date(createdMs - 60_000).toISOString();
+  const maxPerHourIp = challenge.maxPerHourIp ?? 5;
+  const requestIp = challenge.requestIp ?? null;
+
+  const insertStmt = db
     .prepare(
       `INSERT INTO otp_challenges (
         id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
         delivery_status, request_ip, provider_job_id, created_at
-      ) VALUES (?, ?, ?, ?, 0, NULL, 'PENDING', ?, NULL, ?)`
+      )
+      SELECT ?, ?, ?, ?, 0, NULL, 'PENDING', ?, NULL, ?
+      WHERE (? IS NULL OR (
+        SELECT COUNT(*)
+        FROM otp_challenges
+        WHERE request_ip = ?
+          AND created_at >= ?
+      ) < ?)
+      AND NOT EXISTS (
+        SELECT 1
+        FROM otp_challenges
+        WHERE phone_normalized = ?
+          AND created_at > ?
+      )`
     )
     .bind(
       challenge.id,
       challenge.phoneNormalized,
       challenge.otpHash,
       challenge.expiresAt,
-      challenge.requestIp,
-      challenge.createdAt
+      requestIp,
+      challenge.createdAt,
+      requestIp,
+      requestIp,
+      oneHourAgoIso,
+      maxPerHourIp,
+      challenge.phoneNormalized,
+      cooldownSinceIso
+    );
+
+  const invalidatePriorStmt = db
+    .prepare(
+      `UPDATE otp_challenges
+       SET consumed_at = ?
+       WHERE phone_normalized = ?
+         AND id != ?
+         AND consumed_at IS NULL
+         AND changes() = 1`
+    )
+    .bind(challenge.createdAt, challenge.phoneNormalized, challenge.id);
+
+  const [insertRes] = await db.batch([insertStmt, invalidatePriorStmt]);
+  return insertRes;
+}
+
+/**
+ * Atomically record and enforce a sliding-window per-IP rate limit in `DB_IDENTITY.auth_rate_limits`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {{ scope: string, ipAddress: string, sinceIso: string, maxRequests: number, createdAt: string }} params
+ */
+export async function consumeIpRateLimitAttempt(
+  db,
+  { scope, ipAddress, sinceIso, maxRequests, createdAt }
+) {
+  return await db
+    .prepare(
+      `INSERT INTO auth_rate_limits (id, scope, ip_address, created_at)
+       SELECT ?, ?, ?, ?
+       WHERE (
+         SELECT COUNT(*)
+         FROM auth_rate_limits
+         WHERE scope = ?
+           AND ip_address = ?
+           AND created_at >= ?
+       ) < ?`
+    )
+    .bind(
+      crypto.randomUUID(),
+      scope,
+      ipAddress,
+      createdAt,
+      scope,
+      ipAddress,
+      sinceIso,
+      maxRequests
     )
     .run();
 }
@@ -211,7 +289,9 @@ export async function consumeOtpAndCreateSessionBatch(db, { challengeId, nowIso,
       .prepare(
         `INSERT INTO sessions (
           id, user_id, token_hash, active_role, expires_at, revoked_at, user_agent, ip_address, created_at
-        ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+        )
+        SELECT ?, ?, ?, ?, ?, NULL, ?, ?, ?
+        WHERE changes() = 1`
       )
       .bind(
         session.id,
@@ -223,6 +303,16 @@ export async function consumeOtpAndCreateSessionBatch(db, { challengeId, nowIso,
         session.ipAddress ?? null,
         nowIso
       ),
+    db
+      .prepare(
+        `UPDATE otp_challenges
+         SET consumed_at = ?
+         WHERE phone_normalized = (SELECT phone_normalized FROM otp_challenges WHERE id = ?)
+           AND id != ?
+           AND consumed_at IS NULL
+           AND changes() = 1`
+      )
+      .bind(nowIso, challengeId, challengeId),
   ]);
 }
 
@@ -283,21 +373,23 @@ export async function findActiveSessionByTokenHash(identityDb, tokenHash, nowIso
 }
 
 /**
- * Update `active_role` on an unrevoked session in `DB_IDENTITY`.
+ * Update `active_role` on an unrevoked, unexpired session in `DB_IDENTITY`.
  *
  * @param {import('@cloudflare/workers-types').D1Database} identityDb
  * @param {string} sessionId
  * @param {string | null} activeRole
+ * @param {string} [currentIso]
  */
-export async function updateSessionActiveRole(identityDb, sessionId, activeRole) {
+export async function updateSessionActiveRole(identityDb, sessionId, activeRole, currentIso = nowIso()) {
   return await identityDb
     .prepare(
       `UPDATE sessions
        SET active_role = ?
        WHERE id = ?
-         AND revoked_at IS NULL`
+         AND revoked_at IS NULL
+         AND expires_at > ?`
     )
-    .bind(activeRole ?? null, sessionId)
+    .bind(activeRole ?? null, sessionId, currentIso)
     .run();
 }
 

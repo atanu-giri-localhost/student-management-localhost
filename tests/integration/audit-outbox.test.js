@@ -1,6 +1,15 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { GET as getOutbox } from '@/app/api/v1/admin/audit/outbox/route';
 import { POST as postReconcile } from '@/app/api/v1/admin/audit/reconcile/route';
 import { hashSessionToken } from '@/lib/auth/crypto';
+
+vi.mock('vinext/server/fetch-handler', () => ({
+  default: {
+    fetch: async () => new Response('ok'),
+  },
+}));
+
+const { default: workerDefault } = await import('@/worker');
 import { D1_BINDINGS } from '@/lib/cloudflare/bindings';
 import * as bindings from '@/lib/cloudflare/bindings';
 import {
@@ -135,8 +144,11 @@ describe('Phase B3 Audit Outbox Delivery, Idempotency & Reconciliation Integrati
     expect(rowAfter1?.attempts).toBe(1);
     expect(rowAfter1?.last_error).toBe('CENTRAL_AUDIT_INSERT_FAILED');
 
-    // Attempt 2 -> transitions to FAILED when attempts reaches maxAttempts (2)
-    await deliverDomainOutboxBatch(financeDb, brokenAuditDb, { maxAttempts: 2 });
+    // Attempt 2 -> transitions to FAILED when attempts reaches maxAttempts (2) and records DB_AUDIT.system_events
+    await deliverDomainOutboxBatch(financeDb, brokenAuditDb, {
+      maxAttempts: 2,
+      sourceDomain: D1_BINDINGS.FINANCE,
+    });
     const rowAfter2 = await financeDb
       .prepare('SELECT status, attempts FROM audit_outbox WHERE id = ?')
       .bind(eventId)
@@ -144,12 +156,54 @@ describe('Phase B3 Audit Outbox Delivery, Idempotency & Reconciliation Integrati
     expect(rowAfter2?.status).toBe('FAILED');
     expect(rowAfter2?.attempts).toBe(2);
 
+    // Retrying a FAILED row against a still-failing DB increments attempts and updates last_error
+    await deliverDomainOutboxBatch(financeDb, brokenAuditDb, {
+      maxAttempts: 2,
+      retryFailed: true,
+      sourceDomain: D1_BINDINGS.FINANCE,
+    });
+    const rowAfterRetryFail = await financeDb
+      .prepare('SELECT status, attempts, last_error FROM audit_outbox WHERE id = ?')
+      .bind(eventId)
+      .first();
+    expect(rowAfterRetryFail?.status).toBe('FAILED');
+    expect(rowAfterRetryFail?.attempts).toBe(3);
+    expect(rowAfterRetryFail?.last_error).toBe('CENTRAL_AUDIT_INSERT_FAILED');
+
     const retry = await deliverDomainOutboxBatch(financeDb, ctx.dbs[D1_BINDINGS.AUDIT], {
       retryFailed: true,
+      sourceDomain: D1_BINDINGS.FINANCE,
     });
     expect(retry.delivered).toBe(1);
     expect(await financeDb.prepare('SELECT status FROM audit_outbox WHERE id = ?')
       .bind(eventId).first('status')).toBe('DELIVERED');
+
+    // Malformed row records permanent FAILED transition and writes DB_AUDIT.system_events
+    const malId = crypto.randomUUID();
+    await financeDb
+      .prepare(
+        `INSERT INTO audit_outbox (
+          id, actor_user_id, action, entity_type, entity_id, status, attempts, created_at
+        ) VALUES (?, NULL, 'CREATE', 'INVOICE', '   ', 'PENDING', 0, ?)`
+      )
+      .bind(malId, '2026-11-26T10:06:00.000Z')
+      .run();
+    // Wait: entity_id '' fails normalizeOutboxEvent! Verify system_events row written
+    const malRes = await deliverDomainOutboxBatch(financeDb, ctx.dbs[D1_BINDINGS.AUDIT], {
+      sourceDomain: D1_BINDINGS.FINANCE,
+    });
+    expect(malRes.status).toBe('MALFORMED_ONLY');
+    const sysEvent = await ctx.dbs[D1_BINDINGS.AUDIT]
+      .prepare("SELECT event_type, severity, source_domain FROM system_events WHERE entity_id = ? LIMIT 1")
+      .bind(malId)
+      .first();
+    expect(sysEvent).toEqual({
+      event_type: 'OUTBOX_PERMANENT_FAILURE',
+      severity: 'ERROR',
+      source_domain: D1_BINDINGS.FINANCE,
+    });
+    // Clean up malformed row so later reconcile tests stay clean
+    await financeDb.prepare('DELETE FROM audit_outbox WHERE id = ?').bind(malId).run();
 
   });
 
@@ -208,7 +262,6 @@ describe('Phase B3 Audit Outbox Delivery, Idempotency & Reconciliation Integrati
         .bind(crypto.randomUUID(), '11000000-0000-4000-8000-000000000002', await hashSessionToken(adminToken), futureExpiry, now),
     ]);
 
-    const { vi } = await import('vitest');
     const spy = vi.spyOn(bindings, 'resolveWorkerEnv').mockResolvedValue(testEnv);
 
     try {
@@ -249,8 +302,61 @@ describe('Phase B3 Audit Outbox Delivery, Idempotency & Reconciliation Integrati
       const body = await okRes.json();
       expect(body.data.ok).toBe(true);
       expect(body.data.totalDelivered).toBe(1);
+
+      // GET /api/v1/admin/audit/outbox runs parallel counts and masks WorkerBindingError internals
+      const outboxRes = await getOutbox(
+        new Request('http://localhost:3000/api/v1/admin/audit/outbox', {
+          headers: { cookie: `sms_session=${superToken}` },
+        })
+      );
+      expect(outboxRes.status).toBe(200);
+      const outboxBody = await outboxRes.json();
+      expect(outboxBody.data.domains.length).toBe(5);
+
+      spy.mockResolvedValueOnce({ ...testEnv, DB_FINANCE: undefined });
+      const missingRes = await getOutbox(
+        new Request('http://localhost:3000/api/v1/admin/audit/outbox', {
+          headers: { cookie: `sms_session=${superToken}` },
+        })
+      );
+      expect(missingRes.status).toBe(503);
+      const missingBody = await missingRes.json();
+      expect(missingBody.error.code).toBe('DB_UNAVAILABLE');
+      expect(JSON.stringify(missingBody)).not.toContain('DB_FINANCE');
     } finally {
       spy.mockRestore();
     }
+
+    // Worker scheduled() drains outbox, prunes aged DELIVERED rows, and runs retention even when outbox fails
+    const oldCutoff = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString();
+    const oldDeliveredId = crypto.randomUUID();
+    const expiredOtpId = crypto.randomUUID();
+    await identityDb.batch([
+      identityDb
+        .prepare(
+          `INSERT INTO audit_outbox (
+            id, actor_user_id, action, entity_type, entity_id, status, attempts, created_at, delivered_at
+          ) VALUES (?, NULL, 'UPDATE', 'USER', 'old_user', 'DELIVERED', 0, ?, ?)`
+        )
+        .bind(oldDeliveredId, oldCutoff, oldCutoff),
+      identityDb
+        .prepare(
+          `INSERT INTO otp_challenges (
+            id, phone_normalized, otp_hash, expires_at, attempts, consumed_at, delivery_status, created_at
+          ) VALUES (?, '+919999900001', 'h', ?, 0, NULL, 'FAILED', ?)`
+        )
+        .bind(expiredOtpId, oldCutoff, oldCutoff),
+    ]);
+
+    await expect(
+      workerDefault.scheduled(null, { ...testEnv, DB_AUDIT: undefined })
+    ).rejects.toThrow('Audit reconciliation did not complete.');
+
+    expect(
+      await identityDb.prepare('SELECT id FROM audit_outbox WHERE id = ?').bind(oldDeliveredId).first()
+    ).toBeNull();
+    expect(
+      await identityDb.prepare('SELECT id FROM otp_challenges WHERE id = ?').bind(expiredOtpId).first()
+    ).toBeNull();
   });
 });

@@ -37,6 +37,13 @@ export const positivePaiseSchema = z
  * @returns {number}
  */
 export function assertIntegerPaise(value, options = {}) {
+  if (
+    options !== undefined &&
+    (typeof options !== 'object' || options === null || Array.isArray(options))
+  ) {
+    throw new TypeError('assertIntegerPaise options must be a plain object.');
+  }
+
   const { allowNegative = false, allowZero = true, label = 'amountPaise' } = options;
 
   if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
@@ -53,7 +60,7 @@ export function assertIntegerPaise(value, options = {}) {
 
 /**
  * Format an integer paise amount as Indian Rupees (e.g. 150000 -> "₹1,500.00").
- * Returns "₹0.00" when given null, undefined, or NaN; throws RangeError on non-integer numbers.
+ * Returns "₹0.00" when given null, undefined, or NaN; throws on non-numeric types or non-integer numbers.
  *
  * @param {number | null | undefined} amountPaise
  * @returns {string}
@@ -62,7 +69,10 @@ export function formatINR(amountPaise) {
   if (amountPaise === null || amountPaise === undefined) {
     return '₹0.00';
   }
-  if (typeof amountPaise !== 'number' || Number.isNaN(amountPaise)) {
+  if (typeof amountPaise !== 'number') {
+    throw new TypeError('amountPaise must be a safe integer, null, or undefined.');
+  }
+  if (Number.isNaN(amountPaise)) {
     return '₹0.00';
   }
   assertIntegerPaise(amountPaise, { allowNegative: true, allowZero: true, label: 'amountPaise' });
@@ -87,6 +97,13 @@ export function formatINR(amountPaise) {
  * @returns {number}
  */
 export function rupeesToPaise(rupeeInput, options = {}) {
+  if (
+    options !== undefined &&
+    (typeof options !== 'object' || options === null || Array.isArray(options))
+  ) {
+    throw new TypeError('rupeesToPaise options must be a plain object.');
+  }
+
   const { allowNegative = false, allowZero = true } = options;
 
   if (typeof rupeeInput !== 'string' && typeof rupeeInput !== 'number') {
@@ -107,7 +124,8 @@ export function rupeesToPaise(rupeeInput, options = {}) {
   const sign = match[1] ? -1 : 1;
   const rupeesPart = Number.parseInt(match[2], 10);
   const paisePart = Number.parseInt((match[3] ?? '').padEnd(2, '0'), 10);
-  const total = sign * (rupeesPart * 100 + paisePart);
+  const rawTotal = sign * (rupeesPart * 100 + paisePart);
+  const total = rawTotal === 0 ? 0 : rawTotal;
 
   return assertIntegerPaise(total, {
     allowNegative,
@@ -184,6 +202,7 @@ export function calculateOutstandingPaise(totalAmountPaise, allocatedAmountPaise
 
 /**
  * Derive persisted invoice payment status from integer paise totals.
+ * A zero-total or fully covered invoice (`outstanding === 0`) is `'PAID'`.
  * Note: OVERDUE is derived at query/display time when outstanding > 0 and today > due_date.
  *
  * @param {number} totalAmountPaise
@@ -192,7 +211,7 @@ export function calculateOutstandingPaise(totalAmountPaise, allocatedAmountPaise
  */
 export function deriveInvoiceStatus(totalAmountPaise, allocatedAmountPaise) {
   const outstanding = calculateOutstandingPaise(totalAmountPaise, allocatedAmountPaise);
-  if (outstanding === 0 && totalAmountPaise > 0) {
+  if (outstanding === 0) {
     return 'PAID';
   }
   if (allocatedAmountPaise > 0) {

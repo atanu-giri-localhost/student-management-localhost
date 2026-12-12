@@ -36,23 +36,31 @@ export function resetClientSessionCache() {
 }
 
 async function fetchSessionOnce(forceRefresh = false) {
-  if (!forceRefresh && cachedSessionData) {
+  const isBrowser = typeof window !== 'undefined';
+  if (isBrowser && !forceRefresh && cachedSessionData) {
     return cachedSessionData;
   }
-  if (!forceRefresh && cachedSessionPromise) {
+  if (isBrowser && !forceRefresh && cachedSessionPromise) {
     return cachedSessionPromise;
   }
 
   const promise = apiFetch('/api/v1/auth/session', { cache: 'no-store' })
     .then((payload) => {
-      cachedSessionData = payload?.data ?? null;
-      return cachedSessionData;
+      const data = payload?.data ?? null;
+      if (isBrowser) {
+        cachedSessionData = data;
+      }
+      return data;
     })
     .finally(() => {
-      cachedSessionPromise = null;
+      if (isBrowser) {
+        cachedSessionPromise = null;
+      }
     });
 
-  cachedSessionPromise = promise;
+  if (isBrowser) {
+    cachedSessionPromise = promise;
+  }
   return promise;
 }
 
@@ -83,8 +91,10 @@ export async function switchClientSessionPortal(portalKey) {
     body: JSON.stringify({ portal: portalKey }),
   });
   const nextSession = payload?.data ?? null;
-  cachedSessionData = nextSession;
-  cachedSessionPromise = null;
+  if (typeof window !== 'undefined') {
+    cachedSessionData = nextSession;
+    cachedSessionPromise = null;
+  }
   return nextSession;
 }
 
@@ -99,8 +109,9 @@ export async function switchClientSessionPortal(portalKey) {
 export function useSession(options = {}) {
   const { redirectOnUnauthenticated = false, portalKey = null } = options;
   const router = useRouter();
-  const [sessionData, setSessionData] = useState(cachedSessionData);
-  const [loading, setLoading] = useState(!cachedSessionData);
+  const initialCache = typeof window !== 'undefined' ? cachedSessionData : null;
+  const [sessionData, setSessionData] = useState(initialCache);
+  const [loading, setLoading] = useState(!initialCache);
   const [switchingPortal, setSwitchingPortal] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -163,10 +174,13 @@ export function useSession(options = {}) {
       channel = new BroadcastChannel(LOGOUT_CHANNEL_NAME);
       channel.onmessage = (event) => {
         if (event?.data?.type === 'logout') {
+          const hadActiveSession = Boolean(cachedSessionData);
           resetClientSessionCache();
           setSessionData(null);
-          setErrorMsg('You were signed out in another tab.');
-          router.replace(loginRedirectPath);
+          if (redirectOnUnauthenticated || hadActiveSession) {
+            setErrorMsg('You were signed out in another tab.');
+            router.replace(loginRedirectPath);
+          }
         }
       };
     } catch {
@@ -175,7 +189,7 @@ export function useSession(options = {}) {
     return () => {
       channel.close();
     };
-  }, [loginRedirectPath, router]);
+  }, [loginRedirectPath, redirectOnUnauthenticated, router]);
 
   const handleRetry = useCallback(() => {
     setLoading(true);

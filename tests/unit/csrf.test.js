@@ -79,4 +79,38 @@ describe('CSRF and Same-Origin protection helpers', () => {
     expect(assertSameOrigin(evilReq)?.status).toBe(403);
     expect(assertSameOrigin(nullOriginReq)?.status).toBe(403);
   });
+
+  it('pins NEXT_PUBLIC_APP_URL in production and ignores untrusted proxy headers unless opted in', () => {
+    const prodReq = new Request('https://alt-preview.workers.dev/api/v1/users', {
+      method: 'POST',
+      headers: {
+        origin: 'https://alt-preview.workers.dev',
+        host: 'alt-preview.workers.dev',
+        'x-forwarded-host': 'evil.example.org',
+        'x-forwarded-proto': 'https',
+      },
+    });
+
+    const prodEnv = {
+      ENVIRONMENT: 'production',
+      NEXT_PUBLIC_APP_URL: 'https://portal.apexcoaching.in',
+    };
+    expect(Array.from(getAllowedOrigins(prodReq, prodEnv))).toEqual(['https://portal.apexcoaching.in']);
+    expect(assertSameOrigin(prodReq, { workerEnv: prodEnv })?.status).toBe(403);
+
+    const forwardedReq = new Request('http://localhost:3000/api/v1/users', {
+      method: 'POST',
+      headers: {
+        origin: 'https://proxy.example.com',
+        'x-forwarded-host': 'proxy.example.com',
+        'x-forwarded-proto': 'https',
+      },
+    });
+    expect(assertSameOrigin(forwardedReq, { workerEnv: { ENVIRONMENT: 'development' } })?.status).toBe(403);
+    expect(
+      assertSameOrigin(forwardedReq, {
+        workerEnv: { ENVIRONMENT: 'development', TRUST_PROXY_HEADERS: 'true' },
+      })
+    ).toBeNull();
+  });
 });

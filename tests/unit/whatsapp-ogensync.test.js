@@ -94,6 +94,7 @@ describe('Transport by Ogensync WhatsApp provider adapter', () => {
 
     const providerRetry = createOgensyncWhatsAppProvider({
       apiKey: 'trn_live_test_key',
+      retryDelayMs: 0,
       fetchFn: transientFetch,
     });
 
@@ -159,5 +160,37 @@ describe('Transport by Ogensync WhatsApp provider adapter', () => {
 
     const mockProvider = createWhatsAppProvider({ WHATSAPP_PROVIDER: 'MOCK', ENVIRONMENT: 'test' });
     expect(mockProvider.name).toBe('MOCK');
+  });
+
+  it('rejects insecure/invalid baseUrls, disables redirects, and rejects non-JSON 200 HTML', async () => {
+    expect(() =>
+      createOgensyncWhatsAppProvider({
+        apiKey: 'trn_live_test_key',
+        baseUrl: 'http://transport.ogensync.com',
+        environment: 'production',
+      })
+    ).toThrow(/https/i);
+
+    expect(() =>
+      createOgensyncWhatsAppProvider({
+        apiKey: 'trn_live_test_key',
+        baseUrl: 'https://user:pass@transport.ogensync.com',
+      })
+    ).toThrow();
+
+    const htmlFetch = vi.fn().mockResolvedValueOnce(new Response('<html>OK</html>', { status: 200 }));
+    const provider = createOgensyncWhatsAppProvider({
+      apiKey: 'trn_live_test_key',
+      fetchFn: htmlFetch,
+    });
+    const res = await provider.sendOtp({
+      phoneNormalized: '+919876543210',
+      otpCode: '123456',
+      challengeId: 'chal-html-1',
+      expiryMinutes: 5,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errorCode).toBe('INVALID_PROVIDER_RESPONSE');
+    expect(htmlFetch.mock.calls[0][1].redirect).toBe('error');
   });
 });

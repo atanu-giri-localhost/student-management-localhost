@@ -1,6 +1,7 @@
 import { getClientIp, requireAuth } from '@/lib/auth/session';
+import { withApiHandler } from '@/lib/http/api-handler';
 import { assertSameOrigin } from '@/lib/http/csrf';
-import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
+import { jsonOk } from '@/lib/http/response';
 import { parseJsonBody } from '@/lib/validation/common';
 import {
   assertCanReadSettings,
@@ -9,79 +10,68 @@ import {
 import { updateInstituteSettingsSchema } from '@/modules/settings/settings.schemas';
 import {
   getInstituteSettingsService,
-  SettingsServiceError,
   updateInstituteSettingsService,
 } from '@/modules/settings/settings.service';
 
-export async function GET(request) {
-  const requestId = createRequestId(request);
+export const GET = withApiHandler(
+  async (request, _context, { requestId }) => {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) {
+      return auth.response;
+    }
 
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) {
-    return auth.response;
-  }
+    const forbidden = assertCanReadSettings(auth.session, requestId);
+    if (forbidden) {
+      return forbidden;
+    }
 
-  const forbidden = assertCanReadSettings(auth.session, requestId);
-  if (forbidden) {
-    return forbidden;
-  }
-
-  try {
     const result = await getInstituteSettingsService(auth.identityDb, auth.workerEnv);
     return jsonOk(result, { requestId });
-  } catch (err) {
-    if (err instanceof SettingsServiceError) {
-      return jsonError(err.code, err.message, { status: err.status, requestId });
+  },
+  {
+    fallbackCode: 'INTERNAL_ERROR',
+    fallbackMessage: 'Unable to load institute settings.',
+    fallbackStatus: 500,
+  }
+);
+
+export const PATCH = withApiHandler(
+  async (request, _context, { requestId }) => {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) {
+      return auth.response;
     }
-    return jsonError('INTERNAL_ERROR', 'Unable to load institute settings.', {
-      status: 500,
-      requestId,
-    });
-  }
-}
 
-export async function PATCH(request) {
-  const requestId = createRequestId(request);
+    const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+    if (csrfError) {
+      return csrfError;
+    }
 
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) {
-    return auth.response;
-  }
+    const forbidden = assertCanUpdateSettings(auth.session, requestId);
+    if (forbidden) {
+      return forbidden;
+    }
 
-  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
-  if (csrfError) {
-    return csrfError;
-  }
+    const parsed = await parseJsonBody(request, updateInstituteSettingsSchema, requestId);
+    if (!parsed.ok) {
+      return parsed.response;
+    }
 
-  const forbidden = assertCanUpdateSettings(auth.session, requestId);
-  if (forbidden) {
-    return forbidden;
-  }
-
-  const parsed = await parseJsonBody(request, updateInstituteSettingsSchema, requestId);
-  if (!parsed.ok) {
-    return parsed.response;
-  }
-
-  try {
     const result = await updateInstituteSettingsService(
       auth.identityDb,
       auth.workerEnv,
       auth.session,
       parsed.data,
       {
-        clientIp: getClientIp(request),
+        clientIp: getClientIp(request, auth.workerEnv),
         requestId,
       }
     );
     return jsonOk(result, { requestId });
-  } catch (err) {
-    if (err instanceof SettingsServiceError) {
-      return jsonError(err.code, err.message, { status: err.status, requestId });
-    }
-    return jsonError('INTERNAL_ERROR', 'Unable to update institute settings.', {
-      status: 500,
-      requestId,
-    });
+  },
+  {
+    fallbackCode: 'INTERNAL_ERROR',
+    fallbackMessage: 'Unable to update institute settings.',
+    fallbackStatus: 500,
   }
-}
+);

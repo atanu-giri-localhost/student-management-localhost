@@ -14,7 +14,7 @@ const WRANGLER_BIN = path.resolve(
 );
 
 export const DOMAIN_D1_SPECS = Object.freeze([
-  { key: 'IDENTITY', binding: D1_BINDINGS.IDENTITY, dbName: 'sms-d1-identity', seedFile: './tests/fixtures/d1/01_identity.sql', tables: 7 },
+  { key: 'IDENTITY', binding: D1_BINDINGS.IDENTITY, dbName: 'sms-d1-identity', seedFile: './tests/fixtures/d1/01_identity.sql', tables: 8 },
   { key: 'STUDENTS', binding: D1_BINDINGS.STUDENTS, dbName: 'sms-d1-students', seedFile: './tests/fixtures/d1/02_students.sql', tables: 6 },
   { key: 'ACADEMICS', binding: D1_BINDINGS.ACADEMICS, dbName: 'sms-d1-academics', seedFile: './tests/fixtures/d1/03_academics.sql', tables: 6 },
   { key: 'ATTENDANCE', binding: D1_BINDINGS.ATTENDANCE, dbName: 'sms-d1-attendance', seedFile: './tests/fixtures/d1/04_attendance.sql', tables: 7 },
@@ -144,6 +144,17 @@ async function prepareCachedTemplatePersistDir({ applyMigrations, applySeeds }) 
   } finally {
     fs.rmSync(lockDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Pre-warm the cached 8-D1 Wrangler template directory ahead of parallel test workers.
+ *
+ * @param {{ applyMigrations?: boolean, applySeeds?: boolean }} [options]
+ */
+export async function prewarmMultiD1Template(options = {}) {
+  const { applyMigrations = true, applySeeds = true } = options;
+  if (!applyMigrations) return null;
+  return await prepareCachedTemplatePersistDir({ applyMigrations, applySeeds });
 }
 
 /**

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hashOtp, hashSessionToken } from '@/lib/auth/crypto';
 import { hydrateUserProfiles } from '@/lib/auth/profile-hydration';
-import { requireAuth } from '@/lib/auth/session';
+import { requireAuth, getClientIp, shouldUseSecureCookie } from '@/lib/auth/session';
 import { D1_BINDINGS } from '@/lib/cloudflare/bindings';
 import { findActiveSessionByTokenHash } from '@/modules/auth/auth.repository';
 import { assertCanRevokeSessions } from '@/modules/auth/auth.permissions';
@@ -434,5 +434,175 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
 
     const listRes = await listUsersService(identityDb, { page: 1, pageSize: 25, search: '+919811122233' });
     expect(listRes.total).toBe(1);
+
+    // Escapes SQL LIKE wildcards (% and _) cleanly
+    const wildcardRes = await listUsersService(identityDb, { page: 1, pageSize: 25, search: '100%' });
+    expect(wildcardRes.total).toBe(0);
+
+    // Nonexistent user revoke returns 404
+    await expect(
+      revokeUserSessionsService(identityDb, {
+        actorSession: superAdminSession,
+        targetUserId: '00000000-0000-4000-8000-999999999999',
+        clientIp: '10.0.0.70',
+        requestId: 'req_rev_404',
+      })
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+  });
+
+  it('invalidates prior unconsumed OTPs, enforces verify IP sliding rate limit, and hardens session/role guards', async () => {
+    const phone = '+919999900088';
+    const t0 = new Date('2026-11-26T08:00:00.000Z');
+    const c1 = crypto.randomUUID();
+    const c2 = crypto.randomUUID();
+
+    // Seed an earlier unconsumed OTP #1 and then issue OTP #2 via requestOtpService after cooldown
+    await identityDb
+      .prepare(
+        `INSERT INTO otp_challenges (
+          id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
+          delivery_status, request_ip, provider_job_id, created_at
+        ) VALUES (?, ?, ?, ?, 0, NULL, 'DELIVERED', '10.0.0.80', 'job_1', ?)`
+      )
+      .bind(
+        c1,
+        phone,
+        await hashOtp(TEST_SECRET, c1, phone, '111111'),
+        new Date(t0.getTime() + 10 * 60_000).toISOString(),
+        t0.toISOString()
+      )
+      .run();
+
+    await requestOtpService(identityDb, testEnv, {
+      phoneNormalized: phone,
+      clientIp: '10.0.0.81',
+      nowDate: new Date(t0.getTime() + 65_000),
+    });
+
+    const oldChallenge = await identityDb
+      .prepare('SELECT consumed_at FROM otp_challenges WHERE id = ?')
+      .bind(c1)
+      .first();
+    expect(oldChallenge?.consumed_at).toBeTruthy();
+
+    // Verify per-IP sliding rate limit on verifyOtpService
+    await identityDb
+      .prepare(
+        `INSERT INTO otp_challenges (
+          id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
+          delivery_status, request_ip, provider_job_id, created_at
+        ) VALUES (?, ?, ?, ?, 0, NULL, 'DELIVERED', '10.0.0.82', 'job_2', ?)`
+      )
+      .bind(
+        c2,
+        phone,
+        await hashOtp(TEST_SECRET, c2, phone, '222222'),
+        new Date(t0.getTime() + 10 * 60_000).toISOString(),
+        new Date(t0.getTime() + 70_000).toISOString()
+      )
+      .run();
+
+    const customLimitEnv = { ...testEnv, OTP_VERIFY_MAX_PER_IP: '2', OTP_VERIFY_WINDOW_MINUTES: '15' };
+    for (let i = 0; i < 2; i++) {
+      await expect(
+        verifyOtpService(identityDb, customLimitEnv, {
+          phoneNormalized: phone,
+          otp: '000000',
+          userAgent: 'Vitest',
+          clientIp: '10.0.0.88',
+          nowDate: new Date(t0.getTime() + 75_000),
+        })
+      ).rejects.toMatchObject({ code: 'INVALID_OTP', status: 401 });
+    }
+    await expect(
+      verifyOtpService(identityDb, customLimitEnv, {
+        phoneNormalized: phone,
+        otp: '222222',
+        userAgent: 'Vitest',
+        clientIp: '10.0.0.88',
+        nowDate: new Date(t0.getTime() + 76_000),
+      })
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
+
+    // Prevent SUPER_ADMIN self-demotion and removing last active SUPER_ADMIN
+    const superAdminSession = { userId: '11000000-0000-4000-8000-000000000001', roles: ['SUPER_ADMIN'] };
+    await expect(
+      updateUserService(
+        identityDb,
+        superAdminSession,
+        '11000000-0000-4000-8000-000000000001',
+        { roles: ['COACHING_ADMIN'] },
+        { clientIp: '10.0.0.70', requestId: 'req_self_demote', workerEnv: testEnv }
+      )
+    ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+
+    // Unchanged roles preserves active session
+    const user2Token = 'unchanged_roles_session_token_12345';
+    await identityDb
+      .prepare(
+        `INSERT INTO sessions (id, user_id, token_hash, active_role, expires_at, revoked_at, user_agent, ip_address, created_at)
+         VALUES (?, ?, ?, 'COACHING_ADMIN', ?, NULL, 'Vitest', '10.0.0.70', ?)`
+      )
+      .bind(
+        crypto.randomUUID(),
+        '11000000-0000-4000-8000-000000000002',
+        await hashSessionToken(user2Token),
+        new Date(Date.now() + 86_400_000).toISOString(),
+        new Date().toISOString()
+      )
+      .run();
+    await updateUserService(
+      identityDb,
+      superAdminSession,
+      '11000000-0000-4000-8000-000000000002',
+      { roles: ['COACHING_ADMIN'] },
+      { clientIp: '10.0.0.70', requestId: 'req_same_roles', workerEnv: testEnv }
+    );
+    const sameRolesAuth = await requireAuth(
+      new Request('http://localhost:3000/api/v1/auth/session', {
+        headers: { cookie: `sms_session=${user2Token}` },
+      }),
+      { explicitEnv: testEnv }
+    );
+    expect(sameRolesAuth.ok).toBe(true);
+
+    // Invalid active_role fails closed with 401
+    const staleRoleToken = 'stale_active_role_session_token_12345';
+    await identityDb
+      .prepare(
+        `INSERT INTO sessions (id, user_id, token_hash, active_role, expires_at, revoked_at, user_agent, ip_address, created_at)
+         VALUES (?, ?, ?, 'TEACHER', ?, NULL, 'Vitest', '10.0.0.70', ?)`
+      )
+      .bind(
+        crypto.randomUUID(),
+        '11000000-0000-4000-8000-000000000002',
+        await hashSessionToken(staleRoleToken),
+        new Date(Date.now() + 86_400_000).toISOString(),
+        new Date().toISOString()
+      )
+      .run();
+    const staleAuth = await requireAuth(
+      new Request('http://localhost:3000/api/v1/auth/session', {
+        headers: { cookie: `sms_session=${staleRoleToken}` },
+      }),
+      { explicitEnv: testEnv }
+    );
+    expect(staleAuth.ok).toBe(false);
+    expect(staleAuth.response.status).toBe(401);
+
+    // getClientIp and shouldUseSecureCookie hardening
+    const spoofReq = new Request('http://localhost:3000/api/v1/auth/otp/request', {
+      headers: { 'x-forwarded-for': '203.0.113.5' },
+    });
+    expect(getClientIp(spoofReq)).toBeNull();
+    expect(getClientIp(spoofReq, { TRUST_PROXY_HEADERS: 'true' })).toBe('203.0.113.5');
+    expect(
+      getClientIp(
+        new Request('http://localhost:3000/api/v1/auth/otp/request', {
+          headers: { 'cf-connecting-ip': '198.51.100.9', 'x-forwarded-for': '203.0.113.5' },
+        })
+      )
+    ).toBe('198.51.100.9');
+    expect(shouldUseSecureCookie({ ENVIRONMENT: 'PRODUCTION', COOKIE_SECURE: 'false' })).toBe(true);
   });
 });
