@@ -194,12 +194,12 @@ describe('Transport by Ogensync WhatsApp provider adapter', () => {
     expect(htmlFetch.mock.calls[0][1].redirect).toBe('manual');
   });
 
-  it('maps AbortSignal timeout failures to PROVIDER_TIMEOUT', async () => {
+  it('maps AbortSignal timeout and network failures to unknown without retrying (OpenAPI invariant)', async () => {
     const timeoutError = new Error('The operation was aborted due to timeout');
     timeoutError.name = 'TimeoutError';
     const timeoutFetch = vi.fn().mockRejectedValue(timeoutError);
     const provider = createOgensyncWhatsAppProvider({
-      apiKey: 'trn_live_test_key',
+      apiKey: 'Bearer trn_live_test_key',
       fetchFn: timeoutFetch,
     });
     const res = await provider.sendOtp({
@@ -214,6 +214,79 @@ describe('Transport by Ogensync WhatsApp provider adapter', () => {
       status: 'unknown',
       errorCode: 'PROVIDER_TIMEOUT',
     });
-    expect(timeoutFetch).toHaveBeenCalledTimes(2);
+    expect(timeoutFetch).toHaveBeenCalledTimes(1);
+    expect(timeoutFetch.mock.calls[0][1].headers.Authorization).toBe('Bearer trn_live_test_key');
+
+    const networkFetch = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
+    const netProvider = createOgensyncWhatsAppProvider({
+      apiKey: 'trn_live_test_key',
+      fetchFn: networkFetch,
+    });
+    const netRes = await netProvider.sendOtp({
+      phoneNormalized: '+919876543210',
+      otpCode: '123456',
+      challengeId: 'chal-net-1',
+      expiryMinutes: 5,
+    });
+    expect(netRes).toEqual({
+      ok: false,
+      providerJobId: null,
+      status: 'unknown',
+      errorCode: 'NETWORK_OR_TIMEOUT_ERROR',
+    });
+    expect(networkFetch).toHaveBeenCalledTimes(1);
+
+    const redirectFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('', { status: 302, headers: { Location: 'https://evil.example' } }));
+    const redirectProvider = createOgensyncWhatsAppProvider({
+      apiKey: 'trn_live_test_key',
+      fetchFn: redirectFetch,
+    });
+    const redirectRes = await redirectProvider.sendOtp({
+      phoneNormalized: '+919876543210',
+      otpCode: '123456',
+      challengeId: 'chal-302-1',
+      expiryMinutes: 5,
+    });
+    expect(redirectRes).toEqual({
+      ok: false,
+      providerJobId: null,
+      status: 'failed',
+      errorCode: 'HTTP_REDIRECT',
+      httpStatus: 302,
+    });
+    expect(redirectFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports GET /v1/messages/{id} status lookup with redirect: manual', async () => {
+    const statusFetch = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          jobId: 'job_status_123',
+          status: 'sent',
+          chargePaise: 80,
+          refundedPaise: 0,
+        }),
+        { status: 200 }
+      )
+    );
+    const provider = createOgensyncWhatsAppProvider({
+      apiKey: 'trn_live_test_key',
+      fetchFn: statusFetch,
+    });
+    const statusRes = await provider.getMessageStatus('job_status_123');
+    expect(statusRes).toEqual({
+      ok: true,
+      jobId: 'job_status_123',
+      status: 'sent',
+      chargePaise: 80,
+      refundedPaise: 0,
+      httpStatus: 200,
+    });
+    expect(statusFetch).toHaveBeenCalledWith(
+      'https://transport.ogensync.com/v1/messages/job_status_123',
+      expect.objectContaining({ method: 'GET', redirect: 'manual' })
+    );
   });
 });

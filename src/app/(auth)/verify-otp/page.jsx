@@ -46,6 +46,19 @@ function VerifyOtpContent() {
 
   function handleDigitChange(index, rawValue) {
     const cleaned = rawValue.replace(/\D/g, '');
+    const prevDigit = digits[index];
+
+    if (cleaned.length === 2 && prevDigit && cleaned.includes(prevDigit)) {
+      const typedDigit = cleaned[0] === prevDigit ? cleaned[1] : cleaned[0];
+      const next = [...digits];
+      next[index] = typedDigit;
+      setDigits(next);
+      if (index < 5) {
+        inputRefs.current[index + 1]?.focus();
+      }
+      return;
+    }
+
     if (cleaned.length > 1) {
       const pasted = cleaned.slice(0, 6).split('');
       const next = ['', '', '', '', '', ''];
@@ -143,7 +156,12 @@ function VerifyOtpContent() {
       const payload = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setErrorMsg(payload?.error?.message || 'Please wait before requesting another code.');
+        setErrorMsg(
+          payload?.error?.message ||
+            (response.status >= 500
+              ? 'WhatsApp OTP delivery is temporarily unavailable. Please try again in a few moments.'
+              : 'Please wait before requesting another code.')
+        );
         return;
       }
 

@@ -85,17 +85,17 @@ bucket_name = "sms-coaching-uploads"
 # RUNTIME VARIABLES
 # ==========================================
 [vars]
-ENVIRONMENT = "development" # Set "production" for production deploy
+ENVIRONMENT = "production" # Override to "development" in .dev.vars for local previews
 APP_NAME = "Shri Ramkrishna Bhaban SMS"
 DEFAULT_ACADEMIC_SESSION = "2026-2027"
 DEFAULT_DUE_DAY_OF_MONTH = 10
-WHATSAPP_PROVIDER = "MOCK" # META, TWILIO, or MOCK
+WHATSAPP_PROVIDER = "OGENSYNC" # "OGENSYNC" in production, "MOCK" in local dev/CI
+OGENSYNC_BASE_URL = "https://transport.ogensync.com"
 
 # Non-committed production secrets managed via `npx wrangler secret put`:
 # - SESSION_SECRET
-# - WHATSAPP_API_KEY
-# - WHATSAPP_PHONE_NUMBER_ID
-# - WHATSAPP_TEMPLATE_NAME
+# - WHATSAPP_API_KEY (Ogensync token with messages:send scope; upstream session + INR wallet must be active on Ogensync)
+# Legacy Meta/Cloud API secrets (WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TEMPLATE_NAME) are unused by Ogensync.
 ```
 
 ### Supporting Root Tooling Configuration
@@ -149,12 +149,17 @@ D1_DATABASE_NAME="sms-coaching-d1"
 # ==========================================
 # WORKER PREVIEW SECRETS (.dev.vars)
 # ==========================================
+ENVIRONMENT=development
 SESSION_SECRET=dev_session_secret_at_least_32_characters_long_for_signing
 COOKIE_SECURE=false
 WHATSAPP_PROVIDER=MOCK
 OGENSYNC_BASE_URL=https://transport.ogensync.com
 WHATSAPP_API_KEY=mock_whatsapp_key
 ```
+
+> **Production Rollout & Ogensync Prerequisites:**
+> 1. **Apply D1 migrations before deploying Worker code** (`CONFIRM_REMOTE_D1_MIGRATE=true npm run db:migrate:prod`) so identity tables such as `auth_rate_limits` (`migrations/identity/0006_security_and_indexes.sql`) exist before live traffic hits `/api/v1/auth/otp/verify`.
+> 2. **Verify Ogensync connectivity externally:** Ensure `WHATSAPP_API_KEY` has `messages:send` scope, the Ogensync WhatsApp channel is connected (not `WHATSAPP_NOT_READY`), and your Ogensync INR wallet has balance (`402 INSUFFICIENT_WALLET_BALANCE` otherwise).
 
 ---
 

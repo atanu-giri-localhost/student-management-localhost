@@ -188,7 +188,12 @@ function LoginFormContent() {
       const payload = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setErrorMsg(payload?.error?.message || 'Unable to send WhatsApp OTP. Please try again.');
+        setErrorMsg(
+          payload?.error?.message ||
+            (response.status >= 500
+              ? 'WhatsApp OTP delivery is temporarily unavailable. Please try again in a few moments.'
+              : 'Unable to send WhatsApp OTP. Please try again.')
+        );
         return;
       }
 

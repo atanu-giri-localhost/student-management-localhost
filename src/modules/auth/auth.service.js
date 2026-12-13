@@ -16,9 +16,11 @@ import { resolveRoleForPortal, sortRolesCanonically } from '@/lib/portals';
 import { createWhatsAppProvider, readConfigString } from '@/lib/whatsapp/provider';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
+  completeOtpChallengeOutcome,
   consumeIpRateLimitAttempt,
   consumeOtpAndCreateSessionBatch,
   countRecentOtpRequestsByIp,
+  deleteOtpChallengeById,
   findActiveSessionByTokenHash,
   findLatestOtpChallengeByPhone,
   findLatestPendingOtpChallengeByPhone,
@@ -38,6 +40,23 @@ import {
 
 const GENERIC_OTP_RESPONSE_MESSAGE =
   'If the phone number is registered, an OTP has been dispatched via WhatsApp.';
+
+const TENANT_OUTAGE_ERROR_CODES = new Set([
+  'WHATSAPP_NOT_READY',
+  'AUTHENTICATION_REQUIRED',
+  'INSUFFICIENT_WALLET_BALANCE',
+  'HTTP_REDIRECT',
+  'INVALID_PROVIDER_RESPONSE',
+  'PROVIDER_REQUEST_FAILED',
+]);
+
+function isRecipientRejectionFailure(delivery) {
+  if (!delivery || TENANT_OUTAGE_ERROR_CODES.has(delivery.errorCode)) {
+    return false;
+  }
+  const status = Number(delivery.httpStatus ?? 0);
+  return status === 400 || status === 404 || status === 410 || status === 422;
+}
 
 function parsePositiveInt(rawValue, fallback) {
   const parsed = Number.parseInt(String(rawValue ?? ''), 10);
@@ -86,6 +105,26 @@ export async function requestOtpService(db, workerEnv, { phoneNormalized, client
       'RATE_LIMIT_CONTEXT_MISSING',
       'Client network identity could not be verified.',
       400
+    );
+  }
+
+  // 0. Validate WhatsApp provider config uniformly before any user lookup or D1 write.
+  let whatsapp;
+  try {
+    whatsapp = createWhatsAppProvider(workerEnv);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'ERROR',
+        event: 'WHATSAPP_PROVIDER_CONFIG_ERROR',
+        errorName: error?.name ?? 'Error',
+        message: String(error?.message || 'WhatsApp provider configuration error').slice(0, 200),
+      })
+    );
+    throw new AuthServiceError(
+      'WHATSAPP_PROVIDER_UNAVAILABLE',
+      'WhatsApp OTP delivery service is temporarily unavailable. Please contact your administrator.',
+      503
     );
   }
 
@@ -164,33 +203,14 @@ export async function requestOtpService(db, workerEnv, { phoneNormalized, client
   // 4. Only dispatch to external WhatsApp provider when an active user exists.
   const user = await findUserForAuthByPhone(db, phoneNormalized);
   if (user && user.is_active === 1) {
+    let delivery = null;
     try {
-      const whatsapp = createWhatsAppProvider(workerEnv);
-      const delivery = await whatsapp.sendOtp({
+      delivery = await whatsapp.sendOtp({
         phoneNormalized,
         otpCode,
         challengeId,
         expiryMinutes,
       });
-
-      if (!delivery.ok) {
-        console.warn(
-          JSON.stringify({
-            level: 'WARN',
-            event: 'WHATSAPP_OTP_DELIVERY_FAILED',
-            challengeId,
-            errorCode: delivery.errorCode ?? 'DELIVERY_FAILED',
-            httpStatus: delivery.httpStatus ?? null,
-          })
-        );
-      }
-
-      await updateOtpChallengeDelivery(
-        db,
-        challengeId,
-        delivery.ok ? 'DELIVERED' : 'FAILED',
-        delivery.providerJobId ?? null
-      );
     } catch (error) {
       console.error(
         JSON.stringify({
@@ -201,13 +221,70 @@ export async function requestOtpService(db, workerEnv, { phoneNormalized, client
           message: String(error?.message || 'WhatsApp dispatch error').slice(0, 200),
         })
       );
-      await updateOtpChallengeDelivery(db, challengeId, 'FAILED', null);
+      await deleteOtpChallengeById(db, challengeId);
+      throw new AuthServiceError(
+        'WHATSAPP_PROVIDER_UNAVAILABLE',
+        'WhatsApp OTP delivery is temporarily unavailable. Please try again in a few moments.',
+        503
+      );
+    }
+
+    if (delivery?.ok) {
+      await completeOtpChallengeOutcome(db, {
+        challengeId,
+        phoneNormalized,
+        deliveryStatus: 'DELIVERED',
+        providerJobId: delivery.providerJobId ?? null,
+        nowIso: currentIso,
+      });
+    } else {
+      console.warn(
+        JSON.stringify({
+          level: 'WARN',
+          event: 'WHATSAPP_OTP_DELIVERY_FAILED',
+          challengeId,
+          errorCode: delivery?.errorCode ?? 'DELIVERY_FAILED',
+          httpStatus: delivery?.httpStatus ?? null,
+        })
+      );
+
+      if (isRecipientRejectionFailure(delivery)) {
+        await completeOtpChallengeOutcome(db, {
+          challengeId,
+          phoneNormalized,
+          deliveryStatus: 'FAILED',
+          providerJobId: null,
+          nowIso: currentIso,
+        });
+      } else if (delivery?.status === 'unknown') {
+        // Unknown outcome (e.g., 12s timeout after POST): keep record for delayed arrival verification,
+        // avoid invalidating earlier unconsumed challenges, and surface 503 instead of a fake 200.
+        await updateOtpChallengeDelivery(db, challengeId, 'FAILED', null);
+        throw new AuthServiceError(
+          'WHATSAPP_PROVIDER_UNAVAILABLE',
+          'WhatsApp OTP delivery timed out. Please wait a moment or try requesting again.',
+          503
+        );
+      } else {
+        await deleteOtpChallengeById(db, challengeId);
+        throw new AuthServiceError(
+          'WHATSAPP_PROVIDER_UNAVAILABLE',
+          'WhatsApp OTP delivery is temporarily unavailable. Please try again in a few moments.',
+          503
+        );
+      }
     }
   } else {
-    await updateOtpChallengeDelivery(db, challengeId, 'FAILED', null);
+    await completeOtpChallengeOutcome(db, {
+      challengeId,
+      phoneNormalized,
+      deliveryStatus: 'FAILED',
+      providerJobId: null,
+      nowIso: currentIso,
+    });
   }
 
-  // Always return identical payload regardless of phone registration status.
+  // Always return identical payload for healthy or non-existent user outcomes.
   return {
     message: GENERIC_OTP_RESPONSE_MESSAGE,
     cooldownSeconds,
@@ -333,7 +410,10 @@ export async function verifyOtpService(
     },
   });
 
-  if (batchResults?.[0]?.meta?.changes !== 1) {
+  if (
+    Number(batchResults?.[0]?.meta?.changes ?? 0) !== 1 ||
+    Number(batchResults?.[1]?.meta?.changes ?? 0) !== 1
+  ) {
     await revokeSessionById(db, sessionId, nowIso(nowDate));
     throw new AuthServiceError('INVALID_OTP', 'Invalid or expired verification code.', 401);
   }

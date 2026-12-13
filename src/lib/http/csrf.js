@@ -28,6 +28,21 @@ export function parseOrigin(value) {
   }
 }
 
+function extractHostnameFromHostHeader(hostHeaderValue) {
+  if (!hostHeaderValue || typeof hostHeaderValue !== 'string') {
+    return null;
+  }
+  const trimmed = hostHeaderValue.trim();
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    return new URL(`http://${trimmed}`).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Build the set of trusted same-origin origins for the current request and Worker env.
  * In production, when `NEXT_PUBLIC_APP_URL` is configured, strictly pin to its origin.
@@ -52,16 +67,16 @@ export function getAllowedOrigins(request, workerEnv = {}) {
   const isLoopbackRequest = (() => {
     const hostnames = [];
     try {
-      hostnames.push(new URL(request?.url).hostname);
+      hostnames.push(new URL(request?.url).hostname.toLowerCase());
     } catch {
       // Ignore malformed request URL; fall through to Host header check.
     }
-    const hostHeader = request?.headers?.get('host')?.split(':')[0];
-    if (hostHeader) {
-      hostnames.push(hostHeader);
+    const hostHeaderHostname = extractHostnameFromHostHeader(request?.headers?.get('host'));
+    if (hostHeaderHostname) {
+      hostnames.push(hostHeaderHostname);
     }
     return hostnames.some((hostname) =>
-      ['localhost', '127.0.0.1', '::1'].includes(String(hostname).toLowerCase())
+      ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname)
     );
   })();
 

@@ -68,7 +68,7 @@ export async function findLatestPendingOtpChallengeByPhone(db, phoneNormalized) 
 
 /**
  * Atomically insert a newly created OTP challenge while enforcing per-IP hourly and
- * per-phone cooldown limits in SQL, and invalidate any prior unconsumed OTPs for the phone.
+ * per-phone cooldown limits in SQL. Prior unconsumed OTPs are invalidated once delivery completes.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
  * @param {{
@@ -90,7 +90,7 @@ export async function insertOtpChallenge(db, challenge) {
   const maxPerHourIp = challenge.maxPerHourIp ?? 5;
   const requestIp = challenge.requestIp ?? null;
 
-  const insertStmt = db
+  return await db
     .prepare(
       `INSERT INTO otp_challenges (
         id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
@@ -123,21 +123,63 @@ export async function insertOtpChallenge(db, challenge) {
       maxPerHourIp,
       challenge.phoneNormalized,
       cooldownSinceIso
-    );
-
-  const invalidatePriorStmt = db
-    .prepare(
-      `UPDATE otp_challenges
-       SET consumed_at = ?
-       WHERE phone_normalized = ?
-         AND id != ?
-         AND consumed_at IS NULL
-         AND changes() = 1`
     )
-    .bind(challenge.createdAt, challenge.phoneNormalized, challenge.id);
+    .run();
+}
 
-  const [insertRes] = await db.batch([insertStmt, invalidatePriorStmt]);
-  return insertRes;
+/**
+ * Atomically update challenge delivery outcome and invalidate prior unconsumed OTPs for the phone.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {{
+ *   challengeId: string,
+ *   phoneNormalized: string,
+ *   deliveryStatus: 'DELIVERED' | 'FAILED',
+ *   providerJobId: string | null,
+ *   nowIso: string,
+ * }} params
+ */
+export async function completeOtpChallengeOutcome(
+  db,
+  { challengeId, phoneNormalized, deliveryStatus, providerJobId, nowIso: completedAtIso }
+) {
+  return await db.batch([
+    db
+      .prepare(
+        `UPDATE otp_challenges
+         SET delivery_status = ?, provider_job_id = ?
+         WHERE id = ?`
+      )
+      .bind(deliveryStatus, providerJobId ?? null, challengeId),
+    db
+      .prepare(
+        `UPDATE otp_challenges
+         SET consumed_at = ?
+         WHERE phone_normalized = ?
+           AND id != ?
+           AND consumed_at IS NULL`
+      )
+      .bind(completedAtIso, phoneNormalized, challengeId),
+  ]);
+}
+
+/**
+ * Remove an unsent pending OTP challenge after a confirmed upstream provider outage so
+ * the caller's cooldown and hourly IP limit are not burned when nothing was dispatched.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {string} challengeId
+ */
+export async function deleteOtpChallengeById(db, challengeId) {
+  return await db
+    .prepare(
+      `DELETE FROM otp_challenges
+       WHERE id = ?
+         AND delivery_status = 'PENDING'
+         AND consumed_at IS NULL`
+    )
+    .bind(challengeId)
+    .run();
 }
 
 /**

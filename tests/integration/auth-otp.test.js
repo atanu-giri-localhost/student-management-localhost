@@ -605,4 +605,151 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
     ).toBe('198.51.100.9');
     expect(shouldUseSecureCookie({ ENVIRONMENT: 'PRODUCTION', COOKIE_SECURE: 'false' })).toBe(true);
   });
+
+  it('surfaces honest 503 WHATSAPP_PROVIDER_UNAVAILABLE without burning limits or prior OTPs on Ogensync outages', async () => {
+    const outageEnv = {
+      ...testEnv,
+      WHATSAPP_PROVIDER: 'OGENSYNC',
+      WHATSAPP_API_KEY: 'trn_live_outage_test',
+      OGENSYNC_BASE_URL: 'https://transport.ogensync.com',
+    };
+
+    // 1. Missing API key fails uniformly at config check (zero DB inserts or upstream fetches)
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      await expect(
+        requestOtpService(
+          identityDb,
+          { ...testEnv, WHATSAPP_PROVIDER: 'OGENSYNC', WHATSAPP_API_KEY: '' },
+          { phoneNormalized: '+919876500002', clientIp: '10.0.1.10' }
+        )
+      ).rejects.toMatchObject({ code: 'WHATSAPP_PROVIDER_UNAVAILABLE', status: 503 });
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // Seed an active prior unconsumed OTP for +919876500002 (Teacher Two, active in fixture)
+      const existingChallengeId = crypto.randomUUID();
+      const priorTime = new Date('2026-11-26T12:00:00.000Z');
+      await identityDb
+        .prepare(
+          `INSERT INTO otp_challenges (
+            id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
+            delivery_status, request_ip, provider_job_id, created_at
+          ) VALUES (?, ?, ?, ?, 0, NULL, 'DELIVERED', '10.0.1.11', 'job_prev', ?)`
+        )
+        .bind(
+          existingChallengeId,
+          '+919876500002',
+          await hashOtp(TEST_SECRET, existingChallengeId, '+919876500002', '778899'),
+          new Date(priorTime.getTime() + 10 * 60_000).toISOString(),
+          priorTime.toISOString()
+        )
+        .run();
+
+      // 2. Ogensync 503 WHATSAPP_NOT_READY (across retry) throws 503, removes unsent challenge, preserves prior OTP & IP quota
+      fetchSpy
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ error: { code: 'WHATSAPP_NOT_READY', message: 'Not ready' } }), {
+            status: 503,
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ error: { code: 'WHATSAPP_NOT_READY', message: 'Still not ready' } }), {
+            status: 503,
+          })
+        );
+
+      await expect(
+        requestOtpService(identityDb, outageEnv, {
+          phoneNormalized: '+919876500002',
+          clientIp: '10.0.1.12',
+          nowDate: new Date(priorTime.getTime() + 70_000),
+        })
+      ).rejects.toMatchObject({ code: 'WHATSAPP_PROVIDER_UNAVAILABLE', status: 503 });
+
+      const priorAfterOutage = await identityDb
+        .prepare('SELECT consumed_at FROM otp_challenges WHERE id = ?')
+        .bind(existingChallengeId)
+        .first();
+      expect(priorAfterOutage?.consumed_at).toBeNull();
+
+      const burnedQuota = await identityDb
+        .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE request_ip = ?')
+        .bind('10.0.1.12')
+        .first();
+      expect(Number(burnedQuota?.cnt ?? 0)).toBe(0);
+
+      // 3. Recipient-level 422 failure keeps generic 200 anti-enumeration response
+      fetchSpy.mockReset();
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'Invalid phone' } }), {
+          status: 422,
+        })
+      );
+      const recipientRejectRes = await requestOtpService(identityDb, outageEnv, {
+        phoneNormalized: '+919876500002',
+        clientIp: '10.0.1.12',
+        nowDate: new Date(priorTime.getTime() + 80_000),
+      });
+      expect(recipientRejectRes.cooldownSeconds).toBe(60);
+
+      // 4. TimeoutError throws 503 (never swallows as 200) and does NOT retry
+      fetchSpy.mockReset();
+      const timeoutErr = new Error('Timed out');
+      timeoutErr.name = 'TimeoutError';
+      fetchSpy.mockRejectedValue(timeoutErr);
+      await expect(
+        requestOtpService(identityDb, outageEnv, {
+          phoneNormalized: '+919876500002',
+          clientIp: '10.0.1.13',
+          nowDate: new Date(priorTime.getTime() + 150_000),
+        })
+      ).rejects.toMatchObject({ code: 'WHATSAPP_PROVIDER_UNAVAILABLE', status: 503 });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('fails closed in verifyOtpService when session insert row count is not 1', async () => {
+    const phone = '+919876500002';
+    const issuedAt = new Date('2026-11-26T14:00:00.000Z');
+    const cId = crypto.randomUUID();
+    await identityDb
+      .prepare(
+        `INSERT INTO otp_challenges (
+          id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
+          delivery_status, request_ip, provider_job_id, created_at
+        ) VALUES (?, ?, ?, ?, 0, NULL, 'DELIVERED', '10.0.1.20', 'job_verify_guard', ?)`
+      )
+      .bind(
+        cId,
+        phone,
+        await hashOtp(TEST_SECRET, cId, phone, '334455'),
+        new Date(issuedAt.getTime() + 10 * 60_000).toISOString(),
+        issuedAt.toISOString()
+      )
+      .run();
+
+    // Delegate D1 wrapper around RPC proxy so batch() returns statement[1] with meta.changes = 0
+    const batchMock = vi.fn().mockResolvedValueOnce([
+      { success: true, meta: { changes: 1 } },
+      { success: true, meta: { changes: 0 } },
+      { success: true, meta: { changes: 0 } },
+    ]);
+    const wrappedIdentityDb = {
+      prepare: (sql) => identityDb.prepare(sql),
+      batch: batchMock,
+    };
+
+    await expect(
+      verifyOtpService(wrappedIdentityDb, testEnv, {
+        phoneNormalized: phone,
+        otp: '334455',
+        userAgent: 'Vitest',
+        clientIp: '10.0.1.20',
+        nowDate: new Date(issuedAt.getTime() + 10_000),
+      })
+    ).rejects.toMatchObject({ code: 'INVALID_OTP', status: 401 });
+    expect(batchMock).toHaveBeenCalledTimes(1);
+  });
 });

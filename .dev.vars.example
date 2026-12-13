@@ -3,6 +3,8 @@
 # Copy to .dev.vars for local Wrangler/Miniflare Worker previews (never commit)
 # ==============================================================================
 
+# Set ENVIRONMENT=development locally so wrangler.toml production [vars] do not block MOCK mode or force Secure cookies on HTTP.
+ENVIRONMENT=development
 SESSION_SECRET=dev_session_secret_at_least_32_characters_long_for_signing
 COOKIE_SECURE=false
 # Use MOCK in local tests, or OGENSYNC with your live API key from https://transport.ogensync.com

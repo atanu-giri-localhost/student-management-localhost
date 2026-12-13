@@ -128,5 +128,14 @@ describe('CSRF and Same-Origin protection helpers', () => {
       NEXT_PUBLIC_APP_URL: 'https://portal.apexcoaching.in',
     };
     expect(assertSameOrigin(localReq, { workerEnv: prodEnv })).toBeNull();
+
+    const ipv6LocalReq = new Request('http://[::1]:5173/api/v1/auth/otp/request', {
+      method: 'POST',
+      headers: {
+        origin: 'http://[::1]:5173',
+        host: '[::1]:5173',
+      },
+    });
+    expect(assertSameOrigin(ipv6LocalReq, { workerEnv: prodEnv })).toBeNull();
   });
 });

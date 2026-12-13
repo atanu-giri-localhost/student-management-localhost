@@ -4,7 +4,8 @@
  *
  * Security & Billing Invariants:
  * - Always sends Idempotency-Key: sms-otp-<challengeId> (8-128 chars, ^[A-Za-z0-9._:-]+$).
- * - Never creates a new Idempotency-Key when retrying network/429/503 failures.
+ * - Never creates a new Idempotency-Key when retrying deterministic 429/503 failures.
+ * - Never retries unknown outcomes (timeouts or network errors) per RelayWA OpenAPI v1.2.0.
  * - Enforces HTTPS (localhost HTTP allowed outside production), rejects baseUrl credentials/paths,
  *   and disables HTTP redirects (`redirect: 'manual'`; 3xx treated as failure) so Bearer keys cannot leak.
  * - Never logs bearer API keys or plaintext OTP codes.
@@ -12,7 +13,7 @@
 
 const DEFAULT_OGENSYNC_BASE_URL = 'https://transport.ogensync.com';
 const SAFE_IDEMPOTENCY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
-const REQUEST_TIMEOUT_MS = 20_000;
+const REQUEST_TIMEOUT_MS = 12_000;
 const DEFAULT_RETRY_DELAY_MS = 150;
 const MAX_RETRY_DELAY_MS = 2_000;
 const LOCALHOST_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -103,18 +104,23 @@ export function buildIdempotencyKey(challengeId) {
  * }} config
  */
 export function createOgensyncWhatsAppProvider(config) {
-  if (!config?.apiKey || typeof config.apiKey !== 'string' || !config.apiKey.trim()) {
+  const normalizedApiKey =
+    typeof config?.apiKey === 'string'
+      ? config.apiKey.trim().replace(/^Bearer\s+/i, '').trim()
+      : '';
+  if (!normalizedApiKey) {
     throw new Error('Ogensync WhatsApp provider requires WHATSAPP_API_KEY.');
   }
 
   const baseUrl = validateOgensyncBaseUrl(config.baseUrl, config.environment);
-  const apiKey = config.apiKey.trim();
+  const apiKey = normalizedApiKey;
   const instituteName = config.instituteName || 'Shri Ramkrishna Bhaban';
   const fetchFn = config.fetchFn || fetch;
 
   /**
    * Execute a single POST /v1/messages call with fixed Idempotency-Key.
-   * Retries at most once on transient 429/503/network error using the exact same key.
+   * Retries at most once on deterministic HTTP 429/503 using the exact same key;
+   * never automatically retries unknown outcomes (timeouts / transport failures).
    *
    * @param {{ phoneNormalized: string, otpCode: string, challengeId: string, expiryMinutes: number }} params
    * @returns {Promise<{ ok: boolean, providerJobId: string | null, status: string, chargePaise?: number, replayed?: boolean, errorCode?: string, httpStatus?: number }>}
@@ -152,6 +158,16 @@ export function createOgensyncWhatsAppProvider(config) {
 
         retryAfterHeader = response?.headers?.get?.('retry-after') ?? null;
 
+        if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+          return {
+            ok: false,
+            providerJobId: null,
+            status: 'failed',
+            errorCode: 'HTTP_REDIRECT',
+            httpStatus: response.status || 302,
+          };
+        }
+
         let parsedBody = null;
         try {
           parsedBody = await response.json();
@@ -187,7 +203,7 @@ export function createOgensyncWhatsAppProvider(config) {
           httpStatus: response.status,
         };
 
-        // Retry once ONLY on transient 429 or 503 with the exact same Idempotency-Key.
+        // Retry once ONLY on deterministic 429 or 503 with the exact same Idempotency-Key.
         const isTransient = response.status === 429 || response.status === 503;
         if (!isTransient || attempt === maxAttempts) {
           return lastResult;
@@ -196,15 +212,13 @@ export function createOgensyncWhatsAppProvider(config) {
         const isTimeout =
           error?.name === 'TimeoutError' ||
           (error?.cause?.name === 'TimeoutError' && /timeout|timed out/i.test(String(error?.cause?.message ?? '')));
-        lastResult = {
+        // Per RelayWA OpenAPI v1.2.0: never automatically resend unknown outcomes.
+        return {
           ok: false,
           providerJobId: null,
           status: 'unknown',
           errorCode: isTimeout ? 'PROVIDER_TIMEOUT' : 'NETWORK_OR_TIMEOUT_ERROR',
         };
-        if (attempt === maxAttempts) {
-          return lastResult;
-        }
       }
 
       const delayMs = computeRetryDelayMs(retryAfterHeader, config.retryDelayMs);
@@ -251,9 +265,68 @@ export function createOgensyncWhatsAppProvider(config) {
     }
   }
 
+  /**
+   * Look up message job status (`GET /v1/messages/{id}`) without triggering retries or charges.
+   *
+   * @param {string} jobId
+   */
+  async function getMessageStatus(jobId) {
+    if (!jobId || typeof jobId !== 'string' || !jobId.trim()) {
+      throw new RangeError('jobId is required to query Ogensync message status.');
+    }
+    try {
+      const response = await fetchFn(`${baseUrl}/v1/messages/${encodeURIComponent(jobId.trim())}`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+        return {
+          ok: false,
+          jobId: jobId.trim(),
+          status: 'unknown',
+          errorCode: 'HTTP_REDIRECT',
+          httpStatus: response.status || 302,
+        };
+      }
+      const parsedBody = await response.json().catch(() => null);
+      if (!response.ok || !parsedBody || typeof parsedBody !== 'object') {
+        return {
+          ok: false,
+          jobId: jobId.trim(),
+          status: 'failed',
+          errorCode: parsedBody?.error?.code || `HTTP_${response.status}`,
+          httpStatus: response.status,
+        };
+      }
+      return {
+        ok: true,
+        jobId: parsedBody.jobId ?? jobId.trim(),
+        status: parsedBody.status ?? 'unknown',
+        chargePaise: typeof parsedBody.chargePaise === 'number' ? parsedBody.chargePaise : undefined,
+        refundedPaise: typeof parsedBody.refundedPaise === 'number' ? parsedBody.refundedPaise : undefined,
+        httpStatus: response.status,
+      };
+    } catch (error) {
+      const isTimeout =
+        error?.name === 'TimeoutError' ||
+        (error?.cause?.name === 'TimeoutError' && /timeout|timed out/i.test(String(error?.cause?.message ?? '')));
+      return {
+        ok: false,
+        jobId: jobId.trim(),
+        status: 'unknown',
+        errorCode: isTimeout ? 'PROVIDER_TIMEOUT' : 'NETWORK_OR_TIMEOUT_ERROR',
+      };
+    }
+  }
+
   return {
     name: 'OGENSYNC',
     sendOtp,
     checkSessionStatus,
+    getMessageStatus,
   };
 }
