@@ -7,9 +7,22 @@ import {
 } from '@/modules/teachers/teachers.permissions';
 
 /**
+ * Resolve effective roles respecting single-portal `session.activeRole` when set.
+ *
+ * @param {{ activeRole?: string | null, roles?: string[] } | null | undefined} session
+ * @returns {string[]}
+ */
+export function getEffectiveRoles(session) {
+  if (session?.activeRole) {
+    return [session.activeRole];
+  }
+  return Array.isArray(session?.roles) ? session.roles : [];
+}
+
+/**
  * Restrict examination and grading scale administration to `SUPER_ADMIN` and `COACHING_ADMIN`.
  *
- * @param {{ roles: string[] }} session
+ * @param {{ activeRole?: string | null, roles: string[] }} session
  * @param {string} [requestId]
  * @returns {Response | null}
  */
@@ -33,9 +46,15 @@ export async function assertCanAccessClassSubjectPerformance(
   { academicSessionId, classId, subjectId },
   requestId
 ) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;
+  }
+  if (!roles.includes('TEACHER')) {
+    return jsonError('FORBIDDEN', 'You do not have permission to access this class and subject.', {
+      status: 403,
+      requestId,
+    });
   }
 
   if (!dbAcademics) {
@@ -84,9 +103,15 @@ export async function assertCanAccessClassPerformance(
   { academicSessionId, classId },
   requestId
 ) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;
+  }
+  if (!roles.includes('TEACHER')) {
+    return jsonError('FORBIDDEN', 'You do not have permission to access this class.', {
+      status: 403,
+      requestId,
+    });
   }
 
   if (!dbAcademics) {
@@ -125,7 +150,7 @@ export async function assertCanAccessClassPerformance(
  * @returns {Promise<Response | null>}
  */
 export async function assertCanReadStudentPerformance(dbStudents, session, studentId, requestId) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;

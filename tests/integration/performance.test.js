@@ -37,12 +37,15 @@ import {
   POST as createPerformanceRecordRoute,
 } from '@/app/api/v1/performance/records/route';
 import { GET as getStudentResultsRoute } from '@/app/api/v1/performance/students/[studentId]/results/route';
+import { POST as bulkCreatePerformanceRecordsRoute } from '@/app/api/v1/performance/records/bulk/route';
 import { hashSessionToken } from '@/lib/auth/crypto';
 import * as bindings from '@/lib/cloudflare/bindings';
 import { D1_BINDINGS } from '@/lib/cloudflare/bindings';
 import {
   getClassExamResultsService,
   getStudentExamResultsService,
+  matchGradingScale,
+  upsertExamMarkService,
 } from '@/modules/performance/performance.service';
 import { createMultiD1Proxy } from '../helpers/multi-d1-proxy';
 
@@ -314,14 +317,49 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     expect((await listRes.json()).data.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('supports exam marks validation, duplicate 409, enrollment validation, and update', async () => {
-    // Reject marksObtained > maxMarks (maxMarks = 50 for SEED_EXAM_SUBJECT_MATH_10)
+  it('supports exam marks validation, duplicate 409, enrollment validation, update, and published-exam lock with admin audit', async () => {
+    // Create an unpublished exam + Math 10 subject so teacher Vikram can enter marks before publication
+    const draftExamRes = await createExaminationRoute(
+      makeRequest('http://localhost:3000/api/v1/examinations', {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          name: 'Draft Quiz for Teacher Entry',
+          examType: 'UNIT_TEST',
+          startDate: '2026-10-10',
+          endDate: '2026-10-12',
+          isPublished: false,
+        },
+      })
+    );
+    expect(draftExamRes.status).toBe(201);
+    const draftExamId = (await draftExamRes.json()).data.id;
+
+    const draftSubjRes = await createExamSubjectRoute(
+      makeRequest(`http://localhost:3000/api/v1/examinations/${draftExamId}/subjects`, {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: {
+          classId: SEED_CLASS_10,
+          subjectId: SEED_MATH_10,
+          examDate: '2026-10-10',
+          maxMarks: 50,
+          passingMarks: 18,
+        },
+      }),
+      { params: Promise.resolve({ id: draftExamId }) }
+    );
+    expect(draftSubjRes.status).toBe(201);
+    const draftMathSubjId = (await draftSubjRes.json()).data.id;
+
+    // Reject marksObtained > maxMarks (maxMarks = 50)
     const overMaxRes = await createExamMarkRoute(
       makeRequest('http://localhost:3000/api/v1/exam-marks', {
         method: 'POST',
         token: TEACHER_VIKRAM_TOKEN,
         body: {
-          examSubjectId: SEED_EXAM_SUBJECT_MATH_10,
+          examSubjectId: draftMathSubjId,
           enrollmentId: SEED_ENROLLMENT_KABIR_10,
           isAbsent: false,
           marksObtained: 55,
@@ -336,7 +374,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
         method: 'POST',
         token: TEACHER_VIKRAM_TOKEN,
         body: {
-          examSubjectId: SEED_EXAM_SUBJECT_MATH_10,
+          examSubjectId: draftMathSubjId,
           enrollmentId: SEED_ENROLLMENT_KABIR_10,
           isAbsent: true,
           marksObtained: 10,
@@ -351,7 +389,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
         method: 'POST',
         token: ADMIN_TOKEN,
         body: {
-          examSubjectId: SEED_EXAM_SUBJECT_MATH_10,
+          examSubjectId: draftMathSubjId,
           enrollmentId: SEED_ENROLLMENT_DIYA_09,
           isAbsent: false,
           marksObtained: 30,
@@ -360,13 +398,13 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     );
     expect(wrongClassRes.status).toBe(400);
 
-    // Assigned teacher Vikram records Kabir's Math 10 mark
+    // Assigned teacher Vikram records Kabir's Math 10 mark while exam is unpublished
     const createRes = await createExamMarkRoute(
       makeRequest('http://localhost:3000/api/v1/exam-marks', {
         method: 'POST',
         token: TEACHER_VIKRAM_TOKEN,
         body: {
-          examSubjectId: SEED_EXAM_SUBJECT_MATH_10,
+          examSubjectId: draftMathSubjId,
           enrollmentId: SEED_ENROLLMENT_KABIR_10,
           isAbsent: false,
           marksObtained: 41.5,
@@ -383,7 +421,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
         method: 'POST',
         token: TEACHER_VIKRAM_TOKEN,
         body: {
-          examSubjectId: SEED_EXAM_SUBJECT_MATH_10,
+          examSubjectId: draftMathSubjId,
           enrollmentId: SEED_ENROLLMENT_KABIR_10,
           isAbsent: false,
           marksObtained: 42,
@@ -392,7 +430,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     );
     expect(dupRes.status).toBe(409);
 
-    // Retrieve & update mark
+    // Retrieve & update mark before publishing
     const getRes = await getExamMarkRoute(
       makeRequest(`http://localhost:3000/api/v1/exam-marks/${markId}`, {
         token: TEACHER_VIKRAM_TOKEN,
@@ -412,6 +450,70 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     expect(patchRes.status).toBe(200);
     expect((await patchRes.json()).data.marksObtained).toBe(45);
 
+    // Publish exam: TEACHER writes now return 409 CONFLICT, while ADMIN override writes a CORRECTION audit_outbox row
+    const publishRes = await updateExaminationRoute(
+      makeRequest(`http://localhost:3000/api/v1/examinations/${draftExamId}`, {
+        method: 'PATCH',
+        token: ADMIN_TOKEN,
+        body: { isPublished: true },
+      }),
+      { params: Promise.resolve({ id: draftExamId }) }
+    );
+    expect(publishRes.status).toBe(200);
+
+    const teacherLockedCreateRes = await createExamMarkRoute(
+      makeRequest('http://localhost:3000/api/v1/exam-marks', {
+        method: 'POST',
+        token: TEACHER_VIKRAM_TOKEN,
+        body: {
+          examSubjectId: draftMathSubjId,
+          enrollmentId: SEED_ENROLLMENT_AARAV_10,
+          isAbsent: false,
+          marksObtained: 40,
+        },
+      })
+    );
+    expect(teacherLockedCreateRes.status).toBe(409);
+
+    const teacherLockedPatchRes = await updateExamMarkRoute(
+      makeRequest(`http://localhost:3000/api/v1/exam-marks/${markId}`, {
+        method: 'PATCH',
+        token: TEACHER_VIKRAM_TOKEN,
+        body: { marksObtained: 46 },
+      }),
+      { params: Promise.resolve({ id: markId }) }
+    );
+    expect(teacherLockedPatchRes.status).toBe(409);
+
+    const adminCorrectionRes = await updateExamMarkRoute(
+      makeRequest(`http://localhost:3000/api/v1/exam-marks/${markId}`, {
+        method: 'PATCH',
+        token: ADMIN_TOKEN,
+        body: { marksObtained: 47, remarks: 'Admin correction after publish' },
+      }),
+      { params: Promise.resolve({ id: markId }) }
+    );
+    expect(adminCorrectionRes.status).toBe(200);
+
+    const correctionAuditCount = await dbPerformance
+      .prepare(
+        "SELECT COUNT(*) AS total FROM audit_outbox WHERE entity_type = 'EXAM_MARK' AND entity_id = ? AND action = 'CORRECTION'"
+      )
+      .bind(markId)
+      .first('total');
+    expect(Number(correctionAuditCount)).toBe(1);
+
+    // Also verify lowering maxMarks below recorded mark (47) returns 409 CONFLICT
+    const lowerMaxRes = await updateExamSubjectRoute(
+      makeRequest(`http://localhost:3000/api/v1/examinations/${draftExamId}/subjects/${draftMathSubjId}`, {
+        method: 'PATCH',
+        token: ADMIN_TOKEN,
+        body: { maxMarks: 40 },
+      }),
+      { params: Promise.resolve({ id: draftExamId, subjectEntryId: draftMathSubjId }) }
+    );
+    expect(lowerMaxRes.status).toBe(409);
+
     // List exam marks
     const listRes = await listExamMarksRoute(
       makeRequest(
@@ -420,7 +522,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
       )
     );
     expect(listRes.status).toBe(200);
-    expect((await listRes.json()).data.length).toBeGreaterThanOrEqual(2);
+    expect((await listRes.json()).data.length).toBeGreaterThanOrEqual(1);
   });
 
   it('supports grading scales CRUD, overlap rejection (409), and duplicate key (409)', async () => {
@@ -861,5 +963,306 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
       { params: Promise.resolve({ studentId: SEED_STUDENT_AARAV }) }
     );
     expect(failClosedStudentsRes.status).toBe(403);
+  });
+
+  it('prevents cross-student enrollment IDOR, pre-lookup 404 probing, unpublished/0-subject leaks, absent-mark overwrite, future-scale fallback, and >85 bulk bind crashes', async () => {
+    const dbStudents = ctx.dbs[D1_BINDINGS.STUDENTS];
+
+    // 1. CRITICAL IDOR: ?studentId=<own>&enrollmentId=<victim> returns 403 for STUDENT/PARENT, 0 rows for admin
+    const studentIdorRes = await listPerformanceRecordsRoute(
+      makeRequest(
+        `http://localhost:3000/api/v1/performance/records?studentId=${SEED_STUDENT_AARAV}&enrollmentId=${SEED_ENROLLMENT_DIYA_09}`,
+        { token: STUDENT_TOKEN }
+      )
+    );
+    expect(studentIdorRes.status).toBe(403);
+
+    const parentIdorRes = await listPerformanceRecordsRoute(
+      makeRequest(
+        `http://localhost:3000/api/v1/performance/records?studentId=${SEED_STUDENT_DIYA}&enrollmentId=${SEED_ENROLLMENT_AARAV_10}`,
+        { token: PARENT_TOKEN }
+      )
+    );
+    expect(parentIdorRes.status).toBe(403);
+
+    const adminCrossRes = await listPerformanceRecordsRoute(
+      makeRequest(
+        `http://localhost:3000/api/v1/performance/records?studentId=${SEED_STUDENT_AARAV}&enrollmentId=${SEED_ENROLLMENT_DIYA_09}`,
+        { token: ADMIN_TOKEN }
+      )
+    );
+    expect(adminCrossRes.status).toBe(200);
+    expect((await adminCrossRes.json()).data).toEqual([]);
+
+    // 2. Pre-lookup RBAC on /exam-marks* & /examinations/[id]/results (403, not 404, for random UUID)
+    const missingId = '99999999-9999-4999-8999-999999999999';
+    for (const token of [STUDENT_TOKEN, PARENT_TOKEN]) {
+      expect(
+        (
+          await getExamMarkRoute(
+            makeRequest(`http://localhost:3000/api/v1/exam-marks/${missingId}`, { token }),
+            { params: Promise.resolve({ id: missingId }) }
+          )
+        ).status
+      ).toBe(403);
+
+      expect(
+        (
+          await getExamResultsRoute(
+            makeRequest(`http://localhost:3000/api/v1/examinations/${missingId}/results?classId=${SEED_CLASS_10}`, {
+              token,
+            }),
+            { params: Promise.resolve({ id: missingId }) }
+          )
+        ).status
+      ).toBe(403);
+    }
+
+    // 3. TEACHER cannot view unpublished exams in getStudentExamResultsService; published exams with 0 class subjects are skipped
+    const unpubForTeacher = await getStudentExamResultsService(
+      dbPerformance,
+      testEnv,
+      { roles: ['TEACHER'] },
+      { studentId: SEED_STUDENT_AARAV }
+    );
+    expect(unpubForTeacher.results.every((r) => r.examination.isPublished)).toBe(true);
+
+    // Create published exam for Class 9 only (via direct SQL exam + subject or non-Class-10 student check):
+    // SEED_STUDENT_DIYA is in Class 9, SEED_STUDENT_AARAV is in Class 10; published exam with Math 10 has 0 subjects for Diya!
+    const diyaResults = await getStudentExamResultsService(
+      dbPerformance,
+      testEnv,
+      { roles: ['STUDENT'] },
+      { studentId: SEED_STUDENT_DIYA }
+    );
+    expect(
+      diyaResults.results.some((r) => r.examination.id === SEED_EXAM_1)
+    ).toBe(false);
+
+    // 4. matchGradingScale returns null for dates prior to all effectiveFrom dates and prefers complete scale over incomplete partial scale
+    expect(matchGradingScale([{ id: 's1', name: 'Future', gradeLabel: 'A', minPercentage: 0, maxPercentage: 100, isPassing: true, effectiveFrom: '2026-04-01', isActive: true, createdAt: '2026-04-01' }], 90, '2020-01-01')).toBeNull();
+    const mixedScales = [
+      { id: 'p1', academicSessionId: null, name: 'Partial Only', gradeLabel: 'M', minPercentage: 80, maxPercentage: 100, isPassing: true, effectiveFrom: '2026-04-01', isActive: true, createdAt: '2026-05-01' },
+      { id: 'c1', academicSessionId: null, name: 'Complete Scale', gradeLabel: 'A+', minPercentage: 80, maxPercentage: 100, isPassing: true, effectiveFrom: '2026-04-01', isActive: true, createdAt: '2026-04-01' },
+      { id: 'c2', academicSessionId: null, name: 'Complete Scale', gradeLabel: 'B', minPercentage: 0, maxPercentage: 79.99, isPassing: true, effectiveFrom: '2026-04-01', isActive: true, createdAt: '2026-04-01' },
+    ];
+    expect(matchGradingScale(mixedScales, 90, '2026-11-15')?.name).toBe('Complete Scale');
+    expect(matchGradingScale(mixedScales, 50, '2026-11-15')?.gradeLabel).toBe('B');
+
+    // 5. updateExamMark rejects marksObtained when existing mark has isAbsent: true, and upsertExamMarkService preserves existing remarks
+    const absentExamRes = await createExaminationRoute(
+      makeRequest('http://localhost:3000/api/v1/examinations', {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          name: 'Absent & Upsert Safeguard Exam',
+          examType: 'UNIT_TEST',
+          startDate: '2026-12-01',
+          endDate: '2026-12-02',
+          isPublished: false,
+        },
+      })
+    );
+    const absentExamId = (await absentExamRes.json()).data.id;
+    const absentSubjRes = await createExamSubjectRoute(
+      makeRequest(`http://localhost:3000/api/v1/examinations/${absentExamId}/subjects`, {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: {
+          classId: SEED_CLASS_10,
+          subjectId: SEED_MATH_10,
+          examDate: '2026-12-01',
+          maxMarks: 50,
+          passingMarks: 18,
+        },
+      }),
+      { params: Promise.resolve({ id: absentExamId }) }
+    );
+    const absentSubjId = (await absentSubjRes.json()).data.id;
+
+    const absentMarkCreateRes = await createExamMarkRoute(
+      makeRequest('http://localhost:3000/api/v1/exam-marks', {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: {
+          examSubjectId: absentSubjId,
+          enrollmentId: SEED_ENROLLMENT_AARAV_10,
+          isAbsent: true,
+          marksObtained: null,
+          remarks: 'Medical leave',
+        },
+      })
+    );
+    expect(absentMarkCreateRes.status).toBe(201);
+    const absentMarkId = (await absentMarkCreateRes.json()).data.id;
+
+    const patchAbsentWithMarksRes = await updateExamMarkRoute(
+      makeRequest(`http://localhost:3000/api/v1/exam-marks/${absentMarkId}`, {
+        method: 'PATCH',
+        token: ADMIN_TOKEN,
+        body: { marksObtained: 20 },
+      }),
+      { params: Promise.resolve({ id: absentMarkId }) }
+    );
+    expect(patchAbsentWithMarksRes.status).toBe(400);
+
+    const upsertedMark = await upsertExamMarkService(
+      dbPerformance,
+      testEnv,
+      { userId: '11000000-0000-4000-8000-000000000002', roles: ['COACHING_ADMIN'], activeRole: 'COACHING_ADMIN' },
+      {
+        examSubjectId: absentSubjId,
+        enrollmentId: SEED_ENROLLMENT_AARAV_10,
+        isAbsent: false,
+        marksObtained: 38,
+      }
+    );
+    expect(upsertedMark.remarks).toBe('Medical leave');
+
+    // 6. Inactive academic session blocks teacher exam mark write
+    await dbAcademics
+      .prepare('UPDATE academic_sessions SET is_active = 0 WHERE id = ?')
+      .bind(SEED_SESSION_2026)
+      .run();
+    try {
+      const inactiveSessionRes = await createExamMarkRoute(
+        makeRequest('http://localhost:3000/api/v1/exam-marks', {
+          method: 'POST',
+          token: TEACHER_VIKRAM_TOKEN,
+          body: {
+            examSubjectId: absentSubjId,
+            enrollmentId: SEED_ENROLLMENT_KABIR_10,
+            isAbsent: false,
+            marksObtained: 35,
+          },
+        })
+      );
+      expect(inactiveSessionRes.status).toBe(403);
+    } finally {
+      await dbAcademics
+        .prepare('UPDATE academic_sessions SET is_active = 1 WHERE id = ?')
+        .bind(SEED_SESSION_2026)
+        .run();
+    }
+
+    // 7. PROMOTED enrollment included in getClassExamResultsService
+    const promoStuId = '14880000-0000-4000-8000-000000000001';
+    const promoEnrId = '1a880000-0000-4000-8000-000000000001';
+    const ts = '2026-04-02T00:00:00.000Z';
+    await dbStudents.batch([
+      dbStudents
+        .prepare(
+          `INSERT INTO students (
+             id, admission_number, full_name, date_of_birth, gender,
+             emergency_contact_name, emergency_contact_phone, admission_date, created_at
+           ) VALUES (?, 'PROMO-1', 'Promoted Student', '2010-03-03', 'Female', 'Parent', '+919800000099', '2025-04-01', ?)`
+        )
+        .bind(promoStuId, ts),
+      dbStudents
+        .prepare(
+          `INSERT INTO enrollments (
+             id, student_id, academic_session_id, class_id, roll_number, enrollment_status, start_date
+           ) VALUES (?, ?, ?, ?, 99, 'PROMOTED', '2026-04-01')`
+        )
+        .bind(promoEnrId, promoStuId, SEED_SESSION_2026, SEED_CLASS_10),
+    ]);
+    const promoResults = await getClassExamResultsService(dbPerformance, testEnv, {
+      examinationId: SEED_EXAM_1,
+      classId: SEED_CLASS_10,
+      page: 1,
+      pageSize: 50,
+    });
+    expect(promoResults.results.some((r) => r.enrollmentId === promoEnrId)).toBe(true);
+
+    // 8. >85 bulk performance records chunking, ON CONFLICT upsert, class_subjects check, and duplicate rejection
+    const bulkStudentsBatch = [];
+    const bulkEnrollmentIds = [];
+    for (let i = 1; i <= 90; i += 1) {
+      const sid = `14770000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+      const eid = `1a770000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+      bulkEnrollmentIds.push(eid);
+      bulkStudentsBatch.push(
+        dbStudents
+          .prepare(
+            `INSERT INTO students (
+               id, admission_number, full_name, date_of_birth, gender,
+               emergency_contact_name, emergency_contact_phone, admission_date, created_at
+             ) VALUES (?, ?, ?, '2010-06-01', 'Male', 'Parent', '+919700000001', '2026-04-01', ?)`
+          )
+          .bind(sid, `PERF-BULK-${i}`, `Perf Bulk ${i}`, ts),
+        dbStudents
+          .prepare(
+            `INSERT INTO enrollments (
+               id, student_id, academic_session_id, class_id, roll_number, enrollment_status, start_date
+             ) VALUES (?, ?, ?, ?, ?, 'ACTIVE', '2026-04-01')`
+          )
+          .bind(eid, sid, SEED_SESSION_2026, SEED_CLASS_10, 200 + i)
+      );
+    }
+    await dbStudents.batch(bulkStudentsBatch);
+
+    // Duplicate enrollmentId in bulk payload -> 400
+    const dupBulkRes = await bulkCreatePerformanceRecordsRoute(
+      makeRequest('http://localhost:3000/api/v1/performance/records/bulk', {
+        method: 'POST',
+        token: TEACHER_VIKRAM_TOKEN,
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_10,
+          subjectId: SEED_MATH_10,
+          evaluationDate: '2026-12-08',
+          category: 'CLASS_TEST',
+          entries: [
+            { enrollmentId: SEED_ENROLLMENT_AARAV_10, marksObtained: 15, maxMarks: 20, remarks: 'Ok' },
+            { enrollmentId: SEED_ENROLLMENT_AARAV_10, marksObtained: 16, maxMarks: 20, remarks: 'Dup' },
+          ],
+        },
+      })
+    );
+    expect(dupBulkRes.status).toBe(400);
+
+    // 92 entries (>85 chunk limit) create + second bulk call upserts cleanly via unique index
+    const bulkPayload = {
+      academicSessionId: SEED_SESSION_2026,
+      classId: SEED_CLASS_10,
+      subjectId: SEED_MATH_10,
+      evaluationDate: '2026-12-09',
+      category: 'CLASS_TEST',
+      entries: [SEED_ENROLLMENT_AARAV_10, SEED_ENROLLMENT_KABIR_10, ...bulkEnrollmentIds].map(
+        (eid, idx) => ({
+          enrollmentId: eid,
+          marksObtained: (idx % 20) + 1,
+          maxMarks: 20,
+          remarks: 'Bulk evaluated',
+        })
+      ),
+    };
+    const bulkRes1 = await bulkCreatePerformanceRecordsRoute(
+      makeRequest('http://localhost:3000/api/v1/performance/records/bulk', {
+        method: 'POST',
+        token: TEACHER_VIKRAM_TOKEN,
+        body: bulkPayload,
+      })
+    );
+    expect(bulkRes1.status).toBe(201);
+
+    const bulkRes2 = await bulkCreatePerformanceRecordsRoute(
+      makeRequest('http://localhost:3000/api/v1/performance/records/bulk', {
+        method: 'POST',
+        token: TEACHER_VIKRAM_TOKEN,
+        body: bulkPayload,
+      })
+    );
+    expect(bulkRes2.status).toBe(201);
+
+    const bulkListRes = await listPerformanceRecordsRoute(
+      makeRequest(
+        `http://localhost:3000/api/v1/performance/records?academicSessionId=${SEED_SESSION_2026}&fromDate=2026-12-09&toDate=2026-12-09&pageSize=100`,
+        { token: ADMIN_TOKEN }
+      )
+    );
+    expect(bulkListRes.status).toBe(200);
+    expect((await bulkListRes.json()).data).toHaveLength(92);
   });
 });

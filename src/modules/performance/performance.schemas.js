@@ -228,6 +228,16 @@ export const createPerformanceRecordSchema = z
     (val) =>
       val.marksObtained === null ||
       val.marksObtained === undefined ||
+      (val.maxMarks !== null && val.maxMarks !== undefined),
+    {
+      message: 'Max marks is required when marks obtained are provided.',
+      path: ['maxMarks'],
+    }
+  )
+  .refine(
+    (val) =>
+      val.marksObtained === null ||
+      val.marksObtained === undefined ||
       val.maxMarks === null ||
       val.maxMarks === undefined ||
       val.marksObtained <= val.maxMarks,
@@ -268,6 +278,16 @@ export const bulkCreatePerformanceRecordsSchema = z
             (val) =>
               val.marksObtained === null ||
               val.marksObtained === undefined ||
+              (val.maxMarks !== null && val.maxMarks !== undefined),
+            {
+              message: 'Max marks is required when marks obtained are provided.',
+              path: ['maxMarks'],
+            }
+          )
+          .refine(
+            (val) =>
+              val.marksObtained === null ||
+              val.marksObtained === undefined ||
               val.maxMarks === null ||
               val.maxMarks === undefined ||
               val.marksObtained <= val.maxMarks,
@@ -280,7 +300,20 @@ export const bulkCreatePerformanceRecordsSchema = z
       .min(1)
       .max(200),
   })
-  .strict();
+  .strict()
+  .superRefine((val, ctx) => {
+    const seen = new Set();
+    val.entries.forEach((entry, index) => {
+      if (seen.has(entry.enrollmentId)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Duplicate enrollmentId in entries.',
+          path: ['entries', index, 'enrollmentId'],
+        });
+      }
+      seen.add(entry.enrollmentId);
+    });
+  });
 
 // ---------------------------------------------------------------------------
 // Grading Scales

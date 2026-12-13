@@ -10,6 +10,7 @@ import {
 import { hashSessionToken } from '@/lib/auth/crypto';
 import * as bindings from '@/lib/cloudflare/bindings';
 import { D1_BINDINGS } from '@/lib/cloudflare/bindings';
+import { listTeacherPaymentsService } from '@/modules/finance/finance.service';
 import { createMultiD1Proxy } from '../helpers/multi-d1-proxy';
 
 let ctx;
@@ -306,5 +307,95 @@ describe('Two-Part Finance: Student Fee Isolation & Teacher Payments Integration
     expect(parentLinkedPay.status).toBe(200);
     expect(parentUnlinkedBal.status).toBe(403);
     expect(parentTpRes.status).toBe(403);
+  });
+
+  it('supports idempotencyKey replay/mismatch, concurrent voucher sequencing without collisions, pre-query 403, and totalPostedPaise accuracy', async () => {
+    const dbFinance = ctx.dbs[D1_BINDINGS.FINANCE];
+    const idemKey = `tp-idem-${crypto.randomUUID()}`;
+    const tpBody = {
+      teacherProfileId: TEACHER_1_PROFILE_ID,
+      billingMonth: 12,
+      billingYear: 2026,
+      amountPaise: 125000,
+      paymentDate: '2026-12-05',
+      paymentMethod: 'BANK_TRANSFER',
+      notes: 'December salary',
+      idempotencyKey: idemKey,
+    };
+
+    const createRes = await createTeacherPaymentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/teacher-payments', {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: tpBody,
+      })
+    );
+    expect(createRes.status).toBe(201);
+    const createdTp = (await createRes.json()).data;
+
+    // Replay returns 200 with identical id and voucherNumber
+    const replayRes = await createTeacherPaymentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/teacher-payments', {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: tpBody,
+      })
+    );
+    expect(replayRes.status).toBe(200);
+    expect((await replayRes.json()).data.id).toBe(createdTp.id);
+
+    // Mismatch on idempotencyKey -> 409 CONFLICT
+    const mismatchRes = await createTeacherPaymentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/teacher-payments', {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: { ...tpBody, amountPaise: 130000 },
+      })
+    );
+    expect(mismatchRes.status).toBe(409);
+
+    // Concurrent teacher payments generate unique vouchers cleanly (zero 500 UNIQUE failures)
+    const concurrentResults = await Promise.all(
+      [1, 2, 3, 4].map((idx) =>
+        createTeacherPaymentRoute(
+          makeRequest('http://localhost:3000/api/v1/finance/teacher-payments', {
+            method: 'POST',
+            token: ADMIN_TOKEN,
+            body: {
+              teacherProfileId: TEACHER_2_PROFILE_ID,
+              billingMonth: 12,
+              billingYear: 2026,
+              amountPaise: 50000 + idx * 100,
+              paymentDate: '2026-12-06',
+              paymentMethod: 'UPI',
+            },
+          })
+        )
+      )
+    );
+    expect(concurrentResults.every((r) => r.status === 201)).toBe(true);
+    const voucherSet = new Set(
+      await Promise.all(concurrentResults.map(async (r) => (await r.json()).data.voucherNumber))
+    );
+    expect(voucherSet.size).toBe(4);
+
+    // Pre-query 403 for STUDENT/PARENT even with invalid query params
+    for (const token of [STUDENT_TOKEN, PARENT_TOKEN]) {
+      const denied = await listTeacherPaymentsRoute(
+        makeRequest('http://localhost:3000/api/v1/finance/teacher-payments?billingMonth=99', { token })
+      );
+      expect(denied.status).toBe(403);
+    }
+
+    // totalPostedPaise matches DB sum of POSTED teacher payments
+    const serviceResult = await listTeacherPaymentsService(
+      dbFinance,
+      testEnv,
+      { page: 1, pageSize: 2 }
+    );
+    const dbSum = await dbFinance
+      .prepare("SELECT COALESCE(SUM(amount_paise), 0) AS total FROM teacher_payments WHERE status = 'POSTED'")
+      .first('total');
+    expect(serviceResult.totalPostedPaise).toBe(Number(dbSum));
   });
 });

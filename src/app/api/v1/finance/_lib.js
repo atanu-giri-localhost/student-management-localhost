@@ -2,6 +2,7 @@ import { getClientIp } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { jsonError } from '@/lib/http/response';
 import { formatZodIssues } from '@/lib/validation/common';
+import { getEffectiveFinanceRoles } from '@/modules/finance/finance.permissions';
 import { FinanceServiceError } from '@/modules/finance/finance.service';
 
 /**
@@ -113,12 +114,35 @@ export function buildAuditMeta(request, requestId) {
 }
 
 export function isParentOnlySession(session) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveFinanceRoles(session);
   return (
     roles.includes('PARENT') &&
     !roles.includes('SUPER_ADMIN') &&
     !roles.includes('COACHING_ADMIN')
   );
+}
+
+/**
+ * Immediately enforce the Student/Teacher fee wall before parameter parsing or `DB_STUDENTS` calls.
+ * Allows `SUPER_ADMIN`, `COACHING_ADMIN`, and `PARENT` only.
+ *
+ * @param {{ activeRole?: string | null, roles?: string[] } | null | undefined} session
+ * @param {string} requestId
+ * @returns {Response | null}
+ */
+export function assertCanAccessStudentFinanceEndpoint(session, requestId) {
+  const roles = getEffectiveFinanceRoles(session);
+  if (
+    roles.includes('SUPER_ADMIN') ||
+    roles.includes('COACHING_ADMIN') ||
+    roles.includes('PARENT')
+  ) {
+    return null;
+  }
+  return jsonError('FORBIDDEN', 'You do not have permission to access these financial records.', {
+    status: 403,
+    requestId,
+  });
 }
 
 /**

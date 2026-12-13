@@ -1,8 +1,9 @@
-import { requireAuth, requireRole } from '@/lib/auth/session';
+import { getClientIp, requireAuth, requireRole } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { parseJsonBody } from '@/lib/validation/common';
+import { toPerformanceRecordDto } from '@/modules/performance/performance.dto';
 import {
   assertCanAccessClassPerformance,
   assertCanAccessClassSubjectPerformance,
@@ -79,10 +80,20 @@ export async function POST(request) {
       {
         ...parsed.data,
         academicSessionId,
+      },
+      {
+        clientIp: getClientIp(request),
+        requestId,
       }
     );
 
-    return jsonOk(result, { status: 201, requestId });
+    return jsonOk(
+      {
+        ...result,
+        records: result.records.map((rec) => toPerformanceRecordDto(rec, auth.session)),
+      },
+      { status: 201, requestId }
+    );
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });

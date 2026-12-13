@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  toAdjustmentDto,
+  toPaymentDto,
+  toStudentBalanceDto,
+  toStudentFeeAssignmentDto,
+  toTeacherPaymentDto,
+} from '@/modules/finance/finance.dto';
+import {
   assertCanManageFinance,
   assertCanReadStudentFinance,
   assertCanReversePayment,
@@ -9,7 +16,9 @@ import {
   createFeeComponentSchema,
   createPaymentSchema,
   createReversalSchema,
+  createTeacherPaymentSchema,
   generateInvoiceSchema,
+  listInvoicesQuerySchema,
 } from '@/modules/finance/finance.schemas';
 
 const UUID_1 = '14000000-0000-4000-8000-000000000001';
@@ -210,5 +219,126 @@ describe('Finance RBAC & Permissions', () => {
       'req_5'
     );
     expect(unlinkedRes?.status).toBe(403);
+  });
+
+  it('respects activeRole for multi-role sessions and validates bounded finance schemas', async () => {
+    const multiRoleAsParent = {
+      roles: ['SUPER_ADMIN', 'PARENT'],
+      activeRole: 'PARENT',
+      userId: 'u_multi',
+      profiles: { parentProfileId: 'p1' },
+    };
+    expect(assertCanManageFinance(multiRoleAsParent, 'req_m1')?.status).toBe(403);
+    expect(assertCanReversePayment(multiRoleAsParent, 'req_m2')?.status).toBe(403);
+    expect(await assertCanReadStudentFinance(null, multiRoleAsParent, UUID_1, 'req_m3')).toMatchObject({
+      status: 403,
+    });
+
+    expect(
+      createAdjustmentSchema.safeParse({
+        studentId: UUID_1,
+        enrollmentId: UUID_2,
+        invoiceId: UUID_3,
+        adjustmentType: 'LATE_FINE',
+        amountPaise: Number.MAX_SAFE_INTEGER + 10,
+        reason: 'Overflow check',
+      }).success
+    ).toBe(false);
+
+    expect(listInvoicesQuerySchema.safeParse({ academicSessionId: UUID_1 }).success).toBe(true);
+    expect(
+      createTeacherPaymentSchema.safeParse({
+        teacherProfileId: UUID_1,
+        billingMonth: 11,
+        billingYear: 2026,
+        amountPaise: 50000,
+        paymentDate: '2026-11-30',
+        paymentMethod: 'UPI',
+        idempotencyKey: 'tp-key-1234',
+      }).success
+    ).toBe(true);
+  });
+
+  it('projects finance DTOs with role-scoped redaction and preserves integer paise fields', () => {
+    const adminSession = { roles: ['COACHING_ADMIN'], activeRole: 'COACHING_ADMIN' };
+    const parentSession = { roles: ['PARENT'], activeRole: 'PARENT' };
+    const teacherSession = { roles: ['TEACHER'], activeRole: 'TEACHER' };
+
+    const payment = {
+      id: UUID_1,
+      studentId: UUID_2,
+      amountPaidPaise: 25000,
+      paymentMethod: 'UPI',
+      idempotencyKey: 'idem-secret',
+      recordedByUserId: UUID_3,
+      status: 'POSTED',
+    };
+    expect(toPaymentDto(payment, adminSession)).toMatchObject({
+      idempotencyKey: 'idem-secret',
+      recordedByUserId: UUID_3,
+    });
+    const parentPayment = toPaymentDto(payment, parentSession);
+    expect(parentPayment.idempotencyKey).toBeUndefined();
+    expect(parentPayment.recordedByUserId).toBeUndefined();
+
+    const adjustment = {
+      id: UUID_1,
+      amountPaise: -5000,
+      idempotencyKey: 'adj-idem',
+      approvedByUserId: UUID_3,
+      voidedByUserId: UUID_4,
+      requestId: 'req-9',
+    };
+    expect(toAdjustmentDto(adjustment, adminSession)).toMatchObject({
+      approvedByUserId: UUID_3,
+      requestId: 'req-9',
+    });
+    const parentAdjustment = toAdjustmentDto(adjustment, parentSession);
+    expect(parentAdjustment.approvedByUserId).toBeUndefined();
+    expect(parentAdjustment.voidedByUserId).toBeUndefined();
+    expect(parentAdjustment.requestId).toBeUndefined();
+
+    const teacherPay = {
+      id: UUID_1,
+      amountPaise: 100000,
+      recordedByUserId: UUID_3,
+      reversedByUserId: UUID_4,
+      idempotencyKey: 'tp-idem',
+    };
+    const projectedTeacher = toTeacherPaymentDto(teacherPay, teacherSession);
+    expect(projectedTeacher.recordedByUserId).toBeUndefined();
+    expect(projectedTeacher.reversedByUserId).toBeUndefined();
+    expect(projectedTeacher.idempotencyKey).toBeUndefined();
+
+    expect(
+      toStudentBalanceDto({
+        studentId: UUID_1,
+        totalBilledPaise: 10000,
+        totalAdjustmentsPaise: -1000,
+        netPayablePaise: 9000,
+        totalPaidPaise: 12000,
+        outstandingPaise: 0,
+        unallocatedCreditPaise: 3000,
+      })
+    ).toEqual({
+      studentId: UUID_1,
+      totalBilledPaise: 10000,
+      totalAdjustmentsPaise: -1000,
+      netPayablePaise: 9000,
+      totalPaidPaise: 12000,
+      outstandingPaise: 0,
+      unallocatedCreditPaise: 3000,
+    });
+
+    const withoutStudentId = toStudentFeeAssignmentDto({
+      id: UUID_1,
+      enrollmentId: UUID_2,
+      feeComponentId: UUID_4,
+      componentCode: 'COACHING',
+      componentName: 'Coaching',
+      customAmountPaise: 5000,
+      effectiveFrom: '2026-04-01',
+    });
+    expect(Object.prototype.hasOwnProperty.call(withoutStudentId, 'studentId')).toBe(false);
   });
 });

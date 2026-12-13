@@ -1,6 +1,7 @@
-import { createRequestId, jsonError, jsonPaginated } from '@/lib/http/response';
 import { csvResponse, toCsv } from '@/lib/export/csv';
+import { createRequestId, jsonError, jsonPaginated } from '@/lib/http/response';
 import { formatZodIssues } from '@/lib/validation/common';
+import { toTabularReportDto } from '@/modules/reports/reports.dto';
 
 /** Maximum number of rows exported in a single CSV download. */
 export const CSV_EXPORT_LIMIT = 5000;
@@ -28,7 +29,12 @@ export async function runReport({
   columns,
 }) {
   const url = new URL(request.url);
-  const raw = Object.fromEntries(url.searchParams.entries());
+  const raw = {};
+  for (const [key, value] of url.searchParams.entries()) {
+    if (value !== '') {
+      raw[key] = value;
+    }
+  }
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     return jsonError('VALIDATION_ERROR', 'Invalid report query parameters.', {
@@ -44,7 +50,9 @@ export async function runReport({
 
   let result;
   try {
-    result = await service(workerEnv, { ...filters, page: targetPage, limit });
+    result = toTabularReportDto(
+      await service(workerEnv, { ...filters, page: targetPage, limit })
+    );
   } catch (error) {
     console.error('Report generation failed', {
       requestId,
@@ -62,6 +70,10 @@ export async function runReport({
       Array.isArray(columns) && columns.length > 0 ? columns : result.columns;
     const response = csvResponse(filename, toCsv(result.rows, resolvedColumns), requestId);
     response.headers.set('Cache-Control', 'private, no-store');
+    if (Number.isInteger(result.total) && result.total > result.rows.length) {
+      response.headers.set('X-Export-Truncated', 'true');
+      response.headers.set('X-Export-Total', String(result.total));
+    }
     return response;
   }
 

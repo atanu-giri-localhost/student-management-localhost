@@ -7,7 +7,9 @@ import {
   assertCanAccessClassPerformance,
   assertCanAccessClassSubjectPerformance,
   assertCanReadStudentPerformance,
+  getEffectiveRoles,
 } from '@/modules/performance/performance.permissions';
+import { toPerformanceRecordDto } from '@/modules/performance/performance.dto';
 import {
   createPerformanceRecordSchema,
   listPerformanceRecordsQuerySchema,
@@ -44,7 +46,7 @@ export async function GET(request) {
     });
   }
 
-  const roles = Array.isArray(auth.session?.roles) ? auth.session.roles : [];
+  const roles = getEffectiveRoles(auth.session);
   const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN');
   const isTeacher = roles.includes('TEACHER');
 
@@ -70,6 +72,28 @@ export async function GET(request) {
         requestId
       );
       if (permissionError) return permissionError;
+
+      if (parsedQuery.data.enrollmentId) {
+        try {
+          const ownedEnrollment = await dbStudents
+            .prepare('SELECT 1 AS ok FROM enrollments WHERE id = ? AND student_id = ? LIMIT 1')
+            .bind(parsedQuery.data.enrollmentId, parsedQuery.data.studentId)
+            .first();
+          if (!ownedEnrollment) {
+            return jsonError(
+              'FORBIDDEN',
+              'You do not have permission to access this enrollment performance.',
+              { status: 403, requestId }
+            );
+          }
+        } catch {
+          return jsonError(
+            'FORBIDDEN',
+            'You do not have permission to access this enrollment performance.',
+            { status: 403, requestId }
+          );
+        }
+      }
     } else {
       return jsonError(
         'FORBIDDEN',
@@ -87,7 +111,7 @@ export async function GET(request) {
       effectiveQuery
     );
     return jsonPaginated(
-      records,
+      records.map((rec) => toPerformanceRecordDto(rec, auth.session)),
       { page: effectiveQuery.page, pageSize: effectiveQuery.pageSize, total },
       { requestId }
     );
@@ -173,7 +197,7 @@ export async function POST(request) {
         requestId,
       }
     );
-    return jsonOk(created, { status: 201, requestId });
+    return jsonOk(toPerformanceRecordDto(created, auth.session), { status: 201, requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });

@@ -21,6 +21,7 @@ import {
   POST as createFeeStructureRoute,
 } from '@/app/api/v1/finance/fee-structures/route';
 import { GET as getInvoiceRoute } from '@/app/api/v1/finance/invoices/[id]/route';
+import { POST as generateBulkInvoicesRoute } from '@/app/api/v1/finance/invoices/generate/route';
 import {
   GET as listInvoicesRoute,
   POST as generateInvoiceRoute,
@@ -35,6 +36,7 @@ import {
   GET as listReversalsRoute,
   POST as createReversalRoute,
 } from '@/app/api/v1/finance/reversals/route';
+import { GET as getStudentFeeAssignmentRoute } from '@/app/api/v1/finance/student-fee-assignments/[id]/route';
 import {
   GET as listAssignmentsRoute,
   POST as createAssignmentRoute,
@@ -132,7 +134,7 @@ describe('Phase B8 Finance Multi-D1 Integration', () => {
         )
       )
     );
-  }, 60_000);
+  }, 120_000);
 
   afterAll(async () => {
     workerEnvSpy?.mockRestore();
@@ -639,11 +641,9 @@ describe('Phase B8 Finance Multi-D1 Integration', () => {
           VALUES (?, 'INV-BALANCE-FIXTURE', ?, ?, 12, 2026, 'COMBINED', ?, '2026-12-10', ?)`
       ).bind(crypto.randomUUID(), SEED_STUDENT_AARAV, SEED_ENROLLMENT_AARAV_10, amount, timestamp),
       db.prepare(
-        `INSERT INTO fee_adjustments (id, student_id, enrollment_id, invoice_id,
-          adjustment_type, amount_paise, reason, approved_by_user_id, created_at)
-          VALUES (?, ?, ?, ?, 'WAIVER', ?, 'Fixture waiver', ?, ?)`
-      ).bind(crypto.randomUUID(), SEED_STUDENT_AARAV, SEED_ENROLLMENT_AARAV_10,
-        SEED_INVOICE_AARAV, -amount, '11000000-0000-4000-8000-000000000001', timestamp),
+        `INSERT INTO payments (id, student_id, amount_paid_paise, payment_method, payment_date, created_at, status)
+         VALUES (?, ?, ?, 'CASH', '2026-12-01', ?, 'POSTED')`
+      ).bind(crypto.randomUUID(), SEED_STUDENT_AARAV, amount, timestamp),
     ]);
     const balance = await getStudentBalanceRoute(
       makeRequest(`http://localhost:3000/api/v1/finance/students/${SEED_STUDENT_AARAV}/balance`, { token: PARENT_TOKEN }),
@@ -651,7 +651,10 @@ describe('Phase B8 Finance Multi-D1 Integration', () => {
     );
     expect(balance.status).toBe(200);
     expect((await balance.json()).data).toMatchObject({
-      netPayablePaise: 360000, totalPaidPaise: 360000, outstandingPaise: amount,
+      netPayablePaise: 370000,
+      totalPaidPaise: 360000,
+      outstandingPaise: amount,
+      unallocatedCreditPaise: amount,
     });
   });
 
@@ -761,7 +764,366 @@ describe('Phase B8 Finance Multi-D1 Integration', () => {
     ).bind(crypto.randomUUID(), paymentId, invoiceId, 7000, timestamp).run();
     await expect(insertAllocation(unallocated.id, otherInvoice)).rejects.toThrow('ALLOCATION_EXCEEDS_PAYMENT');
     await expect(insertAllocation(payment.id, otherInvoice)).rejects.toThrow('ALLOCATION_PAYMENT_UNAVAILABLE');
-
   });
 
+  it('enforces net_paise >= paid_paise and net_paise >= 0 triggers, adjustment enrollmentId check, and idempotency mismatch/replay', async () => {
+    const dbFinance = ctx.dbs[D1_BINDINGS.FINANCE];
+    const invId = crypto.randomUUID();
+    const ts = '2026-12-05T00:00:00.000Z';
+    await dbFinance
+      .prepare(
+        `INSERT INTO invoices (
+           id, invoice_number, student_id, enrollment_id, billing_month, billing_year,
+           invoice_type, total_amount_paise, due_date, created_at
+         ) VALUES (?, 'INV-ADJ-GUARD-1', ?, ?, 8, 2028, 'COMBINED', 10000, '2028-08-10', ?)`
+      )
+      .bind(invId, SEED_STUDENT_DIYA, SEED_ENROLLMENT_DIYA_09, ts)
+      .run();
+
+    // Cross-enrollment adjustment rejected
+    const wrongEnrRes = await createAdjustmentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/adjustments', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          enrollmentId: SEED_ENROLLMENT_AARAV_10,
+          invoiceId: invId,
+          adjustmentType: 'WAIVER',
+          amountPaise: -1000,
+          reason: 'Mismatched enrollment',
+        },
+      })
+    );
+    expect(wrongEnrRes.status).toBe(400);
+
+    // Waiver exceeding totalAmountPaise (net < 0) -> 409 CONFLICT
+    const negativeNetRes = await createAdjustmentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/adjustments', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          enrollmentId: SEED_ENROLLMENT_DIYA_09,
+          invoiceId: invId,
+          adjustmentType: 'WAIVER',
+          amountPaise: -12000,
+          reason: 'Over total waiver',
+        },
+      })
+    );
+    expect(negativeNetRes.status).toBe(409);
+
+    // Pay 7000 against the 10000 invoice
+    const payIdem = `pay-guard-${crypto.randomUUID()}`;
+    const payRes = await createPaymentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/payments', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          amountPaidPaise: 7000,
+          paymentMethod: 'CASH',
+          paymentDate: '2028-08-05',
+          allocations: [{ invoiceId: invId, allocatedAmountPaise: 7000 }],
+          idempotencyKey: payIdem,
+        },
+      })
+    );
+    expect(payRes.status).toBe(201);
+    const createdPaymentId = (await payRes.json()).data.payment.id;
+
+    // Idempotency replay with different amount -> 409 CONFLICT
+    const payMismatchRes = await createPaymentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/payments', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          amountPaidPaise: 7500,
+          paymentMethod: 'CASH',
+          paymentDate: '2028-08-05',
+          idempotencyKey: payIdem,
+        },
+      })
+    );
+    expect(payMismatchRes.status).toBe(409);
+
+    // Waiver reducing net below paid (10000 - 4000 = 6000 < 7000) -> 409 CONFLICT
+    const belowPaidRes = await createAdjustmentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/adjustments', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          enrollmentId: SEED_ENROLLMENT_DIYA_09,
+          invoiceId: invId,
+          adjustmentType: 'WAIVER',
+          amountPaise: -4000,
+          reason: 'Below paid waiver',
+        },
+      })
+    );
+    expect(belowPaidRes.status).toBe(409);
+
+    // Late fine with idempotencyKey: 201 create, 200 replay, 409 mismatch
+    const adjIdem = `adj-fine-${crypto.randomUUID()}`;
+    const fineBody = {
+      studentId: SEED_STUDENT_DIYA,
+      enrollmentId: SEED_ENROLLMENT_DIYA_09,
+      invoiceId: invId,
+      adjustmentType: 'LATE_FINE',
+      amountPaise: 3000,
+      reason: 'Late fee assessment',
+      idempotencyKey: adjIdem,
+    };
+    const fineRes1 = await createAdjustmentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/adjustments', { method: 'POST', body: fineBody })
+    );
+    expect(fineRes1.status).toBe(201);
+    const fineId = (await fineRes1.json()).data.id;
+
+    const fineReplayRes = await createAdjustmentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/adjustments', { method: 'POST', body: fineBody })
+    );
+    expect(fineReplayRes.status).toBe(200);
+    expect((await fineReplayRes.json()).data.id).toBe(fineId);
+
+    const fineMismatchRes = await createAdjustmentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/adjustments', {
+        method: 'POST',
+        body: { ...fineBody, amountPaise: 3500 },
+      })
+    );
+    expect(fineMismatchRes.status).toBe(409);
+
+    // Pay another 4000 (total paid = 11000, net = 13000), then voiding +3000 fine (net drops to 10000 < 11000) -> 409
+    const pay2Res = await createPaymentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/payments', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          amountPaidPaise: 4000,
+          paymentMethod: 'UPI',
+          paymentDate: '2028-08-06',
+          allocations: [{ invoiceId: invId, allocatedAmountPaise: 4000 }],
+        },
+      })
+    );
+    expect(pay2Res.status).toBe(201);
+
+    const voidConflictRes = await voidAdjustmentRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/adjustments/${fineId}/void`, {
+        method: 'POST',
+        body: { voidReason: 'Would drop net below paid' },
+      }),
+      { params: Promise.resolve({ id: fineId }) }
+    );
+    expect(voidConflictRes.status).toBe(409);
+
+    // Direct SQL trigger enforcement
+    await expect(
+      dbFinance
+        .prepare(
+          `INSERT INTO fee_adjustments (
+             id, student_id, enrollment_id, invoice_id, adjustment_type,
+             amount_paise, reason, approved_by_user_id, created_at
+           ) VALUES (?, ?, ?, ?, 'WAIVER', -15000, 'Trigger test net<0', '11000000-0000-4000-8000-000000000001', ?)`
+        )
+        .bind(crypto.randomUUID(), SEED_STUDENT_DIYA, SEED_ENROLLMENT_DIYA_09, invId, ts)
+        .run()
+    ).rejects.toThrow('ADJUSTMENT_EXCEEDS_INVOICE_TOTAL');
+
+    await expect(
+      dbFinance
+        .prepare(
+          `INSERT INTO fee_adjustments (
+             id, student_id, enrollment_id, invoice_id, adjustment_type,
+             amount_paise, reason, approved_by_user_id, created_at
+           ) VALUES (?, ?, ?, ?, 'WAIVER', -3000, 'Trigger test net<paid', '11000000-0000-4000-8000-000000000001', ?)`
+        )
+        .bind(crypto.randomUUID(), SEED_STUDENT_DIYA, SEED_ENROLLMENT_DIYA_09, invId, ts)
+        .run()
+    ).rejects.toThrow('ADJUSTMENT_BELOW_PAID_AMOUNT');
+
+    // Reversal idempotencyKey: 201 create, 200 replay, 409 mismatch
+    const revIdem = `rev-idem-${crypto.randomUUID()}`;
+    const revBody = { paymentId: createdPaymentId, reason: 'Cheque dishonoured', idempotencyKey: revIdem };
+    const rev1 = await createReversalRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/reversals', {
+        method: 'POST',
+        token: SUPER_ADMIN_TOKEN,
+        body: revBody,
+      })
+    );
+    expect(rev1.status).toBe(201);
+    const rev2 = await createReversalRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/reversals', {
+        method: 'POST',
+        token: SUPER_ADMIN_TOKEN,
+        body: revBody,
+      })
+    );
+    expect(rev2.status).toBe(200);
+    const revMismatch = await createReversalRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/reversals', {
+        method: 'POST',
+        token: SUPER_ADMIN_TOKEN,
+        body: { ...revBody, reason: 'Changed reason' },
+      })
+    );
+    expect(revMismatch.status).toBe(409);
+  });
+
+  it('enforces pre-param 403 fee wall, parent read on student-fee-assignments/[id] without 404 oracle, and >250-stmt bulk generation', async () => {
+    // Pre-param 403 fee wall before Zod query parsing
+    for (const token of [STUDENT_TOKEN, TEACHER_TOKEN]) {
+      const invalidParamRes = await listInvoicesRoute(
+        makeRequest('http://localhost:3000/api/v1/finance/invoices?billingMonth=invalid', { token })
+      );
+      expect(invalidParamRes.status).toBe(403);
+    }
+
+    // Create fee assignments for Aarav (linked child of PARENT_TOKEN) and Kabir (unlinked)
+    const SEED_ENROLLMENT_KABIR_10 = '1a000000-0000-4000-8000-000000000004';
+    const aaravAssignRes = await createAssignmentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/student-fee-assignments', {
+        method: 'POST',
+        body: {
+          enrollmentId: SEED_ENROLLMENT_AARAV_10,
+          feeComponentId: SEED_COMP_COACHING,
+          customAmountPaise: 250000,
+          reason: 'Sibling discount',
+          effectiveFrom: '2026-04-01',
+        },
+      })
+    );
+    expect(aaravAssignRes.status).toBe(201);
+    const aaravAssignId = (await aaravAssignRes.json()).data.id;
+
+    const kabirAssignRes = await createAssignmentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/student-fee-assignments', {
+        method: 'POST',
+        body: {
+          enrollmentId: SEED_ENROLLMENT_KABIR_10,
+          feeComponentId: SEED_COMP_MESS,
+          customAmountPaise: 240000,
+          reason: 'Merit concession',
+          effectiveFrom: '2026-06-01',
+        },
+      })
+    );
+    expect(kabirAssignRes.status).toBe(201);
+    const kabirAssignId = (await kabirAssignRes.json()).data.id;
+
+    // Linked parent gets 200 (requires auth.workerEnv forwarded to DB_STUDENTS)
+    const parentOwnAssignRes = await getStudentFeeAssignmentRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/student-fee-assignments/${aaravAssignId}`, {
+        token: PARENT_TOKEN,
+      }),
+      { params: Promise.resolve({ id: aaravAssignId }) }
+    );
+    expect(parentOwnAssignRes.status).toBe(200);
+    expect((await parentOwnAssignRes.json()).data.id).toBe(aaravAssignId);
+
+    // Unlinked child AND non-existent UUID both return uniform 403 (no 404 existence oracle)
+    const parentOtherAssignRes = await getStudentFeeAssignmentRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/student-fee-assignments/${kabirAssignId}`, {
+        token: PARENT_TOKEN,
+      }),
+      { params: Promise.resolve({ id: kabirAssignId }) }
+    );
+    expect(parentOtherAssignRes.status).toBe(403);
+
+    const parentMissingAssignRes = await getStudentFeeAssignmentRoute(
+      makeRequest(
+        'http://localhost:3000/api/v1/finance/student-fee-assignments/99999999-9999-4999-8999-999999999999',
+        { token: PARENT_TOKEN }
+      ),
+      { params: Promise.resolve({ id: '99999999-9999-4999-8999-999999999999' }) }
+    );
+    expect(parentMissingAssignRes.status).toBe(403);
+
+    // Bulk invoice generation exceeding >250 statements (70 students * 2 components = 280 statements)
+    const dbStudents = ctx.dbs[D1_BINDINGS.STUDENTS];
+    const ts = '2026-04-02T00:00:00.000Z';
+    const studentBatch = [];
+    for (let i = 1; i <= 70; i += 1) {
+      const sid = `14990000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+      const eid = `1a990000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+      studentBatch.push(
+        dbStudents
+          .prepare(
+            `INSERT INTO students (
+               id, admission_number, full_name, date_of_birth, gender,
+               emergency_contact_name, emergency_contact_phone, admission_date, created_at
+             ) VALUES (?, ?, ?, '2010-05-01', 'Male', 'Parent', '+919900000001', '2026-04-01', ?)`
+          )
+          .bind(sid, `BULK-${i}`, `Bulk Student ${i}`, ts),
+        dbStudents
+          .prepare(
+            `INSERT INTO enrollments (
+               id, student_id, academic_session_id, class_id, roll_number, enrollment_status, start_date
+             ) VALUES (?, ?, ?, ?, ?, 'ACTIVE', '2026-04-01')`
+          )
+          .bind(eid, sid, SEED_SESSION_2026, SEED_CLASS_11, i)
+      );
+    }
+    await dbStudents.batch(studentBatch);
+
+    await createFeeStructureRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/fee-structures', {
+        method: 'POST',
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_11,
+          feeComponentId: SEED_COMP_COACHING,
+          defaultAmountPaise: 200000,
+          effectiveFrom: '2026-04-01',
+        },
+      })
+    );
+    await createFeeStructureRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/fee-structures', {
+        method: 'POST',
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_11,
+          feeComponentId: SEED_COMP_MESS,
+          defaultAmountPaise: 100000,
+          effectiveFrom: '2026-04-01',
+        },
+      })
+    );
+
+    const bulk1Res = await generateBulkInvoicesRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/invoices/generate', {
+        method: 'POST',
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_11,
+          billingMonth: 4,
+          billingYear: 2028,
+          invoiceType: 'COMBINED',
+          dueDate: '2028-04-10',
+        },
+      })
+    );
+    expect(bulk1Res.status).toBe(201);
+    const bulk1Data = (await bulk1Res.json()).data;
+    expect(bulk1Data.generatedCount).toBe(70);
+    expect(bulk1Data.skippedCount).toBe(0);
+
+    // Repeat bulk run skips all 70 without 409
+    const bulk2Res = await generateBulkInvoicesRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/invoices/generate', {
+        method: 'POST',
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_11,
+          billingMonth: 4,
+          billingYear: 2028,
+          invoiceType: 'COMBINED',
+          dueDate: '2028-04-10',
+        },
+      })
+    );
+    expect(bulk2Res.status).toBe(200);
+    expect((await bulk2Res.json()).data).toMatchObject({ generatedCount: 0, skippedCount: 70 });
+  });
 });

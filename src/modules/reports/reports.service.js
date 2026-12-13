@@ -171,6 +171,7 @@ export async function outstandingFeesReportService(workerEnv, query) {
       pageSize: query.limit,
       studentId: query.studentId,
       enrollmentId: query.enrollmentId,
+      academicSessionId: query.academicSessionId,
       classId: query.classId,
       overdue: query.overdue,
       status: query.status,

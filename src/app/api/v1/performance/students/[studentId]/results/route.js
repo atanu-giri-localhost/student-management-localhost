@@ -2,6 +2,7 @@ import { requireAuth } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { formatZodIssues, uuidSchema } from '@/lib/validation/common';
+import { toStudentExamResultsDto } from '@/modules/performance/performance.dto';
 import { assertCanReadStudentPerformance } from '@/modules/performance/performance.permissions';
 import { studentResultsQuerySchema } from '@/modules/performance/performance.schemas';
 import {
@@ -56,7 +57,7 @@ export async function GET(request, context) {
         ...parsedQuery.data,
       }
     );
-    return jsonOk(results, { requestId });
+    return jsonOk(toStudentExamResultsDto(results), { requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });

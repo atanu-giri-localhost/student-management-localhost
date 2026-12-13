@@ -1,8 +1,9 @@
-import { getClientIp, requireAuth } from '@/lib/auth/session';
+import { getClientIp, requireAuth, requireRole } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { parseJsonBody } from '@/lib/validation/common';
+import { toExamMarkDto } from '@/modules/performance/performance.dto';
 import { assertCanAccessClassSubjectPerformance } from '@/modules/performance/performance.permissions';
 import {
   examMarkIdSchema,
@@ -20,6 +21,13 @@ export async function GET(request, context) {
   const requestId = createRequestId(request);
   const auth = await requireAuth(request, { requestId });
   if (!auth.ok) return auth.response;
+
+  const roleError = requireRole(
+    auth.session,
+    ['SUPER_ADMIN', 'COACHING_ADMIN', 'TEACHER'],
+    requestId
+  );
+  if (roleError) return roleError;
 
   const params = await context?.params;
   const parsedId = examMarkIdSchema.safeParse(params?.id);
@@ -49,7 +57,7 @@ export async function GET(request, context) {
     );
     if (permissionError) return permissionError;
 
-    return jsonOk(mark, { requestId });
+    return jsonOk(toExamMarkDto(mark, auth.session), { requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });
@@ -68,6 +76,13 @@ export async function PATCH(request, context) {
 
   const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
   if (csrfError) return csrfError;
+
+  const roleError = requireRole(
+    auth.session,
+    ['SUPER_ADMIN', 'COACHING_ADMIN', 'TEACHER'],
+    requestId
+  );
+  if (roleError) return roleError;
 
   const params = await context?.params;
   const parsedId = examMarkIdSchema.safeParse(params?.id);
@@ -111,7 +126,7 @@ export async function PATCH(request, context) {
         requestId,
       }
     );
-    return jsonOk(updated, { requestId });
+    return jsonOk(toExamMarkDto(updated, auth.session), { requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });

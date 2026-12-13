@@ -45,6 +45,40 @@ export async function findFeeComponentById(dbFinance, id) {
   return r ? { id: r.id, code: r.code, name: r.name, description: r.description ?? null } : null;
 }
 
+/**
+ * Batch-fetch fee components by IDs (`IN (...)` chunked <= 80).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbFinance
+ * @param {string[]} componentIds
+ */
+export async function findFeeComponentsByIds(dbFinance, componentIds) {
+  const uniqueIds = [...new Set((componentIds || []).filter(Boolean))];
+  const map = new Map();
+  if (uniqueIds.length === 0) return map;
+
+  const statements = chunkIds(uniqueIds, MAX_IN_PARAMS).map((chunk) =>
+    dbFinance
+      .prepare(
+        `SELECT id, code, name, description
+         FROM fee_components
+         WHERE id IN (${buildPlaceholders(chunk.length)})`
+      )
+      .bind(...chunk)
+  );
+  const batchResults = await dbFinance.batch(statements);
+  for (const res of batchResults) {
+    for (const r of res.results || []) {
+      map.set(r.id, {
+        id: r.id,
+        code: r.code,
+        name: r.name,
+        description: r.description ?? null,
+      });
+    }
+  }
+  return map;
+}
+
 export async function createFeeComponentBatch(dbFinance, { component, auditStatement }) {
   return await dbFinance.batch([
     dbFinance
@@ -339,7 +373,7 @@ export async function getInvoiceLedgerTotals(dbFinance, invoiceId) {
 }
 
 export async function findInvoiceById(dbFinance, invoiceId) {
-  const [invRes, itemsRes] = await dbFinance.batch([
+  const [invRes, itemsRes, paidRes, adjRes] = await dbFinance.batch([
     dbFinance
       .prepare(
         `SELECT id, invoice_number, student_id, enrollment_id, billing_month, billing_year,
@@ -356,11 +390,29 @@ export async function findInvoiceById(dbFinance, invoiceId) {
          WHERE ii.invoice_id = ?`
       )
       .bind(invoiceId),
+    dbFinance
+      .prepare(
+        `SELECT COALESCE(SUM(pa.allocated_amount_paise), 0) AS paid_paise
+         FROM payment_allocations pa
+         INNER JOIN payments p ON p.id = pa.payment_id
+         WHERE pa.invoice_id = ?
+           AND p.status = 'POSTED'`
+      )
+      .bind(invoiceId),
+    dbFinance
+      .prepare(
+        `SELECT COALESCE(SUM(amount_paise), 0) AS adjustment_paise
+         FROM fee_adjustments
+         WHERE invoice_id = ?
+           AND status = 'POSTED'`
+      )
+      .bind(invoiceId),
   ]);
   const r = invRes.results?.[0];
   if (!r) return null;
 
-  const { paidPaise, adjustmentPaise } = await getInvoiceLedgerTotals(dbFinance, invoiceId);
+  const paidPaise = Number(paidRes.results?.[0]?.paid_paise ?? 0);
+  const adjustmentPaise = Number(adjRes.results?.[0]?.adjustment_paise ?? 0);
   const totalAmountPaise = Number(r.total_amount_paise);
   const netPayablePaise = Math.max(0, totalAmountPaise + adjustmentPaise);
   const outstandingPaise = Math.max(0, netPayablePaise - paidPaise);
@@ -390,6 +442,70 @@ export async function findInvoiceById(dbFinance, invoiceId) {
       amountPaise: Number(it.amount_paise),
     })),
   };
+}
+
+/**
+ * Batch-fetch invoice headers and computed ledger balances for a list of invoice IDs.
+ * Eliminates N+1 roundtrips during multi-invoice payment allocations.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbFinance
+ * @param {string[]} invoiceIds
+ */
+export async function findInvoicesByIds(dbFinance, invoiceIds) {
+  const uniqueIds = [...new Set((invoiceIds || []).filter(Boolean))];
+  const map = new Map();
+  if (uniqueIds.length === 0) return map;
+
+  const statements = chunkIds(uniqueIds, MAX_IN_PARAMS).map((chunk) =>
+    dbFinance
+      .prepare(
+        `SELECT
+           i.id, i.invoice_number, i.student_id, i.enrollment_id, i.billing_month,
+           i.billing_year, i.invoice_type, i.total_amount_paise, i.due_date, i.status, i.created_at,
+           COALESCE((
+             SELECT SUM(pa.allocated_amount_paise)
+             FROM payment_allocations pa
+             INNER JOIN payments p ON p.id = pa.payment_id
+             WHERE pa.invoice_id = i.id AND p.status = 'POSTED'
+           ), 0) AS paid_paise,
+           COALESCE((
+             SELECT SUM(fa.amount_paise)
+             FROM fee_adjustments fa
+             WHERE fa.invoice_id = i.id AND fa.status = 'POSTED'
+           ), 0) AS adjustment_paise
+         FROM invoices i
+         WHERE i.id IN (${buildPlaceholders(chunk.length)})`
+      )
+      .bind(...chunk)
+  );
+  const batchResults = await dbFinance.batch(statements);
+  for (const res of batchResults) {
+    for (const r of res.results || []) {
+      const totalAmountPaise = Number(r.total_amount_paise);
+      const paidPaise = Number(r.paid_paise ?? 0);
+      const adjustmentPaise = Number(r.adjustment_paise ?? 0);
+      const netPayablePaise = Math.max(0, totalAmountPaise + adjustmentPaise);
+      const outstandingPaise = Math.max(0, netPayablePaise - paidPaise);
+      map.set(r.id, {
+        id: r.id,
+        invoiceNumber: r.invoice_number,
+        studentId: r.student_id,
+        enrollmentId: r.enrollment_id,
+        billingMonth: Number(r.billing_month),
+        billingYear: Number(r.billing_year),
+        invoiceType: r.invoice_type,
+        totalAmountPaise,
+        adjustmentPaise,
+        netPayablePaise,
+        paidPaise,
+        outstandingPaise,
+        dueDate: r.due_date,
+        status: r.status,
+        createdAt: r.created_at,
+      });
+    }
+  }
+  return map;
 }
 
 export async function findClassFeeStructuresForBilling(
@@ -471,6 +587,53 @@ export async function findExistingBilledStudentIds(
     }
   }
   return billed;
+}
+
+export function buildCreateBulkInvoiceStatements(dbFinance, { invoice, items, auditStatement }) {
+  return [
+    dbFinance
+      .prepare(
+        `INSERT INTO invoices (
+          id, invoice_number, student_id, enrollment_id, billing_month, billing_year,
+          invoice_type, total_amount_paise, due_date, status, created_at
+        )
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (
+          SELECT 1 FROM invoices
+          WHERE student_id = ?
+            AND billing_month = ?
+            AND billing_year = ?
+            AND invoice_type = ?
+        )`
+      )
+      .bind(
+        invoice.id,
+        invoice.invoiceNumber,
+        invoice.studentId,
+        invoice.enrollmentId,
+        invoice.billingMonth,
+        invoice.billingYear,
+        invoice.invoiceType,
+        invoice.totalAmountPaise,
+        invoice.dueDate,
+        invoice.status,
+        invoice.createdAt,
+        invoice.studentId,
+        invoice.billingMonth,
+        invoice.billingYear,
+        invoice.invoiceType
+      ),
+    ...items.map((item) =>
+      dbFinance
+        .prepare(
+          `INSERT INTO invoice_items (id, invoice_id, fee_component_id, description, amount_paise)
+           SELECT ?, ?, ?, ?, ?
+           WHERE EXISTS (SELECT 1 FROM invoices WHERE id = ?)`
+        )
+        .bind(item.id, invoice.id, item.feeComponentId, item.description, item.amountPaise, invoice.id)
+    ),
+    auditStatement,
+  ];
 }
 
 export function buildCreateInvoiceStatements(dbFinance, { invoice, items, auditStatement }) {
@@ -603,27 +766,36 @@ const INVOICE_LEDGER_CTE = `
     i.due_date,
     i.status,
     i.created_at,
-    COALESCE(paid_agg.paid_paise, 0) AS paid_paise,
-    COALESCE(adj_agg.adjustments_paise, 0) AS adjustments_paise,
-    MAX(0, i.total_amount_paise + COALESCE(adj_agg.adjustments_paise, 0)) AS net_payable_paise,
+    COALESCE((
+      SELECT SUM(pa.allocated_amount_paise)
+      FROM payment_allocations pa
+      INNER JOIN payments p ON p.id = pa.payment_id
+      WHERE pa.invoice_id = i.id AND p.status = 'POSTED'
+    ), 0) AS paid_paise,
+    COALESCE((
+      SELECT SUM(fa.amount_paise)
+      FROM fee_adjustments fa
+      WHERE fa.invoice_id = i.id AND fa.status = 'POSTED'
+    ), 0) AS adjustments_paise,
+    MAX(0, i.total_amount_paise + COALESCE((
+      SELECT SUM(fa.amount_paise)
+      FROM fee_adjustments fa
+      WHERE fa.invoice_id = i.id AND fa.status = 'POSTED'
+    ), 0)) AS net_payable_paise,
     MAX(
       0,
-      MAX(0, i.total_amount_paise + COALESCE(adj_agg.adjustments_paise, 0)) - COALESCE(paid_agg.paid_paise, 0)
+      MAX(0, i.total_amount_paise + COALESCE((
+        SELECT SUM(fa.amount_paise)
+        FROM fee_adjustments fa
+        WHERE fa.invoice_id = i.id AND fa.status = 'POSTED'
+      ), 0)) - COALESCE((
+        SELECT SUM(pa.allocated_amount_paise)
+        FROM payment_allocations pa
+        INNER JOIN payments p ON p.id = pa.payment_id
+        WHERE pa.invoice_id = i.id AND p.status = 'POSTED'
+      ), 0)
     ) AS outstanding_paise
   FROM invoices i
-  LEFT JOIN (
-    SELECT pa.invoice_id, SUM(pa.allocated_amount_paise) AS paid_paise
-    FROM payment_allocations pa
-    INNER JOIN payments p ON p.id = pa.payment_id
-    WHERE p.status = 'POSTED'
-    GROUP BY pa.invoice_id
-  ) paid_agg ON paid_agg.invoice_id = i.id
-  LEFT JOIN (
-    SELECT fa.invoice_id, SUM(fa.amount_paise) AS adjustments_paise
-    FROM fee_adjustments fa
-    WHERE fa.status = 'POSTED'
-    GROUP BY fa.invoice_id
-  ) adj_agg ON adj_agg.invoice_id = i.id
 `;
 
 const INVOICE_LEDGER_COLUMNS = `
@@ -1034,6 +1206,14 @@ export async function findAdjustmentById(dbFinance, id) {
   };
 }
 
+export async function findAdjustmentByIdempotencyKey(dbFinance, idempotencyKey) {
+  const row = await dbFinance
+    .prepare('SELECT id FROM fee_adjustments WHERE idempotency_key = ? LIMIT 1')
+    .bind(idempotencyKey)
+    .first();
+  return row ? await findAdjustmentById(dbFinance, row.id) : null;
+}
+
 export async function listAdjustmentsPaginated(dbFinance, { studentId, invoiceId, status, limit, offset }) {
   const where = [];
   const params = [];
@@ -1146,6 +1326,14 @@ export async function findReversalById(dbFinance, id) {
     requestId: r.request_id ?? null,
     createdAt: r.created_at,
   };
+}
+
+export async function findReversalByIdempotencyKey(dbFinance, idempotencyKey) {
+  const row = await dbFinance
+    .prepare('SELECT id FROM payment_reversals WHERE idempotency_key = ? LIMIT 1')
+    .bind(idempotencyKey)
+    .first();
+  return row ? await findReversalById(dbFinance, row.id) : null;
 }
 
 export async function listReversalsPaginated(dbFinance, { paymentId, limit, offset }) {
@@ -1298,25 +1486,42 @@ export async function listReceiptsPaginated(dbFinance, { paymentId, status, limi
 
 /** Keep balances invoice-scoped so a credit on one invoice cannot hide another invoice's dues. */
 export async function getStudentBalanceAggregate(dbFinance, studentId) {
-  const row = await dbFinance.prepare(
-    `SELECT COALESCE(SUM(i.total_amount_paise), 0) AS billed_paise,
-            COALESCE(SUM(ledger.net_paise), 0) AS net_paise,
-            COALESCE(SUM(ledger.paid_paise), 0) AS paid_paise,
-            COALESCE(SUM(MAX(0, ledger.net_paise - ledger.paid_paise)), 0) AS outstanding_paise,
-            (SELECT COALESCE(SUM(amount_paise), 0) FROM fee_adjustments
-             WHERE student_id = ? AND status = 'POSTED') AS adjustments_paise
-     FROM invoices i
-     INNER JOIN invoice_ledger_amounts ledger ON ledger.id = i.id
-     WHERE i.student_id = ?`
-  ).bind(studentId, studentId).first();
+  const [ledgerRes, creditRes] = await dbFinance.batch([
+    dbFinance
+      .prepare(
+        `SELECT COALESCE(SUM(i.total_amount_paise), 0) AS billed_paise,
+                COALESCE(SUM(ledger.net_paise), 0) AS net_paise,
+                COALESCE(SUM(ledger.paid_paise), 0) AS paid_paise,
+                COALESCE(SUM(MAX(0, ledger.net_paise - ledger.paid_paise)), 0) AS outstanding_paise,
+                (SELECT COALESCE(SUM(amount_paise), 0) FROM fee_adjustments
+                 WHERE student_id = ? AND status = 'POSTED') AS adjustments_paise
+         FROM invoices i
+         INNER JOIN invoice_ledger_amounts ledger ON ledger.id = i.id
+         WHERE i.student_id = ?`
+      )
+      .bind(studentId, studentId),
+    dbFinance
+      .prepare(
+        `SELECT MAX(
+                  0,
+                  COALESCE((SELECT SUM(p.amount_paid_paise) FROM payments p WHERE p.student_id = ? AND p.status = 'POSTED'), 0)
+                  - COALESCE((SELECT SUM(pa.allocated_amount_paise) FROM payment_allocations pa INNER JOIN payments p ON p.id = pa.payment_id WHERE p.student_id = ? AND p.status = 'POSTED'), 0)
+                ) AS unallocated_credit_paise`
+      )
+      .bind(studentId, studentId),
+  ]);
+
+  const row = ledgerRes.results?.[0] || {};
+  const creditRow = creditRes.results?.[0] || {};
 
   return {
     studentId,
-    totalBilledPaise: Number(row.billed_paise),
-    totalAdjustmentsPaise: Number(row.adjustments_paise),
-    netPayablePaise: Number(row.net_paise),
-    totalPaidPaise: Number(row.paid_paise),
-    outstandingPaise: Number(row.outstanding_paise),
+    totalBilledPaise: Number(row.billed_paise ?? 0),
+    totalAdjustmentsPaise: Number(row.adjustments_paise ?? 0),
+    netPayablePaise: Number(row.net_paise ?? 0),
+    totalPaidPaise: Number(row.paid_paise ?? 0),
+    outstandingPaise: Number(row.outstanding_paise ?? 0),
+    unallocatedCreditPaise: Number(creditRow.unallocated_credit_paise ?? 0),
   };
 }
 
@@ -1343,17 +1548,20 @@ export async function getFinanceDashboardTotals(dbFinance, { fromDate, throughDa
     ).bind(fromDate, throughDate),
   ]);
 
-  const invoice = invoices.results[0];
-  const payment = payments.results[0];
+  const invoice = invoices.results[0] || {};
+  const payment = payments.results[0] || {};
   return {
-    invoiceCount: invoice.invoice_count,
-    netBilledPaise: invoice.net_billed_paise,
-    appliedPaise: invoice.applied_paise,
-    outstandingPaise: invoice.outstanding_paise,
-    overdueCount: invoice.overdue_count,
-    postedPaymentCount: payment.posted_payment_count,
-    collectedPaise: payment.collected_paise,
-    monthlyPayments: months.results.map((row) => ({ month: row.month, amountPaise: row.amount_paise })),
+    invoiceCount: Number(invoice.invoice_count ?? 0),
+    netBilledPaise: Number(invoice.net_billed_paise ?? 0),
+    appliedPaise: Number(invoice.applied_paise ?? 0),
+    outstandingPaise: Number(invoice.outstanding_paise ?? 0),
+    overdueCount: Number(invoice.overdue_count ?? 0),
+    postedPaymentCount: Number(payment.posted_payment_count ?? 0),
+    collectedPaise: Number(payment.collected_paise ?? 0),
+    monthlyPayments: (months.results || []).map((row) => ({
+      month: row.month,
+      amountPaise: Number(row.amount_paise ?? 0),
+    })),
   };
 }
 
@@ -1375,6 +1583,7 @@ function mapTeacherPaymentRow(row) {
     paymentMethod: row.payment_method,
     referenceNumber: row.reference_number ?? null,
     notes: row.notes ?? null,
+    idempotencyKey: row.idempotency_key ?? null,
     status: row.status,
     recordedByUserId: row.recorded_by_user_id,
     reversedByUserId: row.reversed_by_user_id ?? null,
@@ -1389,7 +1598,7 @@ export async function findTeacherPaymentById(dbFinance, id) {
     .prepare(
       `SELECT id, voucher_number, teacher_profile_id, academic_session_id,
               billing_month, billing_year, amount_paise, payment_date,
-              payment_method, reference_number, notes, status,
+              payment_method, reference_number, notes, idempotency_key, status,
               recorded_by_user_id, reversed_by_user_id, reversed_at,
               reversal_reason, created_at
        FROM teacher_payments
@@ -1397,6 +1606,23 @@ export async function findTeacherPaymentById(dbFinance, id) {
        LIMIT 1`
     )
     .bind(id)
+    .first();
+  return mapTeacherPaymentRow(row);
+}
+
+export async function findTeacherPaymentByIdempotencyKey(dbFinance, idempotencyKey) {
+  const row = await dbFinance
+    .prepare(
+      `SELECT id, voucher_number, teacher_profile_id, academic_session_id,
+              billing_month, billing_year, amount_paise, payment_date,
+              payment_method, reference_number, notes, idempotency_key, status,
+              recorded_by_user_id, reversed_by_user_id, reversed_at,
+              reversal_reason, created_at
+       FROM teacher_payments
+       WHERE idempotency_key = ?
+       LIMIT 1`
+    )
+    .bind(idempotencyKey)
     .first();
   return mapTeacherPaymentRow(row);
 }
@@ -1440,7 +1666,7 @@ export async function listTeacherPaymentsPaginated(
       .prepare(
         `SELECT id, voucher_number, teacher_profile_id, academic_session_id,
                 billing_month, billing_year, amount_paise, payment_date,
-                payment_method, reference_number, notes, status,
+                payment_method, reference_number, notes, idempotency_key, status,
                 recorded_by_user_id, reversed_by_user_id, reversed_at,
                 reversal_reason, created_at
          FROM teacher_payments
@@ -1465,10 +1691,11 @@ export async function getNextTeacherVoucherNumber(dbFinance, billingYear, billin
       `SELECT voucher_number
        FROM teacher_payments
        WHERE voucher_number LIKE ?
-       ORDER BY voucher_number DESC
+         AND SUBSTR(voucher_number, LENGTH(?) + 1) GLOB '[0-9]*'
+       ORDER BY CAST(SUBSTR(voucher_number, LENGTH(?) + 1) AS INTEGER) DESC
        LIMIT 1`
     )
-    .bind(`${prefix}%`)
+    .bind(`${prefix}%`, prefix, prefix)
     .first();
 
   let nextSeq = 1;
@@ -1489,9 +1716,9 @@ export async function createTeacherPaymentBatch(dbFinance, payment, auditStateme
         `INSERT INTO teacher_payments (
            id, voucher_number, teacher_profile_id, academic_session_id,
            billing_month, billing_year, amount_paise, payment_date,
-           payment_method, reference_number, notes, status,
+           payment_method, reference_number, notes, idempotency_key, status,
            recorded_by_user_id, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'POSTED', ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'POSTED', ?, ?)`
       )
       .bind(
         payment.id,
@@ -1505,6 +1732,7 @@ export async function createTeacherPaymentBatch(dbFinance, payment, auditStateme
         payment.paymentMethod,
         payment.referenceNumber ?? null,
         payment.notes ?? null,
+        payment.idempotencyKey ?? null,
         payment.recordedByUserId,
         payment.createdAt
       ),

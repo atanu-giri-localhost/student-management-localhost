@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  toExamMarkDto,
+  toPerformanceRecordDto,
+  toStudentExamResultsDto,
+} from '@/modules/performance/performance.dto';
+import {
   assertCanAccessClassPerformance,
   assertCanAccessClassSubjectPerformance,
   assertCanManagePerformance,
   assertCanReadStudentPerformance,
 } from '@/modules/performance/performance.permissions';
 import {
+  bulkCreatePerformanceRecordsSchema,
   classResultsQuerySchema,
   createExaminationSchema,
   createExamSubjectSchema,
@@ -551,5 +557,109 @@ describe('Performance Permissions', () => {
     expect(
       (await assertCanReadStudentPerformance(mockDbStudents, { roles: [] }, STUDENT_UUID))?.status
     ).toBe(403);
+
+    // activeRole restricts multi-role session
+    expect(
+      assertCanManagePerformance({ roles: ['SUPER_ADMIN', 'PARENT'], activeRole: 'PARENT' })?.status
+    ).toBe(403);
+    expect(
+      (
+        await assertCanReadStudentPerformance(
+          mockDbStudents,
+          { roles: ['COACHING_ADMIN', 'STUDENT'], activeRole: 'STUDENT', profiles: { studentId: STUDENT_UUID } },
+          OTHER_STUDENT_UUID
+        )
+      )?.status
+    ).toBe(403);
+  });
+
+  it('validates bulkCreatePerformanceRecordsSchema pairing/duplicate rules and projects role-scoped DTOs', () => {
+    const dupRes = bulkCreatePerformanceRecordsSchema.safeParse({
+      academicSessionId: SESSION_UUID,
+      classId: CLASS_UUID,
+      subjectId: SUBJECT_UUID,
+      evaluationDate: '2026-11-25',
+      category: 'CLASS_TEST',
+      entries: [
+        { enrollmentId: ENROLLMENT_UUID, marksObtained: 10, maxMarks: 20, remarks: 'A' },
+        { enrollmentId: ENROLLMENT_UUID, marksObtained: 12, maxMarks: 20, remarks: 'B' },
+      ],
+    });
+    expect(dupRes.success).toBe(false);
+
+    const missingMaxRes = bulkCreatePerformanceRecordsSchema.safeParse({
+      academicSessionId: SESSION_UUID,
+      classId: CLASS_UUID,
+      subjectId: SUBJECT_UUID,
+      evaluationDate: '2026-11-25',
+      category: 'CLASS_TEST',
+      entries: [{ enrollmentId: ENROLLMENT_UUID, marksObtained: 10, maxMarks: null, remarks: 'No max' }],
+    });
+    expect(missingMaxRes.success).toBe(false);
+
+    const remarksWithDefaultMaxRes = bulkCreatePerformanceRecordsSchema.safeParse({
+      academicSessionId: SESSION_UUID,
+      classId: CLASS_UUID,
+      subjectId: SUBJECT_UUID,
+      evaluationDate: '2026-11-25',
+      category: 'HOMEWORK',
+      entries: [{ enrollmentId: ENROLLMENT_UUID, marksObtained: null, maxMarks: 20, remarks: 'Completed neatly' }],
+    });
+    expect(remarksWithDefaultMaxRes.success).toBe(true);
+
+    const staffMark = toExamMarkDto(
+      {
+        id: EXAM_UUID,
+        examSubjectId: EXAM_SUBJECT_UUID,
+        enrollmentId: ENROLLMENT_UUID,
+        marksObtained: 44,
+        isAbsent: 0,
+        enteredByTeacherId: TEACHER_UUID,
+        remarks: null,
+        createdAt: '2026-11-25T00:00:00.000Z',
+      },
+      { roles: ['TEACHER'], activeRole: 'TEACHER' }
+    );
+    expect(staffMark.enteredByTeacherId).toBe(TEACHER_UUID);
+
+    const parentMark = toExamMarkDto(staffMark, { roles: ['PARENT'], activeRole: 'PARENT' });
+    expect(Object.prototype.hasOwnProperty.call(parentMark, 'enteredByTeacherId')).toBe(false);
+
+    const parentPerf = toPerformanceRecordDto(
+      {
+        id: EXAM_UUID,
+        enrollmentId: ENROLLMENT_UUID,
+        subjectId: SUBJECT_UUID,
+        teacherProfileId: TEACHER_UUID,
+        evaluationDate: '2026-11-25',
+        category: 'GENERAL',
+        marksObtained: null,
+        maxMarks: null,
+        remarks: 'Attentive',
+        createdAt: '2026-11-25T00:00:00.000Z',
+      },
+      { roles: ['STUDENT'], activeRole: 'STUDENT' }
+    );
+    expect(Object.prototype.hasOwnProperty.call(parentPerf, 'teacherProfileId')).toBe(false);
+
+    const studentResultsDto = toStudentExamResultsDto({
+      studentId: STUDENT_UUID,
+      results: [
+        {
+          examination: {
+            id: EXAM_UUID,
+            academicSessionId: SESSION_UUID,
+            name: 'Unit Test',
+            examType: 'UNIT_TEST',
+            startDate: '2026-10-01',
+            endDate: '2026-10-02',
+            isPublished: 1,
+            createdAt: '2026-10-01T00:00:00.000Z',
+          },
+          percentage: 90,
+        },
+      ],
+    });
+    expect(studentResultsDto.results[0].examination.isPublished).toBe(true);
   });
 });

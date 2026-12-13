@@ -91,6 +91,7 @@ const optionalBooleanQuerySchema = z
 export const listInvoicesQuerySchema = paginationSchema.extend({
   studentId: uuidSchema.optional(),
   enrollmentId: uuidSchema.optional(),
+  academicSessionId: uuidSchema.optional(),
   classId: uuidSchema.optional(),
   overdue: optionalBooleanQuerySchema,
   status: z.enum(INVOICE_STATUSES).optional(),
@@ -199,6 +200,8 @@ export const createAdjustmentSchema = z
     amountPaise: z
       .number({ message: 'Amount must be an integer in paise.' })
       .int('Amount must be an integer in paise.')
+      .min(Number.MIN_SAFE_INTEGER, 'Amount exceeds safe integer range.')
+      .max(Number.MAX_SAFE_INTEGER, 'Amount exceeds safe integer range.')
       .refine((v) => v !== 0, 'Adjustment amount cannot be zero.'),
     reason: nonEmptyTrimmedString(500, 'Reason'),
     idempotencyKey: z.string().trim().min(1).max(128).optional(),
@@ -269,6 +272,7 @@ export const createTeacherPaymentSchema = z
     paymentMethod: z.enum(TEACHER_PAYMENT_METHODS),
     referenceNumber: z.string().trim().max(100).nullable().optional(),
     notes: z.string().trim().max(500).nullable().optional(),
+    idempotencyKey: z.string().trim().min(1).max(128).optional(),
   })
   .strict();
 

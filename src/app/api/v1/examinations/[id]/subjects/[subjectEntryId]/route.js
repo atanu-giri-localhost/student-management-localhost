@@ -3,7 +3,11 @@ import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { parseJsonBody } from '@/lib/validation/common';
-import { assertCanManagePerformance } from '@/modules/performance/performance.permissions';
+import { toExamSubjectDto } from '@/modules/performance/performance.dto';
+import {
+  assertCanManagePerformance,
+  getEffectiveRoles,
+} from '@/modules/performance/performance.permissions';
 import {
   examinationIdSchema,
   examSubjectIdSchema,
@@ -52,7 +56,7 @@ export async function GET(request, context) {
       });
     }
 
-    const roles = Array.isArray(auth.session?.roles) ? auth.session.roles : [];
+    const roles = getEffectiveRoles(auth.session);
     const canViewUnpublished =
       roles.includes('SUPER_ADMIN') ||
       roles.includes('COACHING_ADMIN') ||
@@ -65,7 +69,7 @@ export async function GET(request, context) {
       });
     }
 
-    return jsonOk(examSubject, { requestId });
+    return jsonOk(toExamSubjectDto(examSubject), { requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });
@@ -129,7 +133,7 @@ export async function PATCH(request, context) {
         requestId,
       }
     );
-    return jsonOk(updated, { requestId });
+    return jsonOk(toExamSubjectDto(updated), { requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });

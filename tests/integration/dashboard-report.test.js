@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { GET as getAttendanceReport } from '@/app/api/v1/reports/attendance/route';
 import { GET as getDashboard } from '@/app/api/v1/reports/dashboard/route';
+import { GET as getExaminationsReport } from '@/app/api/v1/reports/examinations/route';
+import { GET as getFeeCollectionReport } from '@/app/api/v1/reports/fees/collection/route';
+import { GET as getFeesOutstandingReport } from '@/app/api/v1/reports/fees/outstanding/route';
+import { GET as getStudentsReport } from '@/app/api/v1/reports/students/route';
 import { GET as getTeacherRoster } from '@/app/api/v1/teachers/me/classes/[classId]/roster/route';
 import { GET as listDailyRegisters } from '@/app/api/v1/attendance/daily/registers/route';
 import { GET as listPeriodRegisters } from '@/app/api/v1/attendance/period/registers/route';
@@ -16,6 +21,8 @@ const STAMP = '2026-11-24T00:00:00.000Z';
 const SERIES = 'WITH RECURSIVE sample(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM sample WHERE n < 105)';
 const ADMIN_TOKEN = 'dashboard-report-admin-fixture';
 const TEACHER_TOKEN = 'dashboard-report-teacher-fixture';
+const STUDENT_TOKEN = 'dashboard-report-student-fixture';
+const PARENT_TOKEN = 'dashboard-report-parent-fixture';
 
 function request(path, token) {
   return new Request(`http://localhost:3000/api/v1/${path}`, {
@@ -34,6 +41,8 @@ describe('Complete dashboard totals and teacher roster pagination', () => {
     await env.DB_IDENTITY.batch(await Promise.all([
       ['11000000-0000-4000-8000-000000000002', 'COACHING_ADMIN', ADMIN_TOKEN],
       ['11000000-0000-4000-8000-000000000004', 'TEACHER', TEACHER_TOKEN],
+      ['11000000-0000-4000-8000-000000000005', 'STUDENT', STUDENT_TOKEN],
+      ['11000000-0000-4000-8000-000000000006', 'PARENT', PARENT_TOKEN],
     ].map(async ([user, role, token]) => env.DB_IDENTITY.prepare(
       `INSERT INTO sessions (id, user_id, active_role, token_hash, expires_at, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`
@@ -96,7 +105,7 @@ describe('Complete dashboard totals and teacher roster pagination', () => {
         `INSERT INTO fee_adjustments (id, student_id, enrollment_id, invoice_id, adjustment_type,
            amount_paise, reason, approved_by_user_id, created_at)
          VALUES ('dash-waiver', 'dash-student-1', 'dash-enrollment-1', 'dash-invoice-1',
-           'WAIVER', -2000, 'Fixture waiver', 'fixture-admin', ?)`
+           'WAIVER', -1000, 'Fixture waiver', 'fixture-admin', ?)`
       ).bind(STAMP),
       env.DB_FINANCE.prepare(
         `${SERIES}
@@ -146,5 +155,93 @@ describe('Complete dashboard totals and teacher roster pagination', () => {
     );
     expect(period.status).toBe(200);
     expect((await period.json()).data).toHaveLength(1);
+  });
+
+  it('enforces RBAC, query validation, blank-param stripping, integer paise summaries, and formula-safe CSV across all 5 report routes', async () => {
+    const routes = [
+      ['reports/students', getStudentsReport],
+      ['reports/attendance', getAttendanceReport],
+      ['reports/examinations', getExaminationsReport],
+      ['reports/fees/collection', getFeeCollectionReport],
+      ['reports/fees/outstanding', getFeesOutstandingReport],
+    ];
+
+    for (const [path, handler] of routes) {
+      expect((await handler(request(path))).status).toBe(401);
+      for (const nonAdminToken of [TEACHER_TOKEN, STUDENT_TOKEN, PARENT_TOKEN]) {
+        expect((await handler(request(path, nonAdminToken))).status).toBe(403);
+      }
+      const adminOk = await handler(request(`${path}?academicSessionId=&status=&examType=`, ADMIN_TOKEN));
+      expect(adminOk.status).toBe(200);
+    }
+
+    // Query validation boundaries
+    const badExamType = await getExaminationsReport(
+      request('reports/examinations?examType=INVALID_EXAM_TYPE', ADMIN_TOKEN)
+    );
+    expect(badExamType.status).toBe(400);
+
+    const badAttDateRange = await getAttendanceReport(
+      request('reports/attendance?fromDate=2026-12-10&toDate=2026-12-01', ADMIN_TOKEN)
+    );
+    expect(badAttDateRange.status).toBe(400);
+
+    const badFeeDateRange = await getFeeCollectionReport(
+      request('reports/fees/collection?fromDate=2026-12-10&toDate=2026-12-01', ADMIN_TOKEN)
+    );
+    expect(badFeeDateRange.status).toBe(400);
+
+    const badOutstandingSession = await getFeesOutstandingReport(
+      request('reports/fees/outstanding?academicSessionId=not-a-uuid', ADMIN_TOKEN)
+    );
+    expect(badOutstandingSession.status).toBe(400);
+
+    // Fee report integer paise & summary assertions
+    const collectionJsonRes = await getFeeCollectionReport(
+      request('reports/fees/collection?status=POSTED', ADMIN_TOKEN)
+    );
+    expect(collectionJsonRes.status).toBe(200);
+    const collectionJson = await collectionJsonRes.json();
+    expect(Number.isInteger(collectionJson.summary?.totalCollectedPaise)).toBe(true);
+    for (const row of collectionJson.data) {
+      expect(Number.isInteger(row.amountPaidPaise)).toBe(true);
+    }
+
+    const outstandingJsonRes = await getFeesOutstandingReport(
+      request(`reports/fees/outstanding?academicSessionId=${ACTIVE_SESSION}`, ADMIN_TOKEN)
+    );
+    expect(outstandingJsonRes.status).toBe(200);
+    const outstandingJson = await outstandingJsonRes.json();
+    expect(Number.isInteger(outstandingJson.summary?.totalOutstandingPaise)).toBe(true);
+    for (const row of outstandingJson.data) {
+      expect(Number.isInteger(row.outstandingPaise)).toBe(true);
+      expect(Number.isInteger(row.netPayablePaise)).toBe(true);
+    }
+
+    // CSV export & formula injection neutralization
+    await env.DB_STUDENTS.prepare(
+      `INSERT INTO students (
+         id, admission_number, full_name, date_of_birth, gender,
+         emergency_contact_name, emergency_contact_phone, admission_date, created_at
+       ) VALUES ('csv-formula-stu', 'CSV-999', '=CMD("calc")', '2010-01-01', 'Other', 'Contact', '+919999999999', '2026-04-01', ?)`
+    )
+      .bind(STAMP)
+      .run();
+
+    const csvRes = await getStudentsReport(
+      request('reports/students?search=CMD&format=csv', ADMIN_TOKEN)
+    );
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.headers.get('content-type')).toContain('text/csv');
+    expect(csvRes.headers.get('cache-control')).toBe('private, no-store');
+    const csvText = await csvRes.text();
+    expect(csvText).toContain("'=CMD");
+
+    // Examinations CSV + boolean query coercion
+    const examCsvRes = await getExaminationsReport(
+      request('reports/examinations?isPublished=true&format=csv', ADMIN_TOKEN)
+    );
+    expect(examCsvRes.status).toBe(200);
+    expect(examCsvRes.headers.get('content-type')).toContain('text/csv');
   });
 });

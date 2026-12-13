@@ -3,7 +3,11 @@ import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk, jsonPaginated } from '@/lib/http/response';
 import { formatZodIssues } from '@/lib/validation/common';
-import { assertCanManagePerformance } from '@/modules/performance/performance.permissions';
+import { toExamSubjectDto } from '@/modules/performance/performance.dto';
+import {
+  assertCanManagePerformance,
+  getEffectiveRoles,
+} from '@/modules/performance/performance.permissions';
 import {
   createExamSubjectSchema,
   examinationIdSchema,
@@ -50,7 +54,7 @@ export async function GET(request, context) {
     const dbPerformance = getDomainDb(auth.workerEnv, D1_BINDINGS.PERFORMANCE);
     const exam = await getExaminationByIdService(dbPerformance, parsedExamId.data);
 
-    const roles = Array.isArray(auth.session?.roles) ? auth.session.roles : [];
+    const roles = getEffectiveRoles(auth.session);
     const canViewUnpublished =
       roles.includes('SUPER_ADMIN') ||
       roles.includes('COACHING_ADMIN') ||
@@ -65,7 +69,7 @@ export async function GET(request, context) {
 
     const { examSubjects, total } = await listExamSubjectsService(dbPerformance, parsedQuery.data);
     return jsonPaginated(
-      examSubjects,
+      examSubjects.map(toExamSubjectDto),
       { page: parsedQuery.data.page, pageSize: parsedQuery.data.pageSize, total },
       { requestId }
     );
@@ -148,7 +152,7 @@ export async function POST(request, context) {
         requestId,
       }
     );
-    return jsonOk(created, { status: 201, requestId });
+    return jsonOk(toExamSubjectDto(created), { status: 201, requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });

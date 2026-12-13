@@ -1,7 +1,8 @@
-import { requireAuth } from '@/lib/auth/session';
+import { requireAuth, requireRole } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { formatZodIssues } from '@/lib/validation/common';
+import { toClassExamResultsDto } from '@/modules/performance/performance.dto';
 import { assertCanAccessClassPerformance } from '@/modules/performance/performance.permissions';
 import {
   classResultsQuerySchema,
@@ -17,6 +18,13 @@ export async function GET(request, context) {
   const requestId = createRequestId(request);
   const auth = await requireAuth(request, { requestId });
   if (!auth.ok) return auth.response;
+
+  const roleError = requireRole(
+    auth.session,
+    ['SUPER_ADMIN', 'COACHING_ADMIN', 'TEACHER'],
+    requestId
+  );
+  if (roleError) return roleError;
 
   const params = await context?.params;
   const parsedExamId = examinationIdSchema.safeParse(params?.id);
@@ -63,7 +71,7 @@ export async function GET(request, context) {
       auth.workerEnv,
       parsedQuery.data
     );
-    return jsonOk(classResults, { requestId });
+    return jsonOk(toClassExamResultsDto(classResults), { requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });

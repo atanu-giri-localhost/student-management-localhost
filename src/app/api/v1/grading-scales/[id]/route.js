@@ -3,7 +3,11 @@ import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { parseJsonBody } from '@/lib/validation/common';
-import { assertCanManagePerformance } from '@/modules/performance/performance.permissions';
+import { toGradingScaleDto } from '@/modules/performance/performance.dto';
+import {
+  assertCanManagePerformance,
+  getEffectiveRoles,
+} from '@/modules/performance/performance.permissions';
 import {
   gradingScaleIdSchema,
   updateGradingScaleSchema,
@@ -31,7 +35,15 @@ export async function GET(request, context) {
   try {
     const dbPerformance = getDomainDb(auth.workerEnv, D1_BINDINGS.PERFORMANCE);
     const scale = await getGradingScaleByIdService(dbPerformance, parsedId.data);
-    return jsonOk(scale, { requestId });
+    const roles = getEffectiveRoles(auth.session);
+    const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN');
+    if (!isAdmin && !scale.isActive) {
+      return jsonError('NOT_FOUND', 'Grading scale not found.', {
+        status: 404,
+        requestId,
+      });
+    }
+    return jsonOk(toGradingScaleDto(scale), { requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });
@@ -79,7 +91,7 @@ export async function PATCH(request, context) {
         requestId,
       }
     );
-    return jsonOk(updated, { requestId });
+    return jsonOk(toGradingScaleDto(updated), { requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });

@@ -3,6 +3,19 @@ import { jsonError } from '@/lib/http/response';
 import { hasVerifiedParentLink } from '@/modules/students/students.repository';
 
 /**
+ * Resolve effective roles respecting single-portal `session.activeRole` when set.
+ *
+ * @param {{ activeRole?: string | null, roles?: string[] } | null | undefined} session
+ * @returns {string[]}
+ */
+export function getEffectiveFinanceRoles(session) {
+  if (session?.activeRole) {
+    return [session.activeRole];
+  }
+  return Array.isArray(session?.roles) ? session.roles : [];
+}
+
+/**
  * Restrict financial administration (components, structures, invoices, payments, allocations, adjustments)
  * to `SUPER_ADMIN` and `COACHING_ADMIN`.
  */
@@ -26,10 +39,17 @@ export function assertCanReversePayment(session, requestId) {
  * Fails closed if `dbStudents` is unavailable.
  */
 export async function assertCanReadStudentFinance(dbStudents, session, studentId, requestId) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveFinanceRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;
+  }
+
+  if (roles.includes('STUDENT') || roles.includes('TEACHER')) {
+    return jsonError('FORBIDDEN', 'You do not have permission to access these financial records.', {
+      status: 403,
+      requestId,
+    });
   }
 
   if (roles.includes('PARENT') && session?.profiles?.parentProfileId && dbStudents && studentId) {
@@ -63,7 +83,7 @@ export async function assertCanReadStudentFinance(dbStudents, session, studentId
  * - `STUDENT` / `PARENT`: strictly blocked (`403 FORBIDDEN`).
  */
 export function assertCanReadTeacherPayments(session, requestedTeacherProfileId, requestId) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveFinanceRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;

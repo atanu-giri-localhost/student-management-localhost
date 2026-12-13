@@ -3,7 +3,7 @@ import { nowIso, todayIsoDate } from '@/lib/dates/format';
 import { assertIntegerPaise, sumPaise } from '@/lib/money/format';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
-  buildCreateInvoiceStatements,
+  buildCreateBulkInvoiceStatements,
   createAdjustmentBatch,
   createAllocationBatch,
   createFeeComponentBatch,
@@ -13,19 +13,24 @@ import {
   createStudentFeeAssignmentBatch,
   createTeacherPaymentBatch,
   findAdjustmentById,
+  findAdjustmentByIdempotencyKey,
   findClassFeeStructuresForBilling,
   findExistingBilledStudentIds,
   findFeeComponentById,
+  findFeeComponentsByIds,
   findFeeStructureById,
   findInvoiceById,
+  findInvoicesByIds,
   findPaymentById,
   findPaymentByIdempotencyKey,
   findReceiptById,
   findResolvedFeeItemsForEnrollment,
   findReversalById,
+  findReversalByIdempotencyKey,
   findStudentFeeAssignmentById,
   findStudentFeeAssignmentsByEnrollmentIds,
   findTeacherPaymentById,
+  findTeacherPaymentByIdempotencyKey,
   getNextTeacherVoucherNumber,
   getStudentBalanceAggregate,
   listAdjustmentsPaginated,
@@ -48,6 +53,22 @@ import {
 
 const MAX_IN_BIND_PARAMS = 85;
 const MAX_FINANCE_BATCH_STATEMENTS = 250;
+const IDEMPOTENT_REPLAY_SYMBOL = Symbol.for('sms.finance.idempotentReplay');
+
+export function markIdempotentReplay(record) {
+  if (record && typeof record === 'object') {
+    Object.defineProperty(record, IDEMPOTENT_REPLAY_SYMBOL, {
+      value: true,
+      enumerable: false,
+      configurable: true,
+    });
+  }
+  return record;
+}
+
+export function isIdempotentReplay(record) {
+  return Boolean(record && typeof record === 'object' && record[IDEMPOTENT_REPLAY_SYMBOL]);
+}
 
 function extractAuditIp(meta) {
   return meta?.ipAddress ?? meta?.clientIp ?? null;
@@ -148,6 +169,57 @@ function rejectAllocationConflict(error) {
   const message = error instanceof Error ? error.message : '';
   if (/ALLOCATION_(PAYMENT_UNAVAILABLE|EXCEEDS_PAYMENT|EXCEEDS_INVOICE)/.test(message)) {
     throw new FinanceServiceError('CONFLICT', 'The payment or invoice balance changed. Refresh and try again.', 409);
+  }
+}
+
+function rejectAdjustmentConflict(error) {
+  const message = error instanceof Error ? error.message : '';
+  if (/ADJUSTMENT_(EXCEEDS_INVOICE_TOTAL|BELOW_PAID_AMOUNT)/.test(message)) {
+    throw new FinanceServiceError(
+      'CONFLICT',
+      'Fee adjustment would reduce invoice net payable below paid or zero balance.',
+      409
+    );
+  }
+}
+
+function isUniqueConstraintError(error, targetHint) {
+  if (!(error instanceof Error) || !error.message.includes('UNIQUE constraint failed')) {
+    return false;
+  }
+  return targetHint ? error.message.includes(targetHint) : true;
+}
+
+function assertPaymentIdempotencyMatches(existing, input) {
+  const coreMatches =
+    existing.studentId === input.studentId &&
+    existing.amountPaidPaise === input.amountPaidPaise &&
+    existing.paymentMethod === input.paymentMethod &&
+    existing.paymentDate === input.paymentDate;
+
+  const refMatches =
+    input.transactionReference === undefined ||
+    (existing.transactionReference ?? null) === (input.transactionReference ?? null);
+
+  let allocationsMatch = true;
+  if (input.allocations !== undefined) {
+    const existingPairs = (existing.allocations || [])
+      .map((a) => `${a.invoiceId}:${a.allocatedAmountPaise}`)
+      .sort();
+    const inputPairs = (input.allocations || [])
+      .map((a) => `${a.invoiceId}:${a.allocatedAmountPaise}`)
+      .sort();
+    allocationsMatch =
+      existingPairs.length === inputPairs.length &&
+      existingPairs.every((val, idx) => val === inputPairs[idx]);
+  }
+
+  if (!coreMatches || !refMatches || !allocationsMatch) {
+    throw new FinanceServiceError(
+      'CONFLICT',
+      'Idempotency key has already been used for a different payment.',
+      409
+    );
   }
 }
 
@@ -346,7 +418,7 @@ export async function updateStudentFeeAssignmentService(dbFinance, actorSession,
 // Invoices
 export async function listInvoicesService(dbFinance, query, workerEnv) {
   let enrollmentIds;
-  if (query.classId) {
+  if (query.classId || query.academicSessionId) {
     const resolvedEnv = workerEnv ?? (await resolveWorkerEnv());
     let dbStudents;
     try {
@@ -354,20 +426,29 @@ export async function listInvoicesService(dbFinance, query, workerEnv) {
     } catch {
       throw new FinanceServiceError('DB_UNAVAILABLE', 'Students validation database is unavailable.', 503);
     }
-    const whereEnr = ['class_id = ?'];
-    const enrParams = [query.classId];
+    const whereEnr = [];
+    const enrParams = [];
+    if (query.classId) {
+      whereEnr.push('class_id = ?');
+      enrParams.push(query.classId);
+    }
+    if (query.academicSessionId) {
+      whereEnr.push('academic_session_id = ?');
+      enrParams.push(query.academicSessionId);
+    }
     if (query.studentId) {
       whereEnr.push('student_id = ?');
       enrParams.push(query.studentId);
+    }
+    if (query.enrollmentId) {
+      whereEnr.push('id = ?');
+      enrParams.push(query.enrollmentId);
     }
     const enrRes = await dbStudents
       .prepare(`SELECT id FROM enrollments WHERE ${whereEnr.join(' AND ')}`)
       .bind(...enrParams)
       .all();
     enrollmentIds = (enrRes.results || []).map((r) => r.id);
-    if (query.enrollmentId) {
-      enrollmentIds = enrollmentIds.includes(query.enrollmentId) ? [query.enrollmentId] : [];
-    }
     if (enrollmentIds.length === 0) {
       return { total: 0, totalOutstandingPaise: 0, invoices: [] };
     }
@@ -402,8 +483,29 @@ export async function generateInvoiceService(dbFinance, workerEnv, actorSession,
 
   let itemsToInsert;
   if (Array.isArray(input.items) && input.items.length > 0) {
+    const componentMap = await findFeeComponentsByIds(
+      dbFinance,
+      input.items.map((item) => item.feeComponentId)
+    );
     for (const item of input.items) {
-      await getFeeComponentByIdService(dbFinance, item.feeComponentId);
+      const comp = componentMap.get(item.feeComponentId);
+      if (!comp) {
+        throw new FinanceServiceError('NOT_FOUND', 'Fee component not found.', 404);
+      }
+      if (input.invoiceType === 'SEPARATE_COACHING' && comp.code !== 'COACHING') {
+        throw new FinanceServiceError(
+          'VALIDATION_ERROR',
+          'SEPARATE_COACHING invoices can only include COACHING fee components.',
+          400
+        );
+      }
+      if (input.invoiceType === 'SEPARATE_MESS' && comp.code !== 'MESS') {
+        throw new FinanceServiceError(
+          'VALIDATION_ERROR',
+          'SEPARATE_MESS invoices can only include MESS fee components.',
+          400
+        );
+      }
       assertIntegerPaise(item.amountPaise, { allowNegative: false, allowZero: true, label: 'amountPaise' });
     }
     itemsToInsert = input.items.map((item) => ({
@@ -600,42 +702,70 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
 
   const generatedInvoices = [];
   let currentBatch = [];
+  let batchEntries = [];
 
   const flushBatch = async () => {
     if (currentBatch.length === 0) return;
-    await dbFinance.batch(currentBatch);
+    const results = await dbFinance.batch(currentBatch);
+    for (const entry of batchEntries) {
+      const inserted = Number(results?.[entry.invoiceStmtIndex]?.meta?.changes ?? 0) === 1;
+      if (inserted) {
+        generatedInvoices.push(entry.payload);
+      } else {
+        skippedCount += 1;
+      }
+    }
     currentBatch = [];
+    batchEntries = [];
   };
 
-  try {
-    for (const enr of toGenerate) {
-      const items = feeStructures.map((fs) => {
-        const overrideKey = `${enr.id}:${fs.feeComponentId}`;
-        const amountPaise = overrides.has(overrideKey)
-          ? overrides.get(overrideKey)
-          : fs.defaultAmountPaise;
-        assertIntegerPaise(amountPaise, { allowNegative: false, allowZero: true, label: 'amountPaise' });
-        return {
-          id: crypto.randomUUID(),
-          feeComponentId: fs.feeComponentId,
-          componentCode: fs.componentCode,
-          componentName: fs.componentName,
-          description: `${fs.componentName} - ${monthStr}`,
-          amountPaise,
-        };
-      });
+  for (const enr of toGenerate) {
+    const items = feeStructures.map((fs) => {
+      const overrideKey = `${enr.id}:${fs.feeComponentId}`;
+      const amountPaise = overrides.has(overrideKey)
+        ? overrides.get(overrideKey)
+        : fs.defaultAmountPaise;
+      assertIntegerPaise(amountPaise, { allowNegative: false, allowZero: true, label: 'amountPaise' });
+      return {
+        id: crypto.randomUUID(),
+        feeComponentId: fs.feeComponentId,
+        componentCode: fs.componentCode,
+        componentName: fs.componentName,
+        description: `${fs.componentName} - ${monthStr}`,
+        amountPaise,
+      };
+    });
 
-      const totalAmountPaise = sumPaise(items.map((i) => i.amountPaise));
-      const status = totalAmountPaise === 0 ? 'PAID' : 'UNPAID';
-      const invoiceId = crypto.randomUUID();
-      let invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
-      while (usedNumbers.has(invoiceNumber)) {
-        invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
-      }
-      usedNumbers.add(invoiceNumber);
+    const totalAmountPaise = sumPaise(items.map((i) => i.amountPaise));
+    const status = totalAmountPaise === 0 ? 'PAID' : 'UNPAID';
+    const invoiceId = crypto.randomUUID();
+    let invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
+    while (usedNumbers.has(invoiceNumber)) {
+      invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
+    }
+    usedNumbers.add(invoiceNumber);
 
-      const invoiceRecord = {
-        id: invoiceId,
+    const invoiceRecord = {
+      id: invoiceId,
+      invoiceNumber,
+      studentId: enr.studentId,
+      enrollmentId: enr.id,
+      billingMonth: input.billingMonth,
+      billingYear: input.billingYear,
+      invoiceType: input.invoiceType,
+      totalAmountPaise,
+      dueDate: input.dueDate,
+      status,
+      createdAt: timestamp,
+    };
+
+    const auditStatement = createAuditOutboxStatement(dbFinance, {
+      actorUserId: actorSession.userId,
+      action: 'CREATE',
+      entityType: 'INVOICE',
+      entityId: invoiceId,
+      onlyIfChanged: true,
+      newValues: {
         invoiceNumber,
         studentId: enr.studentId,
         enrollmentId: enr.id,
@@ -643,43 +773,28 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
         billingYear: input.billingYear,
         invoiceType: input.invoiceType,
         totalAmountPaise,
-        dueDate: input.dueDate,
-        status,
-        createdAt: timestamp,
-      };
+        bulk: true,
+      },
+      ipAddress: auditIp,
+      requestId,
+      createdAt: timestamp,
+    });
 
-      const auditStatement = createAuditOutboxStatement(dbFinance, {
-        actorUserId: actorSession.userId,
-        action: 'CREATE',
-        entityType: 'INVOICE',
-        entityId: invoiceId,
-        newValues: {
-          invoiceNumber,
-          studentId: enr.studentId,
-          enrollmentId: enr.id,
-          billingMonth: input.billingMonth,
-          billingYear: input.billingYear,
-          invoiceType: input.invoiceType,
-          totalAmountPaise,
-          bulk: true,
-        },
-        ipAddress: auditIp,
-        requestId,
-        createdAt: timestamp,
-      });
+    const stmts = buildCreateBulkInvoiceStatements(dbFinance, {
+      invoice: invoiceRecord,
+      items,
+      auditStatement,
+    });
 
-      const stmts = buildCreateInvoiceStatements(dbFinance, {
-        invoice: invoiceRecord,
-        items,
-        auditStatement,
-      });
+    if (currentBatch.length > 0 && currentBatch.length + stmts.length > MAX_FINANCE_BATCH_STATEMENTS) {
+      await flushBatch();
+    }
 
-      if (currentBatch.length > 0 && currentBatch.length + stmts.length > MAX_FINANCE_BATCH_STATEMENTS) {
-        await flushBatch();
-      }
-      currentBatch.push(...stmts);
-
-      generatedInvoices.push({
+    const invoiceStmtIndex = currentBatch.length;
+    currentBatch.push(...stmts);
+    batchEntries.push({
+      invoiceStmtIndex,
+      payload: {
         ...invoiceRecord,
         paidPaise: 0,
         adjustmentsPaise: 0,
@@ -694,20 +809,11 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
           description: it.description,
           amountPaise: it.amountPaise,
         })),
-      });
-    }
-
-    await flushBatch();
-  } catch (err) {
-    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
-      throw new FinanceServiceError(
-        'CONFLICT',
-        'One or more invoices already exist for this billing period and invoice type.',
-        409
-      );
-    }
-    throw err;
+      },
+    });
   }
+
+  await flushBatch();
 
   return {
     generatedCount: generatedInvoices.length,
@@ -742,38 +848,44 @@ export async function createPaymentService(dbFinance, workerEnv, actorSession, i
   if (input.idempotencyKey) {
     const existing = await findPaymentByIdempotencyKey(dbFinance, input.idempotencyKey);
     if (existing) {
+      assertPaymentIdempotencyMatches(existing, input);
       return { payment: existing, idempotentReplay: true };
     }
   }
 
   const requestedAllocations = input.allocations || [];
   const seenInvoices = new Set();
-  let totalAllocated = 0;
-
   for (const alloc of requestedAllocations) {
     if (seenInvoices.has(alloc.invoiceId)) {
       throw new FinanceServiceError('VALIDATION_ERROR', 'Duplicate invoiceId in payment allocations.', 400);
     }
     seenInvoices.add(alloc.invoiceId);
     assertIntegerPaise(alloc.allocatedAmountPaise, { allowNegative: false, allowZero: false, label: 'allocatedAmountPaise' });
-    totalAllocated += alloc.allocatedAmountPaise;
-
-    const inv = await getInvoiceByIdService(dbFinance, alloc.invoiceId);
-    if (inv.studentId !== input.studentId) {
-      throw new FinanceServiceError('VALIDATION_ERROR', 'Allocated invoice does not belong to the payment student.', 400);
-    }
-    if (alloc.allocatedAmountPaise > inv.outstandingPaise) {
-      throw new FinanceServiceError(
-        'CONFLICT',
-        `Allocation (${alloc.allocatedAmountPaise}) exceeds invoice outstanding balance (${inv.outstandingPaise}).`,
-        409
-      );
-    }
-
   }
 
+  const totalAllocated = sumPaise(requestedAllocations.map((a) => a.allocatedAmountPaise));
   if (totalAllocated > input.amountPaidPaise) {
     throw new FinanceServiceError('VALIDATION_ERROR', 'Total allocated amount cannot exceed amountPaidPaise.', 400);
+  }
+
+  if (requestedAllocations.length > 0) {
+    const invoiceMap = await findInvoicesByIds(dbFinance, [...seenInvoices]);
+    for (const alloc of requestedAllocations) {
+      const inv = invoiceMap.get(alloc.invoiceId);
+      if (!inv) {
+        throw new FinanceServiceError('NOT_FOUND', 'Invoice not found.', 404);
+      }
+      if (inv.studentId !== input.studentId) {
+        throw new FinanceServiceError('VALIDATION_ERROR', 'Allocated invoice does not belong to the payment student.', 400);
+      }
+      if (alloc.allocatedAmountPaise > inv.outstandingPaise) {
+        throw new FinanceServiceError(
+          'CONFLICT',
+          `Allocation (${alloc.allocatedAmountPaise}) exceeds invoice outstanding balance (${inv.outstandingPaise}).`,
+          409
+        );
+      }
+    }
   }
 
   const timestamp = nowIso();
@@ -783,60 +895,73 @@ export async function createPaymentService(dbFinance, workerEnv, actorSession, i
     invoiceId: a.invoiceId,
     allocatedAmountPaise: a.allocatedAmountPaise,
   }));
-  const receipt = input.issueReceipt
-    ? {
-        id: crypto.randomUUID(),
-        receiptNumber: generateDocumentNumber('REC', input.paymentDate),
-        issuedDate: input.paymentDate,
-        createdAt: timestamp,
-      }
-    : null;
 
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: allocations.length > 0 ? 'ALLOCATION' : 'CREATE',
-    entityType: 'PAYMENT',
-    entityId: paymentId,
-    newValues: {
-      studentId: input.studentId,
-      amountPaidPaise: input.amountPaidPaise,
-      paymentMethod: input.paymentMethod,
-      receiptNumber: receipt?.receiptNumber ?? null,
-      allocatedInvoiceIds: allocations.map((a) => a.invoiceId),
-    },
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: timestamp,
-  });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const receipt = input.issueReceipt
+      ? {
+          id: crypto.randomUUID(),
+          receiptNumber: generateDocumentNumber('REC', input.paymentDate),
+          issuedDate: input.paymentDate,
+          createdAt: timestamp,
+        }
+      : null;
 
-  try {
-    await createPaymentBatch(dbFinance, {
-      payment: {
-        id: paymentId,
+    const auditStatement = createAuditOutboxStatement(dbFinance, {
+      actorUserId: actorSession.userId,
+      action: allocations.length > 0 ? 'ALLOCATION' : 'CREATE',
+      entityType: 'PAYMENT',
+      entityId: paymentId,
+      newValues: {
         studentId: input.studentId,
         amountPaidPaise: input.amountPaidPaise,
         paymentMethod: input.paymentMethod,
-        transactionReference: input.transactionReference ?? null,
-        idempotencyKey: input.idempotencyKey ?? null,
-        paymentDate: input.paymentDate,
-        notes: input.notes ?? null,
-        recordedByUserId: actorSession.userId,
-        createdAt: timestamp,
+        receiptNumber: receipt?.receiptNumber ?? null,
+        allocatedInvoiceIds: allocations.map((a) => a.invoiceId),
       },
-      allocations,
-      receipt,
-      auditStatement,
+      ipAddress: extractAuditIp(meta),
+      requestId: meta?.requestId ?? null,
+      createdAt: timestamp,
     });
-  } catch (err) {
-    if (err instanceof Error && err.message.includes('UNIQUE constraint failed') && input.idempotencyKey) {
-      const existing = await findPaymentByIdempotencyKey(dbFinance, input.idempotencyKey);
-      if (existing) return { payment: existing, idempotentReplay: true };
+
+    try {
+      await createPaymentBatch(dbFinance, {
+        payment: {
+          id: paymentId,
+          studentId: input.studentId,
+          amountPaidPaise: input.amountPaidPaise,
+          paymentMethod: input.paymentMethod,
+          transactionReference: input.transactionReference ?? null,
+          idempotencyKey: input.idempotencyKey ?? null,
+          paymentDate: input.paymentDate,
+          notes: input.notes ?? null,
+          recordedByUserId: actorSession.userId,
+          createdAt: timestamp,
+        },
+        allocations,
+        receipt,
+        auditStatement,
+      });
+      return { payment: await findPaymentById(dbFinance, paymentId), idempotentReplay: false };
+    } catch (err) {
+      if (isUniqueConstraintError(err, 'receipts.receipt_number') && attempt < 2) {
+        continue;
+      }
+      if (isUniqueConstraintError(err) && input.idempotencyKey) {
+        const existing = await findPaymentByIdempotencyKey(dbFinance, input.idempotencyKey);
+        if (existing) {
+          assertPaymentIdempotencyMatches(existing, input);
+          return { payment: existing, idempotentReplay: true };
+        }
+      }
+      rejectAllocationConflict(err);
+      if (isUniqueConstraintError(err)) {
+        throw new FinanceServiceError('CONFLICT', 'Payment conflicted with an existing record.', 409);
+      }
+      throw err;
     }
-    rejectAllocationConflict(err);
-    throw err;
   }
 
-  return { payment: await findPaymentById(dbFinance, paymentId), idempotentReplay: false };
+  throw new FinanceServiceError('CONFLICT', 'Unable to allocate unique receipt number for payment.', 409);
 }
 
 export async function listAllocationsService(dbFinance, query) {
@@ -927,15 +1052,54 @@ export async function getAdjustmentByIdService(dbFinance, id) {
   return item;
 }
 
+function assertAdjustmentIdempotencyMatches(existing, input) {
+  const matches =
+    existing.studentId === input.studentId &&
+    existing.enrollmentId === input.enrollmentId &&
+    existing.invoiceId === input.invoiceId &&
+    existing.adjustmentType === input.adjustmentType &&
+    existing.amountPaise === input.amountPaise &&
+    (existing.feeComponentId ?? null) === (input.feeComponentId ?? null);
+
+  if (!matches) {
+    throw new FinanceServiceError(
+      'CONFLICT',
+      'Idempotency key has already been used for a different fee adjustment.',
+      409
+    );
+  }
+}
+
 export async function createAdjustmentService(dbFinance, workerEnv, actorSession, input, meta = {}) {
   await validateStudentAndEnrollment(workerEnv, input.studentId, input.enrollmentId);
   assertIntegerPaise(input.amountPaise, { allowNegative: true, allowZero: false, label: 'amountPaise' });
+
+  if (input.idempotencyKey) {
+    const existingByKey = await findAdjustmentByIdempotencyKey(dbFinance, input.idempotencyKey);
+    if (existingByKey) {
+      assertAdjustmentIdempotencyMatches(existingByKey, input);
+      return markIdempotentReplay(existingByKey);
+    }
+  }
+
   const invoice = await getInvoiceByIdService(dbFinance, input.invoiceId);
   if (invoice.studentId !== input.studentId) {
     throw new FinanceServiceError('VALIDATION_ERROR', 'Invoice does not belong to the specified student.', 400);
   }
+  if (invoice.enrollmentId !== input.enrollmentId) {
+    throw new FinanceServiceError('VALIDATION_ERROR', 'Invoice does not belong to the specified enrollment.', 400);
+  }
   if (input.feeComponentId) {
     await getFeeComponentByIdService(dbFinance, input.feeComponentId);
+  }
+
+  const projectedNetPaise = invoice.totalAmountPaise + invoice.adjustmentPaise + input.amountPaise;
+  if (projectedNetPaise < 0 || projectedNetPaise < invoice.paidPaise) {
+    throw new FinanceServiceError(
+      'CONFLICT',
+      'Fee adjustment would reduce invoice net payable below paid or zero balance.',
+      409
+    );
   }
 
   const timestamp = nowIso();
@@ -964,9 +1128,17 @@ export async function createAdjustmentService(dbFinance, workerEnv, actorSession
       auditStatement,
     });
   } catch (err) {
-    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+    if (isUniqueConstraintError(err) && input.idempotencyKey) {
+      const existingByKey = await findAdjustmentByIdempotencyKey(dbFinance, input.idempotencyKey);
+      if (existingByKey) {
+        assertAdjustmentIdempotencyMatches(existingByKey, input);
+        return markIdempotentReplay(existingByKey);
+      }
+    }
+    if (isUniqueConstraintError(err)) {
       throw new FinanceServiceError('CONFLICT', 'Duplicate fee adjustment idempotency key.', 409);
     }
+    rejectAdjustmentConflict(err);
     throw err;
   }
 
@@ -978,6 +1150,17 @@ export async function voidAdjustmentService(dbFinance, actorSession, id, voidRea
   if (existing.status === 'VOIDED') {
     throw new FinanceServiceError('CONFLICT', 'Fee adjustment is already voided.', 409);
   }
+
+  const invoice = await getInvoiceByIdService(dbFinance, existing.invoiceId);
+  const projectedNetPaise = invoice.totalAmountPaise + invoice.adjustmentPaise - existing.amountPaise;
+  if (projectedNetPaise < 0 || projectedNetPaise < invoice.paidPaise) {
+    throw new FinanceServiceError(
+      'CONFLICT',
+      'Cannot void adjustment because resulting net payable would be less than paid or zero balance.',
+      409
+    );
+  }
+
   const timestamp = nowIso();
 
   const auditStatement = createAuditOutboxStatement(dbFinance, {
@@ -993,13 +1176,19 @@ export async function voidAdjustmentService(dbFinance, actorSession, id, voidRea
     createdAt: timestamp,
   });
 
-  const [voided] = await voidAdjustmentBatch(dbFinance, {
-    id,
-    voidedByUserId: actorSession.userId,
-    voidedAt: timestamp,
-    voidReason,
-    auditStatement,
-  });
+  let voided;
+  try {
+    [voided] = await voidAdjustmentBatch(dbFinance, {
+      id,
+      voidedByUserId: actorSession.userId,
+      voidedAt: timestamp,
+      voidReason,
+      auditStatement,
+    });
+  } catch (err) {
+    rejectAdjustmentConflict(err);
+    throw err;
+  }
 
   if (voided.meta.changes === 0) {
     throw new FinanceServiceError('CONFLICT', 'Fee adjustment is already voided.', 409);
@@ -1022,7 +1211,30 @@ export async function getReversalByIdService(dbFinance, id) {
   return item;
 }
 
+function assertReversalIdempotencyMatches(existing, input) {
+  const paymentMatches = existing.paymentId === input.paymentId;
+  const amountMatches =
+    input.reversedAmountPaise === undefined ||
+    existing.reversedAmountPaise === input.reversedAmountPaise;
+  const reasonMatches = existing.reason === input.reason;
+  if (!paymentMatches || !amountMatches || !reasonMatches) {
+    throw new FinanceServiceError(
+      'CONFLICT',
+      'Idempotency key has already been used for a different payment reversal.',
+      409
+    );
+  }
+}
+
 export async function reversePaymentService(dbFinance, actorSession, input, meta = {}) {
+  if (input.idempotencyKey) {
+    const existingByKey = await findReversalByIdempotencyKey(dbFinance, input.idempotencyKey);
+    if (existingByKey) {
+      assertReversalIdempotencyMatches(existingByKey, input);
+      return markIdempotentReplay(existingByKey);
+    }
+  }
+
   const payment = await getPaymentByIdService(dbFinance, input.paymentId);
   if (payment.status === 'REVERSED' || payment.reversal) {
     throw new FinanceServiceError('CONFLICT', 'Payment has already been reversed.', 409);
@@ -1072,7 +1284,14 @@ export async function reversePaymentService(dbFinance, actorSession, input, meta
       auditStatement,
     });
   } catch (err) {
-    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+    if (isUniqueConstraintError(err) && input.idempotencyKey) {
+      const existingByKey = await findReversalByIdempotencyKey(dbFinance, input.idempotencyKey);
+      if (existingByKey) {
+        assertReversalIdempotencyMatches(existingByKey, input);
+        return markIdempotentReplay(existingByKey);
+      }
+    }
+    if (isUniqueConstraintError(err)) {
       throw new FinanceServiceError('CONFLICT', 'Payment has already been reversed.', 409);
     }
     throw err;
@@ -1112,8 +1331,8 @@ async function hydrateTeacherProfiles(workerEnv, teacherProfileIds) {
   if (uniqueIds.length === 0) return map;
 
   const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
-  for (let i = 0; i < uniqueIds.length; i += 100) {
-    const chunk = uniqueIds.slice(i, i + 100);
+  for (let i = 0; i < uniqueIds.length; i += MAX_IN_BIND_PARAMS) {
+    const chunk = uniqueIds.slice(i, i + MAX_IN_BIND_PARAMS);
     const placeholders = chunk.map(() => '?').join(', ');
     const { results } = await dbAcademics
       .prepare(
@@ -1133,6 +1352,24 @@ async function hydrateTeacherProfiles(workerEnv, teacherProfileIds) {
     }
   }
   return map;
+}
+
+function assertTeacherPaymentIdempotencyMatches(existing, input) {
+  const matches =
+    existing.teacherProfileId === input.teacherProfileId &&
+    existing.billingMonth === input.billingMonth &&
+    existing.billingYear === input.billingYear &&
+    existing.amountPaise === input.amountPaise &&
+    existing.paymentDate === input.paymentDate &&
+    existing.paymentMethod === input.paymentMethod;
+
+  if (!matches) {
+    throw new FinanceServiceError(
+      'CONFLICT',
+      'Idempotency key has already been used for a different teacher payment.',
+      409
+    );
+  }
 }
 
 export async function listTeacherPaymentsService(dbFinance, workerEnv, query) {
@@ -1165,9 +1402,20 @@ export async function listTeacherPaymentsService(dbFinance, workerEnv, query) {
 }
 
 export async function createTeacherPaymentService(dbFinance, workerEnv, actorSession, input, meta = {}) {
-  assertIntegerPaise(input.amountPaise, 'amountPaise');
-  if (input.amountPaise <= 0) {
-    throw new FinanceServiceError('VALIDATION_ERROR', 'Payment amount must be strictly positive.', 400);
+  assertIntegerPaise(input.amountPaise, { allowNegative: false, allowZero: false, label: 'amountPaise' });
+
+  if (input.idempotencyKey) {
+    const existingByKey = await findTeacherPaymentByIdempotencyKey(dbFinance, input.idempotencyKey);
+    if (existingByKey) {
+      assertTeacherPaymentIdempotencyMatches(existingByKey, input);
+      const teacherMap = await hydrateTeacherProfiles(workerEnv, [existingByKey.teacherProfileId]);
+      const teacherInfo = teacherMap.get(existingByKey.teacherProfileId) ?? null;
+      return markIdempotentReplay({
+        ...existingByKey,
+        teacherName: teacherInfo?.fullName ?? null,
+        teacherEmployeeCode: teacherInfo?.employeeCode ?? null,
+      });
+    }
   }
 
   const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
@@ -1190,45 +1438,78 @@ export async function createTeacherPaymentService(dbFinance, workerEnv, actorSes
     }
   }
 
-  const id = crypto.randomUUID();
-  const voucherNumber = await getNextTeacherVoucherNumber(
-    dbFinance,
-    input.billingYear,
-    input.billingMonth
-  );
-  const createdAt = nowIso();
+  const maxAttempts = 5;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const id = crypto.randomUUID();
+    const voucherNumber =
+      attempt < maxAttempts - 1
+        ? await getNextTeacherVoucherNumber(dbFinance, input.billingYear, input.billingMonth)
+        : generateDocumentNumber(
+            'TCH',
+            `${input.billingYear}-${String(input.billingMonth).padStart(2, '0')}-01`
+          );
+    const createdAt = nowIso();
 
-  await createTeacherPaymentBatch(dbFinance, {
-    id,
-    voucherNumber,
-    teacherProfileId: input.teacherProfileId,
-    academicSessionId: input.academicSessionId ?? null,
-    billingMonth: input.billingMonth,
-    billingYear: input.billingYear,
-    amountPaise: input.amountPaise,
-    paymentDate: input.paymentDate,
-    paymentMethod: input.paymentMethod,
-    referenceNumber: input.referenceNumber ?? null,
-    notes: input.notes ?? null,
-    recordedByUserId: actorSession.userId,
-    createdAt,
-  }, createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'TEACHER_PAYMENT',
-    entityId: id,
-    newValues: { teacherProfileId: input.teacherProfileId, amountPaise: input.amountPaise },
-    ipAddress: extractAuditIp(meta),
-    requestId: meta.requestId,
-    createdAt,
-  }));
+    try {
+      await createTeacherPaymentBatch(
+        dbFinance,
+        {
+          id,
+          voucherNumber,
+          teacherProfileId: input.teacherProfileId,
+          academicSessionId: input.academicSessionId ?? null,
+          billingMonth: input.billingMonth,
+          billingYear: input.billingYear,
+          amountPaise: input.amountPaise,
+          paymentDate: input.paymentDate,
+          paymentMethod: input.paymentMethod,
+          referenceNumber: input.referenceNumber ?? null,
+          notes: input.notes ?? null,
+          idempotencyKey: input.idempotencyKey ?? null,
+          recordedByUserId: actorSession.userId,
+          createdAt,
+        },
+        createAuditOutboxStatement(dbFinance, {
+          actorUserId: actorSession.userId,
+          action: 'CREATE',
+          entityType: 'TEACHER_PAYMENT',
+          entityId: id,
+          newValues: { teacherProfileId: input.teacherProfileId, amountPaise: input.amountPaise, voucherNumber },
+          ipAddress: extractAuditIp(meta),
+          requestId: meta.requestId,
+          createdAt,
+        })
+      );
 
-  const created = await findTeacherPaymentById(dbFinance, id);
-  return {
-    ...created,
-    teacherName: teacher.full_name,
-    teacherEmployeeCode: teacher.employee_code,
-  };
+      const created = await findTeacherPaymentById(dbFinance, id);
+      return {
+        ...created,
+        teacherName: teacher.full_name,
+        teacherEmployeeCode: teacher.employee_code,
+      };
+    } catch (err) {
+      if (isUniqueConstraintError(err, 'idempotency_key') && input.idempotencyKey) {
+        const existingByKey = await findTeacherPaymentByIdempotencyKey(dbFinance, input.idempotencyKey);
+        if (existingByKey) {
+          assertTeacherPaymentIdempotencyMatches(existingByKey, input);
+          return markIdempotentReplay({
+            ...existingByKey,
+            teacherName: teacher.full_name,
+            teacherEmployeeCode: teacher.employee_code,
+          });
+        }
+      }
+      if (isUniqueConstraintError(err, 'voucher_number') && attempt < maxAttempts - 1) {
+        continue;
+      }
+      if (isUniqueConstraintError(err)) {
+        throw new FinanceServiceError('CONFLICT', 'Teacher payment voucher conflict. Please retry.', 409);
+      }
+      throw err;
+    }
+  }
+
+  throw new FinanceServiceError('CONFLICT', 'Unable to allocate unique teacher payment voucher.', 409);
 }
 
 export async function reverseTeacherPaymentService(dbFinance, workerEnv, actorSession, id, input, meta = {}) {
@@ -1252,7 +1533,7 @@ export async function reverseTeacherPaymentService(dbFinance, workerEnv, actorSe
       entityType: 'TEACHER_PAYMENT',
       entityId: id,
       newValues: { status: 'REVERSED' },
-      ipAddress: meta.clientIp,
+      ipAddress: extractAuditIp(meta),
       requestId: meta.requestId,
       createdAt: reversedAt,
       onlyIfChanged: true,

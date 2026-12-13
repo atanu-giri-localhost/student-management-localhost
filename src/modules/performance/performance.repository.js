@@ -3,7 +3,7 @@
  * exam marks, performance records, and grading scales.
  */
 
-const MAX_IN_PARAMS = 90;
+const MAX_IN_PARAMS = 85;
 
 function buildPlaceholders(count) {
   return Array.from({ length: count }, () => '?').join(', ');
@@ -203,8 +203,8 @@ export async function listExaminationsForSessions(
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {{ id: string, academicSessionId: string, name: string, examType: string, startDate: string, endDate: string, isPublished: number, createdAt: string }} exam
  */
-export async function createExamination(dbPerformance, exam) {
-  return await dbPerformance
+export async function createExamination(dbPerformance, exam, auditStatement = null) {
+  const stmt = dbPerformance
     .prepare(
       `INSERT INTO examinations (
         id, academic_session_id, name, exam_type, start_date, end_date, is_published, created_at
@@ -219,16 +219,21 @@ export async function createExamination(dbPerformance, exam) {
       exam.endDate,
       exam.isPublished,
       exam.createdAt
-    )
-    .run();
+    );
+
+  if (auditStatement) {
+    return await dbPerformance.batch([stmt, auditStatement]);
+  }
+  return await stmt.run();
 }
 
 /**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {string} examinationId
  * @param {Record<string, unknown>} fields
+ * @param {unknown} [auditStatement]
  */
-export async function updateExamination(dbPerformance, examinationId, fields) {
+export async function updateExamination(dbPerformance, examinationId, fields, auditStatement = null) {
   const columnMap = {
     name: 'name',
     examType: 'exam_type',
@@ -255,10 +260,14 @@ export async function updateExamination(dbPerformance, examinationId, fields) {
   }
 
   params.push(examinationId);
-  return await dbPerformance
+  const stmt = dbPerformance
     .prepare(`UPDATE examinations SET ${sets.join(', ')} WHERE id = ?`)
-    .bind(...params)
-    .run();
+    .bind(...params);
+
+  if (auditStatement) {
+    return await dbPerformance.batch([stmt, auditStatement]);
+  }
+  return await stmt.run();
 }
 
 // ---------------------------------------------------------------------------
@@ -302,6 +311,37 @@ export async function listExamSubjectsByExaminationAndClass(
     .bind(examinationId, classId)
     .all();
   return (res.results || []).map(mapExamSubjectRow);
+}
+
+/**
+ * Batch-fetch all exam subjects for a set of examination IDs.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
+ * @param {string[]} examinationIds
+ */
+export async function listExamSubjectsForExaminations(dbPerformance, examinationIds) {
+  const uniqueIds = [...new Set((examinationIds || []).filter(Boolean))];
+  if (uniqueIds.length === 0) {
+    return [];
+  }
+  const statements = chunkArray(uniqueIds, MAX_IN_PARAMS).map((chunk) =>
+    dbPerformance
+      .prepare(
+        `SELECT id, examination_id, class_id, subject_id, exam_date, max_marks, passing_marks
+         FROM exam_subjects
+         WHERE examination_id IN (${buildPlaceholders(chunk.length)})
+         ORDER BY exam_date ASC, id ASC`
+      )
+      .bind(...chunk)
+  );
+  const batchResults = await dbPerformance.batch(statements);
+  const rows = [];
+  for (const res of batchResults) {
+    for (const row of res.results || []) {
+      rows.push(mapExamSubjectRow(row));
+    }
+  }
+  return rows;
 }
 
 /**
@@ -350,8 +390,8 @@ export async function listExamSubjectsPaginated(dbPerformance, filters) {
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {{ id: string, examinationId: string, classId: string, subjectId: string, examDate: string, maxMarks: number, passingMarks: number }} subject
  */
-export async function createExamSubject(dbPerformance, subject) {
-  return await dbPerformance
+export async function createExamSubject(dbPerformance, subject, auditStatement = null) {
+  const stmt = dbPerformance
     .prepare(
       `INSERT INTO exam_subjects (
         id, examination_id, class_id, subject_id, exam_date, max_marks, passing_marks
@@ -365,16 +405,21 @@ export async function createExamSubject(dbPerformance, subject) {
       subject.examDate,
       subject.maxMarks,
       subject.passingMarks
-    )
-    .run();
+    );
+
+  if (auditStatement) {
+    return await dbPerformance.batch([stmt, auditStatement]);
+  }
+  return await stmt.run();
 }
 
 /**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {string} examSubjectId
  * @param {Record<string, unknown>} fields
+ * @param {unknown} [auditStatement]
  */
-export async function updateExamSubject(dbPerformance, examSubjectId, fields) {
+export async function updateExamSubject(dbPerformance, examSubjectId, fields, auditStatement = null) {
   const columnMap = {
     examDate: 'exam_date',
     maxMarks: 'max_marks',
@@ -396,10 +441,38 @@ export async function updateExamSubject(dbPerformance, examSubjectId, fields) {
   }
 
   params.push(examSubjectId);
-  return await dbPerformance
+  const stmt = dbPerformance
     .prepare(`UPDATE exam_subjects SET ${sets.join(', ')} WHERE id = ?`)
-    .bind(...params)
-    .run();
+    .bind(...params);
+
+  if (auditStatement) {
+    return await dbPerformance.batch([stmt, auditStatement]);
+  }
+  return await stmt.run();
+}
+
+/**
+ * Return the highest recorded non-absent mark for an exam subject, or `null` if none recorded.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
+ * @param {string} examSubjectId
+ * @returns {Promise<number | null>}
+ */
+export async function findMaxRecordedMarksForExamSubject(dbPerformance, examSubjectId) {
+  const row = await dbPerformance
+    .prepare(
+      `SELECT MAX(marks_obtained) AS max_recorded
+       FROM exam_marks
+       WHERE exam_subject_id = ?
+         AND is_absent = 0
+         AND marks_obtained IS NOT NULL`
+    )
+    .bind(examSubjectId)
+    .first();
+  if (!row || row.max_recorded === null || row.max_recorded === undefined) {
+    return null;
+  }
+  return Number(row.max_recorded);
 }
 
 // ---------------------------------------------------------------------------
@@ -496,31 +569,35 @@ export async function listExamMarksForSubjectsAndEnrollments(
   examSubjectIds,
   enrollmentIds
 ) {
-  if (
-    !examSubjectIds ||
-    examSubjectIds.length === 0 ||
-    !enrollmentIds ||
-    enrollmentIds.length === 0
-  ) {
+  const uniqueSubjectIds = [...new Set((examSubjectIds || []).filter(Boolean))];
+  const uniqueEnrollmentIds = [...new Set((enrollmentIds || []).filter(Boolean))];
+  if (uniqueSubjectIds.length === 0 || uniqueEnrollmentIds.length === 0) {
     return [];
   }
 
-  const marks = [];
-  const subjectChunks = chunkArray(examSubjectIds, 45);
-  const enrollmentChunks = chunkArray(enrollmentIds, 45);
+  const subjectChunks = chunkArray(uniqueSubjectIds, 40);
+  const enrollmentChunks = chunkArray(uniqueEnrollmentIds, 40);
+  const statements = [];
 
   for (const subChunk of subjectChunks) {
     for (const enrChunk of enrollmentChunks) {
-      const res = await dbPerformance
-        .prepare(
-          `SELECT id, exam_subject_id, enrollment_id, marks_obtained, is_absent, remarks, entered_by_teacher_id, created_at
-           FROM exam_marks
-           WHERE exam_subject_id IN (${buildPlaceholders(subChunk.length)})
-             AND enrollment_id IN (${buildPlaceholders(enrChunk.length)})`
-        )
-        .bind(...subChunk, ...enrChunk)
-        .all();
+      statements.push(
+        dbPerformance
+          .prepare(
+            `SELECT id, exam_subject_id, enrollment_id, marks_obtained, is_absent, remarks, entered_by_teacher_id, created_at
+             FROM exam_marks
+             WHERE exam_subject_id IN (${buildPlaceholders(subChunk.length)})
+               AND enrollment_id IN (${buildPlaceholders(enrChunk.length)})`
+          )
+          .bind(...subChunk, ...enrChunk)
+      );
+    }
+  }
 
+  const marks = [];
+  for (let i = 0; i < statements.length; i += 100) {
+    const batchResults = await dbPerformance.batch(statements.slice(i, i + 100));
+    for (const res of batchResults) {
       for (const row of res.results || []) {
         marks.push(mapExamMarkRow(row));
       }
@@ -533,9 +610,10 @@ export async function listExamMarksForSubjectsAndEnrollments(
 /**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {{ id: string, examSubjectId: string, enrollmentId: string, marksObtained: number | null, isAbsent: number, remarks: string | null, enteredByTeacherId: string | null, createdAt: string }} mark
+ * @param {unknown} [auditStatement]
  */
-export async function createExamMark(dbPerformance, mark) {
-  return await dbPerformance
+export async function createExamMark(dbPerformance, mark, auditStatement = null) {
+  const stmt = dbPerformance
     .prepare(
       `INSERT INTO exam_marks (
         id, exam_subject_id, enrollment_id, marks_obtained, is_absent, remarks, entered_by_teacher_id, created_at
@@ -550,16 +628,21 @@ export async function createExamMark(dbPerformance, mark) {
       mark.remarks ?? null,
       mark.enteredByTeacherId ?? null,
       mark.createdAt
-    )
-    .run();
+    );
+
+  if (auditStatement) {
+    return await dbPerformance.batch([stmt, auditStatement]);
+  }
+  return await stmt.run();
 }
 
 /**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {string} examMarkId
  * @param {{ marksObtained?: number | null, isAbsent?: boolean, remarks?: string | null, enteredByTeacherId?: string | null }} fields
+ * @param {unknown} [auditStatement]
  */
-export async function updateExamMark(dbPerformance, examMarkId, fields) {
+export async function updateExamMark(dbPerformance, examMarkId, fields, auditStatement = null) {
   const sets = [];
   const params = [];
 
@@ -585,10 +668,14 @@ export async function updateExamMark(dbPerformance, examMarkId, fields) {
   }
 
   params.push(examMarkId);
-  return await dbPerformance
+  const stmt = dbPerformance
     .prepare(`UPDATE exam_marks SET ${sets.join(', ')} WHERE id = ?`)
-    .bind(...params)
-    .run();
+    .bind(...params);
+
+  if (auditStatement) {
+    return await dbPerformance.batch([stmt, auditStatement]);
+  }
+  return await stmt.run();
 }
 
 // ---------------------------------------------------------------------------
@@ -617,40 +704,89 @@ export async function findPerformanceRecordById(dbPerformance, recordId) {
  * @param {{ enrollmentId?: string, enrollmentIds?: string[], teacherProfileId?: string, subjectId?: string, category?: string, fromDate?: string, toDate?: string, limit: number, offset: number }} filters
  */
 export async function listPerformanceRecordsPaginated(dbPerformance, filters) {
-  const where = [];
-  const params = [];
+  const baseWhere = [];
+  const baseParams = [];
+
+  if (filters.teacherProfileId) {
+    baseWhere.push('teacher_profile_id = ?');
+    baseParams.push(filters.teacherProfileId);
+  }
+  if (filters.subjectId) {
+    baseWhere.push('subject_id = ?');
+    baseParams.push(filters.subjectId);
+  }
+  if (filters.category) {
+    baseWhere.push('category = ?');
+    baseParams.push(filters.category);
+  }
+  if (filters.fromDate) {
+    baseWhere.push('evaluation_date >= ?');
+    baseParams.push(filters.fromDate);
+  }
+  if (filters.toDate) {
+    baseWhere.push('evaluation_date <= ?');
+    baseParams.push(filters.toDate);
+  }
+
+  const enrollmentIds = Array.isArray(filters.enrollmentIds) ? filters.enrollmentIds : null;
+  if (enrollmentIds && enrollmentIds.length === 0) {
+    return { total: 0, records: [] };
+  }
+
+  if (filters.enrollmentId && enrollmentIds && !enrollmentIds.includes(filters.enrollmentId)) {
+    return { total: 0, records: [] };
+  }
+
+  if (!filters.enrollmentId && enrollmentIds && enrollmentIds.length > MAX_IN_PARAMS) {
+    const chunks = chunkArray(enrollmentIds, MAX_IN_PARAMS);
+    const merged = [];
+    for (let i = 0; i < chunks.length; i += 50) {
+      const statements = chunks.slice(i, i + 50).map((chunk) => {
+        const where = [`enrollment_id IN (${buildPlaceholders(chunk.length)})`, ...baseWhere];
+        return dbPerformance
+          .prepare(
+            `SELECT id, enrollment_id, teacher_profile_id, subject_id, evaluation_date, category, marks_obtained, max_marks, remarks, created_at
+             FROM performance_records
+             WHERE ${where.join(' AND ')}`
+          )
+          .bind(...chunk, ...baseParams);
+      });
+      const batchResults = await dbPerformance.batch(statements);
+      for (const res of batchResults) {
+        for (const row of res.results || []) {
+          merged.push(mapPerformanceRecordRow(row));
+        }
+      }
+    }
+    merged.sort(
+      (a, b) =>
+        String(b.evaluationDate).localeCompare(String(a.evaluationDate)) ||
+        String(b.createdAt).localeCompare(String(a.createdAt))
+    );
+    return {
+      total: merged.length,
+      records: merged.slice(filters.offset, filters.offset + filters.limit),
+    };
+  }
+
+  const where = [...baseWhere];
+  const params = [...baseParams];
 
   if (filters.enrollmentId) {
     where.push('enrollment_id = ?');
     params.push(filters.enrollmentId);
-  } else if (Array.isArray(filters.enrollmentIds)) {
-    if (filters.enrollmentIds.length === 0) {
+  }
+  if (enrollmentIds) {
+    const scopedIds =
+      enrollmentIds.length <= MAX_IN_PARAMS
+        ? enrollmentIds
+        : chunkArray(enrollmentIds, MAX_IN_PARAMS).find((c) => c.includes(filters.enrollmentId)) ||
+          [];
+    if (scopedIds.length === 0) {
       return { total: 0, records: [] };
     }
-    const boundedIds = filters.enrollmentIds.slice(0, MAX_IN_PARAMS);
-    where.push(`enrollment_id IN (${buildPlaceholders(boundedIds.length)})`);
-    params.push(...boundedIds);
-  }
-
-  if (filters.teacherProfileId) {
-    where.push('teacher_profile_id = ?');
-    params.push(filters.teacherProfileId);
-  }
-  if (filters.subjectId) {
-    where.push('subject_id = ?');
-    params.push(filters.subjectId);
-  }
-  if (filters.category) {
-    where.push('category = ?');
-    params.push(filters.category);
-  }
-  if (filters.fromDate) {
-    where.push('evaluation_date >= ?');
-    params.push(filters.fromDate);
-  }
-  if (filters.toDate) {
-    where.push('evaluation_date <= ?');
-    params.push(filters.toDate);
+    where.push(`enrollment_id IN (${buildPlaceholders(scopedIds.length)})`);
+    params.push(...scopedIds);
   }
 
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
@@ -679,9 +815,10 @@ export async function listPerformanceRecordsPaginated(dbPerformance, filters) {
 /**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {{ id: string, enrollmentId: string, teacherProfileId: string, subjectId: string | null, evaluationDate: string, category: string, marksObtained: number | null, maxMarks: number | null, remarks: string, createdAt: string }} record
+ * @param {unknown} [auditStatement]
  */
-export async function createPerformanceRecord(dbPerformance, record) {
-  return await dbPerformance
+export async function createPerformanceRecord(dbPerformance, record, auditStatement = null) {
+  const stmt = dbPerformance
     .prepare(
       `INSERT INTO performance_records (
         id, enrollment_id, teacher_profile_id, subject_id, evaluation_date, category, marks_obtained, max_marks, remarks, created_at
@@ -698,55 +835,70 @@ export async function createPerformanceRecord(dbPerformance, record) {
       record.maxMarks ?? null,
       record.remarks,
       record.createdAt
-    )
-    .run();
+    );
+
+  if (auditStatement) {
+    return await dbPerformance.batch([stmt, auditStatement]);
+  }
+  return await stmt.run();
 }
 
 /**
- * Atomically insert multiple daily performance/remark records in `DB_PERFORMANCE`.
+ * Atomically upsert multiple daily performance/remark records in `DB_PERFORMANCE`.
+ * Uses `ON CONFLICT` against `idx_performance_records_upsert` to stay race-safe.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {Array<{ id: string, enrollmentId: string, teacherProfileId: string, subjectId: string | null, evaluationDate: string, category: string, marksObtained: number | null, maxMarks: number | null, remarks: string, createdAt: string }>} records
+ * @param {Array<{ id: string, existingId?: string | null, enrollmentId: string, teacherProfileId: string, subjectId: string | null, evaluationDate: string, category: string, marksObtained: number | null, maxMarks: number | null, remarks: string, createdAt: string }>} records
+ * @param {unknown} [auditStatement]
  */
-export async function bulkCreatePerformanceRecordsBatch(dbPerformance, records) {
-  const CHUNK_SIZE = 200;
+export async function bulkCreatePerformanceRecordsBatch(dbPerformance, records, auditStatement = null) {
+  const CHUNK_SIZE = 199;
   for (let i = 0; i < records.length; i += CHUNK_SIZE) {
     const chunk = records.slice(i, i + CHUNK_SIZE);
-    await dbPerformance.batch(
-      chunk.map((record) =>
-        record.existingId
-          ? dbPerformance
-              .prepare(
-                `UPDATE performance_records
-                 SET marks_obtained = ?, max_marks = ?, remarks = ?
-                 WHERE id = ?`
-              )
-              .bind(
-                record.marksObtained ?? null,
-                record.maxMarks ?? null,
-                record.remarks,
-                record.existingId
-              )
-          : dbPerformance
-              .prepare(
-                `INSERT INTO performance_records (
-                  id, enrollment_id, teacher_profile_id, subject_id, evaluation_date, category, marks_obtained, max_marks, remarks, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-              )
-              .bind(
-                record.id,
-                record.enrollmentId,
-                record.teacherProfileId,
-                record.subjectId ?? null,
-                record.evaluationDate,
-                record.category,
-                record.marksObtained ?? null,
-                record.maxMarks ?? null,
-                record.remarks,
-                record.createdAt
-              )
-      )
+    const statements = chunk.map((record) =>
+      record.existingId
+        ? dbPerformance
+            .prepare(
+              `UPDATE performance_records
+               SET marks_obtained = ?, max_marks = ?, remarks = ?
+               WHERE id = ?`
+            )
+            .bind(
+              record.marksObtained ?? null,
+              record.maxMarks ?? null,
+              record.remarks,
+              record.existingId
+            )
+        : dbPerformance
+            .prepare(
+              `INSERT INTO performance_records (
+                id, enrollment_id, teacher_profile_id, subject_id, evaluation_date, category, marks_obtained, max_marks, remarks, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(teacher_profile_id, evaluation_date, category, COALESCE(subject_id, ''), enrollment_id)
+              DO UPDATE SET
+                marks_obtained = excluded.marks_obtained,
+                max_marks = excluded.max_marks,
+                remarks = excluded.remarks`
+            )
+            .bind(
+              record.id,
+              record.enrollmentId,
+              record.teacherProfileId,
+              record.subjectId ?? null,
+              record.evaluationDate,
+              record.category,
+              record.marksObtained ?? null,
+              record.maxMarks ?? null,
+              record.remarks,
+              record.createdAt
+            )
     );
+
+    if (auditStatement && i + CHUNK_SIZE >= records.length) {
+      statements.push(auditStatement);
+    }
+
+    await dbPerformance.batch(statements);
   }
 }
 
@@ -867,7 +1019,9 @@ export async function listActiveGradingScalesForSession(dbPerformance, academicS
        ORDER BY
          CASE WHEN academic_session_id = ? THEN 0 ELSE 1 END ASC,
          effective_from DESC,
-         min_percentage DESC`
+         name ASC,
+         min_percentage DESC,
+         created_at ASC`
     )
     .bind(academicSessionId, academicSessionId)
     .all();
@@ -876,15 +1030,73 @@ export async function listActiveGradingScalesForSession(dbPerformance, academicS
 }
 
 /**
+ * Fetch all active grading scales applicable to any of the provided session IDs (plus global scales).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
+ * @param {string[]} academicSessionIds
+ */
+export async function listActiveGradingScalesForSessions(dbPerformance, academicSessionIds) {
+  const uniqueIds = [...new Set((academicSessionIds || []).filter(Boolean))];
+  if (uniqueIds.length === 0) {
+    const res = await dbPerformance
+      .prepare(
+        `SELECT id, academic_session_id, name, grade_label, min_percentage, max_percentage, grade_point, is_passing, effective_from, is_active, created_at
+         FROM grading_scales
+         WHERE is_active = 1 AND academic_session_id IS NULL
+         ORDER BY effective_from DESC, name ASC, min_percentage DESC, created_at ASC`
+      )
+      .all();
+    return (res.results || []).map(mapGradingScaleRow);
+  }
+
+  const statements = chunkArray(uniqueIds, MAX_IN_PARAMS).map((chunk) =>
+    dbPerformance
+      .prepare(
+        `SELECT id, academic_session_id, name, grade_label, min_percentage, max_percentage, grade_point, is_passing, effective_from, is_active, created_at
+         FROM grading_scales
+         WHERE is_active = 1
+           AND (academic_session_id IS NULL OR academic_session_id IN (${buildPlaceholders(chunk.length)}))
+         ORDER BY effective_from DESC, name ASC, min_percentage DESC, created_at ASC`
+      )
+      .bind(...chunk)
+  );
+  const batchResults = await dbPerformance.batch(statements);
+  const seen = new Set();
+  const scales = [];
+  for (const res of batchResults) {
+    for (const row of res.results || []) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      scales.push(mapGradingScaleRow(row));
+    }
+  }
+  return scales;
+}
+
+/**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {{ id: string, academicSessionId: string | null, name: string, gradeLabel: string, minPercentage: number, maxPercentage: number, gradePoint: number | null, isPassing: number, effectiveFrom: string, isActive: number, createdAt: string }} scale
+ * @param {unknown} [auditStatement]
  */
-export async function createGradingScale(dbPerformance, scale) {
-  return await dbPerformance
+export async function createGradingScale(dbPerformance, scale, auditStatement = null) {
+  const stmt = dbPerformance
     .prepare(
       `INSERT INTO grading_scales (
         id, academic_session_id, name, grade_label, min_percentage, max_percentage, grade_point, is_passing, effective_from, is_active, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE ? = 0 OR NOT EXISTS (
+        SELECT 1 FROM grading_scales
+        WHERE is_active = 1
+          AND name = ?
+          AND effective_from = ?
+          AND (
+            (? IS NULL AND academic_session_id IS NULL)
+            OR (? IS NOT NULL AND academic_session_id = ?)
+          )
+          AND min_percentage <= ?
+          AND max_percentage >= ?
+      )`
     )
     .bind(
       scale.id,
@@ -897,17 +1109,37 @@ export async function createGradingScale(dbPerformance, scale) {
       scale.isPassing,
       scale.effectiveFrom,
       scale.isActive,
-      scale.createdAt
-    )
-    .run();
+      scale.createdAt,
+      scale.isActive,
+      scale.name,
+      scale.effectiveFrom,
+      scale.academicSessionId ?? null,
+      scale.academicSessionId ?? null,
+      scale.academicSessionId ?? null,
+      scale.maxPercentage,
+      scale.minPercentage
+    );
+
+  if (auditStatement) {
+    return await dbPerformance.batch([stmt, auditStatement]);
+  }
+  return await stmt.run();
 }
 
 /**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {string} gradingScaleId
  * @param {Record<string, unknown>} fields
+ * @param {{ academicSessionId: string | null, name: string, effectiveFrom: string, minPercentage: number, maxPercentage: number, isActive: boolean }} [overlapGuard]
+ * @param {unknown} [auditStatement]
  */
-export async function updateGradingScale(dbPerformance, gradingScaleId, fields) {
+export async function updateGradingScale(
+  dbPerformance,
+  gradingScaleId,
+  fields,
+  overlapGuard = null,
+  auditStatement = null
+) {
   const columnMap = {
     academicSessionId: 'academic_session_id',
     name: 'name',
@@ -940,9 +1172,49 @@ export async function updateGradingScale(dbPerformance, gradingScaleId, fields) 
     return null;
   }
 
-  params.push(gradingScaleId);
-  return await dbPerformance
-    .prepare(`UPDATE grading_scales SET ${sets.join(', ')} WHERE id = ?`)
-    .bind(...params)
-    .run();
+  let stmt;
+  if (overlapGuard) {
+    stmt = dbPerformance
+      .prepare(
+        `UPDATE grading_scales
+         SET ${sets.join(', ')}
+         WHERE id = ?
+           AND (? = 0 OR NOT EXISTS (
+             SELECT 1 FROM grading_scales
+             WHERE is_active = 1
+               AND name = ?
+               AND effective_from = ?
+               AND (
+                 (? IS NULL AND academic_session_id IS NULL)
+                 OR (? IS NOT NULL AND academic_session_id = ?)
+               )
+               AND min_percentage <= ?
+               AND max_percentage >= ?
+               AND id != ?
+           ))`
+      )
+      .bind(
+        ...params,
+        gradingScaleId,
+        overlapGuard.isActive ? 1 : 0,
+        overlapGuard.name,
+        overlapGuard.effectiveFrom,
+        overlapGuard.academicSessionId ?? null,
+        overlapGuard.academicSessionId ?? null,
+        overlapGuard.academicSessionId ?? null,
+        overlapGuard.maxPercentage,
+        overlapGuard.minPercentage,
+        gradingScaleId
+      );
+  } else {
+    params.push(gradingScaleId);
+    stmt = dbPerformance
+      .prepare(`UPDATE grading_scales SET ${sets.join(', ')} WHERE id = ?`)
+      .bind(...params);
+  }
+
+  if (auditStatement) {
+    return await dbPerformance.batch([stmt, auditStatement]);
+  }
+  return await stmt.run();
 }
