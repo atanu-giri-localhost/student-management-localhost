@@ -113,4 +113,20 @@ describe('CSRF and Same-Origin protection helpers', () => {
       })
     ).toBeNull();
   });
+
+  it('allows loopback requests in production-pinned environments (local dev servers)', () => {
+    const localReq = new Request('http://localhost:5173/api/v1/auth/otp/request', {
+      method: 'POST',
+      headers: {
+        origin: 'http://localhost:5173',
+        host: 'localhost:5173',
+      },
+    });
+
+    const prodEnv = {
+      ENVIRONMENT: 'production',
+      NEXT_PUBLIC_APP_URL: 'https://portal.apexcoaching.in',
+    };
+    expect(assertSameOrigin(localReq, { workerEnv: prodEnv })).toBeNull();
+  });
 });

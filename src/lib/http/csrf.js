@@ -49,7 +49,23 @@ export function getAllowedOrigins(request, workerEnv = {}) {
     .toLowerCase();
   const isProduction = environment === 'production';
 
-  if (isProduction && configuredOrigin) {
+  const isLoopbackRequest = (() => {
+    const hostnames = [];
+    try {
+      hostnames.push(new URL(request?.url).hostname);
+    } catch {
+      // Ignore malformed request URL; fall through to Host header check.
+    }
+    const hostHeader = request?.headers?.get('host')?.split(':')[0];
+    if (hostHeader) {
+      hostnames.push(hostHeader);
+    }
+    return hostnames.some((hostname) =>
+      ['localhost', '127.0.0.1', '::1'].includes(String(hostname).toLowerCase())
+    );
+  })();
+
+  if (isProduction && configuredOrigin && !isLoopbackRequest) {
     return new Set([configuredOrigin]);
   }
 
