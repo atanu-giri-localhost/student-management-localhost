@@ -191,6 +191,29 @@ describe('Transport by Ogensync WhatsApp provider adapter', () => {
     });
     expect(res.ok).toBe(false);
     expect(res.errorCode).toBe('INVALID_PROVIDER_RESPONSE');
-    expect(htmlFetch.mock.calls[0][1].redirect).toBe('error');
+    expect(htmlFetch.mock.calls[0][1].redirect).toBe('manual');
+  });
+
+  it('maps AbortSignal timeout failures to PROVIDER_TIMEOUT', async () => {
+    const timeoutError = new Error('The operation was aborted due to timeout');
+    timeoutError.name = 'TimeoutError';
+    const timeoutFetch = vi.fn().mockRejectedValue(timeoutError);
+    const provider = createOgensyncWhatsAppProvider({
+      apiKey: 'trn_live_test_key',
+      fetchFn: timeoutFetch,
+    });
+    const res = await provider.sendOtp({
+      phoneNormalized: '+919876543210',
+      otpCode: '123456',
+      challengeId: 'chal-timeout-1',
+      expiryMinutes: 5,
+    });
+    expect(res).toEqual({
+      ok: false,
+      providerJobId: null,
+      status: 'unknown',
+      errorCode: 'PROVIDER_TIMEOUT',
+    });
+    expect(timeoutFetch).toHaveBeenCalledTimes(2);
   });
 });

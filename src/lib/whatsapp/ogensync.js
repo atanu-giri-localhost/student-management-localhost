@@ -6,13 +6,13 @@
  * - Always sends Idempotency-Key: sms-otp-<challengeId> (8-128 chars, ^[A-Za-z0-9._:-]+$).
  * - Never creates a new Idempotency-Key when retrying network/429/503 failures.
  * - Enforces HTTPS (localhost HTTP allowed outside production), rejects baseUrl credentials/paths,
- *   and disables HTTP redirects (`redirect: 'error'`) so Bearer keys cannot leak.
+ *   and disables HTTP redirects (`redirect: 'manual'`; 3xx treated as failure) so Bearer keys cannot leak.
  * - Never logs bearer API keys or plaintext OTP codes.
  */
 
 const DEFAULT_OGENSYNC_BASE_URL = 'https://transport.ogensync.com';
 const SAFE_IDEMPOTENCY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
-const REQUEST_TIMEOUT_MS = 5_000;
+const REQUEST_TIMEOUT_MS = 20_000;
 const DEFAULT_RETRY_DELAY_MS = 150;
 const MAX_RETRY_DELAY_MS = 2_000;
 const LOCALHOST_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -146,7 +146,7 @@ export function createOgensyncWhatsAppProvider(config) {
             'Idempotency-Key': idempotencyKey,
           },
           body: payload,
-          redirect: 'error',
+          redirect: 'manual',
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
 
@@ -192,12 +192,15 @@ export function createOgensyncWhatsAppProvider(config) {
         if (!isTransient || attempt === maxAttempts) {
           return lastResult;
         }
-      } catch {
+      } catch (error) {
+        const isTimeout =
+          error?.name === 'TimeoutError' ||
+          (error?.cause?.name === 'TimeoutError' && /timeout|timed out/i.test(String(error?.cause?.message ?? '')));
         lastResult = {
           ok: false,
           providerJobId: null,
           status: 'unknown',
-          errorCode: 'NETWORK_OR_TIMEOUT_ERROR',
+          errorCode: isTimeout ? 'PROVIDER_TIMEOUT' : 'NETWORK_OR_TIMEOUT_ERROR',
         };
         if (attempt === maxAttempts) {
           return lastResult;
@@ -223,7 +226,7 @@ export function createOgensyncWhatsAppProvider(config) {
         headers: {
           Authorization: `Bearer ${apiKey}`,
         },
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       const parsedBody = await response.json().catch(() => null);
