@@ -1,5 +1,5 @@
 import { getClientIp, requireAuth } from '@/lib/auth/session';
-import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
+import { D1_BINDINGS, getDomainDb, WorkerBindingError } from '@/lib/cloudflare/bindings';
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { parseJsonBody } from '@/lib/validation/common';
@@ -10,33 +10,33 @@ import {
 } from '@/modules/attendance/attendance.schemas';
 import {
   AttendanceServiceError,
-  getDailyRegisterByIdService,
+  getDailyRegisterScopeService,
   markDailyAttendanceRecordsService,
 } from '@/modules/attendance/attendance.service';
 
 export async function PUT(request, context) {
   const requestId = createRequestId(request);
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
-
-  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
-  if (csrfError) return csrfError;
-
-  const params = await context?.params;
-  const parsedId = registerIdSchema.safeParse(params?.id);
-  if (!parsedId.success) {
-    return jsonError('VALIDATION_ERROR', 'Invalid daily attendance register ID.', {
-      status: 400,
-      requestId,
-    });
-  }
-
-  const parsedBody = await parseJsonBody(request, markDailyAttendanceRecordsSchema, requestId);
-  if (!parsedBody.ok) return parsedBody.response;
-
   try {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) return auth.response;
+
+    const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+    if (csrfError) return csrfError;
+
+    const params = await context?.params;
+    const parsedId = registerIdSchema.safeParse(params?.id);
+    if (!parsedId.success) {
+      return jsonError('VALIDATION_ERROR', 'Invalid daily attendance register ID.', {
+        status: 400,
+        requestId,
+      });
+    }
+
+    const parsedBody = await parseJsonBody(request, markDailyAttendanceRecordsSchema, requestId);
+    if (!parsedBody.ok) return parsedBody.response;
+
     const dbAttendance = getDomainDb(auth.workerEnv, D1_BINDINGS.ATTENDANCE);
-    const register = await getDailyRegisterByIdService(dbAttendance, parsedId.data);
+    const register = await getDailyRegisterScopeService(dbAttendance, parsedId.data);
 
     const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
     const permissionError = await assertCanMarkDailyAttendance(
@@ -59,10 +59,14 @@ export async function PUT(request, context) {
       {
         clientIp: getClientIp(request),
         requestId,
-      }
+      },
+      register
     );
     return jsonOk(updated, { requestId });
   } catch (error) {
+    if (error instanceof WorkerBindingError) {
+      return jsonError('DB_UNAVAILABLE', error.message, { status: 503, requestId });
+    }
     if (error instanceof AttendanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });
     }

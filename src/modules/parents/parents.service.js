@@ -1,6 +1,7 @@
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
+import { toParentDetailDto, toParentProfileDto, toVerifiedChildDto } from '@/modules/parents/parents.dto';
 import {
   createParentBatch,
   deleteParentBatch,
@@ -27,6 +28,10 @@ export class ParentsServiceError extends Error {
   }
 }
 
+function isUniqueConstraintError(error) {
+  return error instanceof Error && error.message.includes('UNIQUE constraint failed');
+}
+
 async function resolveActiveParentUserId(workerEnv, { userId, loginPhone, phoneNormalized }) {
   const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
 
@@ -50,6 +55,13 @@ async function resolveActiveParentUserId(workerEnv, { userId, loginPhone, phoneN
         400
       );
     }
+    if (phoneNormalized && userRow.phone_normalized !== phoneNormalized) {
+      throw new ParentsServiceError(
+        'VALIDATION_ERROR',
+        'Provided phoneNormalized does not match the linked user account phone.',
+        400
+      );
+    }
     return userRow.id;
   }
 
@@ -69,7 +81,7 @@ async function resolveActiveParentUserId(workerEnv, { userId, loginPhone, phoneN
   return userRow.id;
 }
 
-export async function createParentProfileService(dbStudents, workerEnv, actorSession, input, meta) {
+export async function createParentProfileService(dbStudents, workerEnv, actorSession, input, meta = {}) {
   const resolvedUserId = await resolveActiveParentUserId(workerEnv, {
     userId: input.userId,
     loginPhone: input.loginPhone,
@@ -107,7 +119,7 @@ export async function createParentProfileService(dbStudents, workerEnv, actorSes
       auditStatement,
     });
   } catch (error) {
-    if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
+    if (isUniqueConstraintError(error)) {
       throw new ParentsServiceError(
         'CONFLICT',
         'A parent profile for this user account already exists.',
@@ -117,15 +129,16 @@ export async function createParentProfileService(dbStudents, workerEnv, actorSes
     throw error;
   }
 
-  return await findParentById(dbStudents, parentId);
+  return toParentDetailDto(await findParentById(dbStudents, parentId), { isAdmin: true });
 }
 
-export async function getParentProfileService(dbStudents, parentId) {
-  const parent = await findParentById(dbStudents, parentId);
+export async function getParentProfileService(dbStudents, parentId, options = {}) {
+  const verifiedOnly = Boolean(options.verifiedOnly);
+  const parent = await findParentById(dbStudents, parentId, { verifiedOnly });
   if (!parent) {
     throw new ParentsServiceError('NOT_FOUND', 'Parent profile not found.', 404);
   }
-  return parent;
+  return toParentDetailDto(parent, { isAdmin: !verifiedOnly });
 }
 
 /**
@@ -135,20 +148,79 @@ export async function getParentProfileService(dbStudents, parentId) {
  * @param {{ page: number, pageSize: number, search?: string }} query
  */
 export async function listParentsService(dbStudents, query) {
-  return await listParentsPaginated(dbStudents, {
+  const result = await listParentsPaginated(dbStudents, {
     search: query.search,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    parents: result.parents.map(toParentProfileDto),
+  };
 }
 
-export async function updateParentProfileService(dbStudents, actorSession, parentId, input, meta) {
+export async function updateParentProfileService(dbStudents, actorSession, parentId, input, meta = {}) {
   const existing = await findParentById(dbStudents, parentId);
   if (!existing) {
     throw new ParentsServiceError('NOT_FOUND', 'Parent profile not found.', 404);
   }
 
   const timestamp = nowIso();
+  const phoneChanged =
+    input.phoneNormalized !== undefined && input.phoneNormalized !== existing.phoneNormalized;
+
+  let dbIdentity = null;
+  let identitySynced = false;
+
+  if (phoneChanged) {
+    dbIdentity = meta?.workerEnv?.[D1_BINDINGS.IDENTITY] ?? null;
+    if (!dbIdentity) {
+      throw new ParentsServiceError(
+        'VALIDATION_ERROR',
+        'Identity database is required to update a parent phone number.',
+        400
+      );
+    }
+
+    try {
+      await dbIdentity.batch([
+        dbIdentity
+          .prepare('UPDATE users SET phone_normalized = ?, updated_at = ? WHERE id = ?')
+          .bind(input.phoneNormalized, timestamp, existing.userId),
+        dbIdentity
+          .prepare(
+            `UPDATE sessions
+             SET revoked_at = ?
+             WHERE user_id = ?
+               AND revoked_at IS NULL
+               AND (active_role = 'PARENT' OR active_role IS NULL)`
+          )
+          .bind(timestamp, existing.userId),
+        createAuditOutboxStatement(dbIdentity, {
+          actorUserId: actorSession.userId,
+          action: 'UPDATE',
+          entityType: 'USER',
+          entityId: existing.userId,
+          oldValues: { phoneNormalized: existing.phoneNormalized },
+          newValues: { phoneNormalized: input.phoneNormalized, sessionsRevoked: true },
+          ipAddress: meta.clientIp,
+          requestId: meta.requestId,
+          createdAt: timestamp,
+        }),
+      ]);
+      identitySynced = true;
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        throw new ParentsServiceError(
+          'CONFLICT',
+          'Another user account already uses this phone number.',
+          409
+        );
+      }
+      throw error;
+    }
+  }
+
   const auditStatement = createAuditOutboxStatement(dbStudents, {
     actorUserId: actorSession.userId,
     action: 'UPDATE',
@@ -165,16 +237,37 @@ export async function updateParentProfileService(dbStudents, actorSession, paren
     createdAt: timestamp,
   });
 
-  await updateParentBatch(dbStudents, {
-    parentId,
-    fields: input,
-    auditStatement,
-  });
+  try {
+    await updateParentBatch(dbStudents, {
+      parentId,
+      fields: input,
+      auditStatement,
+    });
+  } catch (error) {
+    if (identitySynced && dbIdentity) {
+      try {
+        await dbIdentity
+          .prepare('UPDATE users SET phone_normalized = ?, updated_at = ? WHERE id = ?')
+          .bind(existing.phoneNormalized, nowIso(), existing.userId)
+          .run();
+      } catch {
+        console.warn(
+          JSON.stringify({
+            level: 'WARN',
+            event: 'PARENT_IDENTITY_ROLLBACK_FAILED',
+            userId: existing.userId,
+            requestId: meta?.requestId ?? null,
+          })
+        );
+      }
+    }
+    throw error;
+  }
 
-  return await findParentById(dbStudents, parentId);
+  return toParentDetailDto(await findParentById(dbStudents, parentId), { isAdmin: true });
 }
 
-export async function deleteParentProfileService(dbStudents, actorSession, parentId, meta) {
+export async function deleteParentProfileService(dbStudents, actorSession, parentId, meta = {}) {
   const existing = await findParentById(dbStudents, parentId);
   if (!existing) {
     throw new ParentsServiceError('NOT_FOUND', 'Parent profile not found.', 404);
@@ -187,6 +280,8 @@ export async function deleteParentProfileService(dbStudents, actorSession, paren
     entityType: 'PARENT_PROFILE',
     entityId: parentId,
     oldValues: {
+      userId: existing.userId,
+      unlinkedStudentIds: (existing.children || []).map((c) => c.studentId),
       fullName: existing.fullName,
       phoneNormalized: existing.phoneNormalized,
     },
@@ -196,14 +291,42 @@ export async function deleteParentProfileService(dbStudents, actorSession, paren
   });
 
   await deleteParentBatch(dbStudents, { parentId, auditStatement });
+
+  const dbIdentity = meta?.workerEnv?.[D1_BINDINGS.IDENTITY] ?? null;
+  if (existing.userId && dbIdentity) {
+    await dbIdentity.batch([
+      dbIdentity
+        .prepare(
+          `UPDATE sessions
+           SET revoked_at = ?
+           WHERE user_id = ?
+             AND revoked_at IS NULL
+             AND (active_role = 'PARENT' OR active_role IS NULL)`
+        )
+        .bind(timestamp, existing.userId),
+      createAuditOutboxStatement(dbIdentity, {
+        actorUserId: actorSession.userId,
+        action: 'REVOKE',
+        entityType: 'SESSION',
+        entityId: existing.userId,
+        newValues: { reason: 'PARENT_PROFILE_DELETED', parentId },
+        ipAddress: meta.clientIp,
+        requestId: meta.requestId,
+        createdAt: timestamp,
+        onlyIfChanged: true,
+      }),
+    ]);
+  }
+
   return { id: parentId };
 }
 
 export async function getMyChildrenService(dbStudents, parentProfileId) {
-  return await listVerifiedChildrenForParent(dbStudents, parentProfileId);
+  const children = await listVerifiedChildrenForParent(dbStudents, parentProfileId);
+  return children.map(toVerifiedChildDto);
 }
 
-export async function linkParentStudentService(dbStudents, actorSession, parentId, input, meta) {
+export async function linkParentStudentService(dbStudents, actorSession, parentId, input, meta = {}) {
   const [parentRow, studentRow] = await dbStudents.batch([
     dbStudents.prepare('SELECT id FROM parent_profiles WHERE id = ? LIMIT 1').bind(parentId),
     dbStudents.prepare('SELECT id FROM students WHERE id = ? LIMIT 1').bind(input.studentId),
@@ -247,7 +370,7 @@ export async function linkParentStudentService(dbStudents, actorSession, parentI
       auditStatement,
     });
   } catch (error) {
-    if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
+    if (isUniqueConstraintError(error)) {
       throw new ParentsServiceError(
         'CONFLICT',
         'This parent is already linked to the specified student.',
@@ -257,10 +380,10 @@ export async function linkParentStudentService(dbStudents, actorSession, parentI
     throw error;
   }
 
-  return await findParentById(dbStudents, parentId);
+  return toParentDetailDto(await findParentById(dbStudents, parentId), { isAdmin: true });
 }
 
-export async function unlinkParentStudentService(dbStudents, actorSession, parentId, studentId, meta) {
+export async function unlinkParentStudentService(dbStudents, actorSession, parentId, studentId, meta = {}) {
   const existingLink = await dbStudents
     .prepare(
       'SELECT id, is_primary, verification_status FROM parent_students WHERE parent_profile_id = ? AND student_id = ? LIMIT 1'
@@ -308,7 +431,7 @@ export async function updateParentStudentLinkService(
   parentId,
   studentId,
   input,
-  meta
+  meta = {}
 ) {
   const existingLink = await dbStudents
     .prepare(
@@ -356,5 +479,5 @@ export async function updateParentStudentLinkService(
     auditStatement,
   });
 
-  return await findParentById(dbStudents, parentId);
+  return toParentDetailDto(await findParentById(dbStudents, parentId), { isAdmin: true });
 }

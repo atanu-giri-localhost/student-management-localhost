@@ -1,6 +1,12 @@
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso, todayIsoDate } from '@/lib/dates/format';
 import {
+  toAcademicCalendarEntryDto,
+  toHydratedTimetableSlotDto,
+  toRoomDto,
+  toTimetableSlotDto,
+} from '@/modules/timetable/timetable.dto';
+import {
   countSlotsReferencingRoom,
   createAcademicCalendarEntry,
   createRoom,
@@ -72,7 +78,7 @@ function isoDateToDayOfWeek(dateStr) {
 async function assertAcademicSessionExists(workerEnv, academicSessionId) {
   const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
   const row = await dbAcademics
-    .prepare('SELECT id FROM academic_sessions WHERE id = ? LIMIT 1')
+    .prepare('SELECT id, start_date, end_date FROM academic_sessions WHERE id = ? LIMIT 1')
     .bind(academicSessionId)
     .first();
 
@@ -83,6 +89,12 @@ async function assertAcademicSessionExists(workerEnv, academicSessionId) {
       400
     );
   }
+
+  return {
+    id: row.id,
+    startDate: row.start_date,
+    endDate: row.end_date,
+  };
 }
 
 async function resolveAcademicSessionId(workerEnv, academicSessionId) {
@@ -126,46 +138,13 @@ async function assertClassExists(workerEnv, classId) {
   };
 }
 
-async function assertSubjectExists(workerEnv, subjectId) {
-  const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
-  const row = await dbAcademics
-    .prepare('SELECT id FROM subjects WHERE id = ? LIMIT 1')
-    .bind(subjectId)
-    .first();
-
-  if (!row) {
-    throw new TimetableServiceError('VALIDATION_ERROR', 'Referenced subject does not exist.', 400);
-  }
-}
-
-async function assertClassSubjectMapped(workerEnv, { academicSessionId, classId, subjectId }) {
+async function assertTeacherProfileExists(workerEnv, teacherProfileId) {
   const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
   const row = await dbAcademics
     .prepare(
-      `SELECT id
-       FROM class_subjects
-       WHERE academic_session_id = ? AND class_id = ? AND subject_id = ?
-       LIMIT 1`
-    )
-    .bind(academicSessionId, classId, subjectId)
-    .first();
-
-  if (!row) {
-    throw new TimetableServiceError(
-      'VALIDATION_ERROR',
-      'Subject is not mapped to this class and academic session.',
-      400
-    );
-  }
-}
-
-async function assertTeacherProfileActive(workerEnv, teacherProfileId) {
-  const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
-  const row = await dbAcademics
-    .prepare(
-      `SELECT id, full_name, employee_code
+      `SELECT id, full_name, employee_code, employment_status
        FROM teacher_profiles
-       WHERE id = ? AND employment_status = 'ACTIVE'
+       WHERE id = ?
        LIMIT 1`
     )
     .bind(teacherProfileId)
@@ -174,7 +153,7 @@ async function assertTeacherProfileActive(workerEnv, teacherProfileId) {
   if (!row) {
     throw new TimetableServiceError(
       'VALIDATION_ERROR',
-      'Referenced teacher profile does not exist or is not ACTIVE.',
+      'Referenced teacher profile does not exist.',
       400
     );
   }
@@ -186,49 +165,92 @@ async function assertTeacherProfileActive(workerEnv, teacherProfileId) {
   };
 }
 
-async function assertTeacherAssignedToClassSubject(
+async function validateSlotReferences(
+  dbTimetable,
   workerEnv,
-  { academicSessionId, classId, subjectId, teacherProfileId }
+  {
+    academicSessionId,
+    classId,
+    subjectId,
+    teacherProfileId,
+    roomId,
+    roomName,
+    allowInactiveRoom = false,
+  }
 ) {
   const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
-  const row = await dbAcademics
-    .prepare(
-      `SELECT id
-       FROM teacher_assignments
-       WHERE teacher_profile_id = ?
-         AND academic_session_id = ?
-         AND class_id = ?
-         AND subject_id = ?
-       LIMIT 1`
-    )
-    .bind(teacherProfileId, academicSessionId, classId, subjectId)
-    .first();
+  const [sessionRes, classRes, subjectRes, classSubjectRes, teacherRes, assignmentRes] =
+    await dbAcademics.batch([
+      dbAcademics
+        .prepare('SELECT id FROM academic_sessions WHERE id = ? LIMIT 1')
+        .bind(academicSessionId),
+      dbAcademics
+        .prepare('SELECT id, name, grade_level, section FROM classes WHERE id = ? LIMIT 1')
+        .bind(classId),
+      dbAcademics.prepare('SELECT id FROM subjects WHERE id = ? LIMIT 1').bind(subjectId),
+      dbAcademics
+        .prepare(
+          `SELECT id
+           FROM class_subjects
+           WHERE academic_session_id = ? AND class_id = ? AND subject_id = ?
+           LIMIT 1`
+        )
+        .bind(academicSessionId, classId, subjectId),
+      dbAcademics
+        .prepare(
+          `SELECT id, full_name, employee_code
+           FROM teacher_profiles
+           WHERE id = ? AND employment_status = 'ACTIVE'
+           LIMIT 1`
+        )
+        .bind(teacherProfileId),
+      dbAcademics
+        .prepare(
+          `SELECT id
+           FROM teacher_assignments
+           WHERE teacher_profile_id = ?
+             AND academic_session_id = ?
+             AND class_id = ?
+             AND subject_id = ?
+           LIMIT 1`
+        )
+        .bind(teacherProfileId, academicSessionId, classId, subjectId),
+    ]);
 
-  if (!row) {
+  if (!sessionRes.results?.[0]) {
+    throw new TimetableServiceError(
+      'VALIDATION_ERROR',
+      'Referenced academic session does not exist.',
+      400
+    );
+  }
+  if (!classRes.results?.[0]) {
+    throw new TimetableServiceError('VALIDATION_ERROR', 'Referenced class does not exist.', 400);
+  }
+  if (!subjectRes.results?.[0]) {
+    throw new TimetableServiceError('VALIDATION_ERROR', 'Referenced subject does not exist.', 400);
+  }
+  if (!classSubjectRes.results?.[0]) {
+    throw new TimetableServiceError(
+      'VALIDATION_ERROR',
+      'Subject is not mapped to this class and academic session.',
+      400
+    );
+  }
+  if (!teacherRes.results?.[0]) {
+    throw new TimetableServiceError(
+      'VALIDATION_ERROR',
+      'Referenced teacher profile does not exist or is not ACTIVE.',
+      400
+    );
+  }
+  if (!assignmentRes.results?.[0]) {
     throw new TimetableServiceError(
       'VALIDATION_ERROR',
       'Teacher is not assigned to this class, subject, and academic session.',
       400
     );
   }
-}
-
-async function validateSlotReferences(
-  dbTimetable,
-  workerEnv,
-  { academicSessionId, classId, subjectId, teacherProfileId, roomId, roomName }
-) {
-  await assertAcademicSessionExists(workerEnv, academicSessionId);
-  await assertClassExists(workerEnv, classId);
-  await assertSubjectExists(workerEnv, subjectId);
-  await assertClassSubjectMapped(workerEnv, { academicSessionId, classId, subjectId });
-  await assertTeacherProfileActive(workerEnv, teacherProfileId);
-  await assertTeacherAssignedToClassSubject(workerEnv, {
-    academicSessionId,
-    classId,
-    subjectId,
-    teacherProfileId,
-  });
 
   let resolvedRoomName = roomName ?? null;
   if (roomId) {
@@ -236,7 +258,7 @@ async function validateSlotReferences(
     if (!room) {
       throw new TimetableServiceError('VALIDATION_ERROR', 'Referenced room does not exist.', 400);
     }
-    if (!room.isActive) {
+    if (!room.isActive && !allowInactiveRoom) {
       throw new TimetableServiceError('VALIDATION_ERROR', 'Referenced room is inactive.', 400);
     }
     if (!resolvedRoomName) {
@@ -294,71 +316,95 @@ async function hydrateSlotsWithAcademics(workerEnv, slots) {
   try {
     dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
   } catch {
-    return slots;
+    return slots.map((slot) => toHydratedTimetableSlotDto(slot));
   }
 
   const classIds = [...new Set(slots.map((s) => s.classId))];
   const subjectIds = [...new Set(slots.map((s) => s.subjectId))];
   const teacherIds = [...new Set(slots.map((s) => s.teacherProfileId))];
 
-  const classMap = new Map();
+  const statements = [];
+  const statementKinds = [];
+
   for (const chunk of chunkArray(classIds)) {
-    const res = await dbAcademics
-      .prepare(
-        `SELECT id, name, grade_level, section FROM classes WHERE id IN (${buildPlaceholders(chunk.length)})`
-      )
-      .bind(...chunk)
-      .all();
-    for (const row of res.results || []) {
-      classMap.set(row.id, {
-        id: row.id,
-        name: row.name,
-        gradeLevel: Number(row.grade_level),
-        section: row.section ?? null,
-      });
-    }
+    statements.push(
+      dbAcademics
+        .prepare(
+          `SELECT id, name, grade_level, section FROM classes WHERE id IN (${buildPlaceholders(chunk.length)})`
+        )
+        .bind(...chunk)
+    );
+    statementKinds.push('class');
   }
 
-  const subjectMap = new Map();
   for (const chunk of chunkArray(subjectIds)) {
-    const res = await dbAcademics
-      .prepare(
-        `SELECT id, name, code FROM subjects WHERE id IN (${buildPlaceholders(chunk.length)})`
-      )
-      .bind(...chunk)
-      .all();
-    for (const row of res.results || []) {
-      subjectMap.set(row.id, {
-        id: row.id,
-        name: row.name,
-        code: row.code,
-      });
-    }
+    statements.push(
+      dbAcademics
+        .prepare(
+          `SELECT id, name, code FROM subjects WHERE id IN (${buildPlaceholders(chunk.length)})`
+        )
+        .bind(...chunk)
+    );
+    statementKinds.push('subject');
   }
 
-  const teacherMap = new Map();
   for (const chunk of chunkArray(teacherIds)) {
-    const res = await dbAcademics
-      .prepare(
-        `SELECT id, full_name, employee_code FROM teacher_profiles WHERE id IN (${buildPlaceholders(chunk.length)})`
-      )
-      .bind(...chunk)
-      .all();
-    for (const row of res.results || []) {
-      teacherMap.set(row.id, {
-        id: row.id,
-        fullName: row.full_name,
-        employeeCode: row.employee_code,
-      });
+    statements.push(
+      dbAcademics
+        .prepare(
+          `SELECT id, full_name, employee_code FROM teacher_profiles WHERE id IN (${buildPlaceholders(chunk.length)})`
+        )
+        .bind(...chunk)
+    );
+    statementKinds.push('teacher');
+  }
+
+  const classMap = new Map();
+  const subjectMap = new Map();
+  const teacherMap = new Map();
+
+  if (statements.length > 0) {
+    const batchResults = await dbAcademics.batch(statements);
+    for (let i = 0; i < batchResults.length; i += 1) {
+      const kind = statementKinds[i];
+      const rows = batchResults[i]?.results || [];
+      if (kind === 'class') {
+        for (const row of rows) {
+          classMap.set(row.id, {
+            id: row.id,
+            name: row.name,
+            gradeLevel: Number(row.grade_level),
+            section: row.section ?? null,
+          });
+        }
+      } else if (kind === 'subject') {
+        for (const row of rows) {
+          subjectMap.set(row.id, {
+            id: row.id,
+            name: row.name,
+            code: row.code,
+          });
+        }
+      } else if (kind === 'teacher') {
+        for (const row of rows) {
+          teacherMap.set(row.id, {
+            id: row.id,
+            fullName: row.full_name,
+            employeeCode: row.employee_code,
+          });
+        }
+      }
     }
   }
 
-  return slots.map((slot) => ({
-    ...slot,
-    classInfo: classMap.get(slot.classId) ?? null,
-    subject: subjectMap.get(slot.subjectId) ?? null,
-    teacher: teacherMap.get(slot.teacherProfileId) ?? null,
-  }));
+  return slots.map((slot) =>
+    toHydratedTimetableSlotDto({
+      ...slot,
+      classInfo: classMap.get(slot.classId) ?? null,
+      subject: subjectMap.get(slot.subjectId) ?? null,
+      teacher: teacherMap.get(slot.teacherProfileId) ?? null,
+    })
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -372,12 +418,16 @@ async function hydrateSlotsWithAcademics(workerEnv, slots) {
  * @param {{ page: number, pageSize: number, search?: string, isActive?: boolean }} query
  */
 export async function listRoomsService(dbTimetable, query) {
-  return await listRoomsPaginated(dbTimetable, {
+  const result = await listRoomsPaginated(dbTimetable, {
     search: query.search,
     isActive: query.isActive,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    items: result.items.map(toRoomDto),
+  };
 }
 
 /**
@@ -391,7 +441,7 @@ export async function getRoomByIdService(dbTimetable, roomId) {
   if (!room) {
     throw new TimetableServiceError('NOT_FOUND', 'Room not found.', 404);
   }
-  return room;
+  return toRoomDto(room);
 }
 
 /**
@@ -513,7 +563,7 @@ export async function deleteRoomService(dbTimetable, _workerEnv, _actorSession, 
  * @param {{ page: number, pageSize: number, academicSessionId?: string, classId?: string, subjectId?: string, teacherProfileId?: string, roomId?: string, dayOfWeek?: number }} query
  */
 export async function listTimetableSlotsService(dbTimetable, query) {
-  return await listTimetableSlotsPaginated(dbTimetable, {
+  const result = await listTimetableSlotsPaginated(dbTimetable, {
     academicSessionId: query.academicSessionId,
     classId: query.classId,
     subjectId: query.subjectId,
@@ -523,6 +573,10 @@ export async function listTimetableSlotsService(dbTimetable, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    items: result.items.map(toTimetableSlotDto),
+  };
 }
 
 /**
@@ -536,7 +590,7 @@ export async function getTimetableSlotByIdService(dbTimetable, slotId) {
   if (!slot) {
     throw new TimetableServiceError('NOT_FOUND', 'Timetable slot not found.', 404);
   }
-  return slot;
+  return toTimetableSlotDto(slot);
 }
 
 /**
@@ -623,8 +677,18 @@ export async function createTimetableSlotService(
   };
 
   try {
-    await createTimetableSlot(dbTimetable, slotRecord);
+    const insertedChanges = await createTimetableSlot(dbTimetable, slotRecord);
+    if (insertedChanges !== 1) {
+      throw new TimetableServiceError(
+        'CONFLICT',
+        'Timetable slot conflicts with an existing class or teacher slot.',
+        409
+      );
+    }
   } catch (error) {
+    if (error instanceof TimetableServiceError) {
+      throw error;
+    }
     if (isUniqueConstraintError(error)) {
       throw new TimetableServiceError(
         'CONFLICT',
@@ -637,7 +701,7 @@ export async function createTimetableSlotService(
 
   const created = (await findTimetableSlotById(dbTimetable, id)) ?? slotRecord;
 
-  return { ...created, warnings };
+  return { ...toTimetableSlotDto(created), warnings };
 }
 
 /**
@@ -692,6 +756,7 @@ export async function updateTimetableSlotService(
     teacherProfileId: nextTeacherProfileId,
     roomId: nextRoomId,
     roomName: nextRoomName,
+    allowInactiveRoom: input.roomId === undefined || input.roomId === existing.roomId,
   });
 
   const candidate = {
@@ -728,18 +793,46 @@ export async function updateTimetableSlotService(
   const warnings = buildRoomOverlapWarnings(candidate, rawRoomOverlaps, resolvedRoomName);
 
   try {
-    await updateTimetableSlot(dbTimetable, slotId, {
-      subjectId: input.subjectId,
-      teacherProfileId: input.teacherProfileId,
-      roomId: input.roomId,
-      roomName:
-        input.roomName !== undefined || input.roomId !== undefined ? resolvedRoomName : undefined,
-      dayOfWeek: input.dayOfWeek,
-      periodNumber: input.periodNumber,
-      startTime: input.startTime,
-      endTime: input.endTime,
-    });
+    const updatedChanges = await updateTimetableSlot(
+      dbTimetable,
+      slotId,
+      {
+        subjectId: input.subjectId,
+        teacherProfileId: input.teacherProfileId,
+        roomId: input.roomId,
+        roomName:
+          input.roomName !== undefined || input.roomId !== undefined ? resolvedRoomName : undefined,
+        dayOfWeek: input.dayOfWeek,
+        periodNumber: input.periodNumber,
+        startTime: input.startTime,
+        endTime: input.endTime,
+      },
+      {
+        academicSessionId: existing.academicSessionId,
+        classId: existing.classId,
+        teacherProfileId: nextTeacherProfileId,
+        dayOfWeek: nextDayOfWeek,
+        periodNumber: nextPeriodNumber,
+        startTime: nextStartTime,
+        endTime: nextEndTime,
+      }
+    );
+
+    if (updatedChanges !== 1) {
+      const stillExists = await findTimetableSlotById(dbTimetable, slotId);
+      if (!stillExists) {
+        throw new TimetableServiceError('NOT_FOUND', 'Timetable slot not found.', 404);
+      }
+      throw new TimetableServiceError(
+        'CONFLICT',
+        'Timetable slot conflicts with an existing class or teacher slot.',
+        409
+      );
+    }
   } catch (error) {
+    if (error instanceof TimetableServiceError) {
+      throw error;
+    }
     if (isUniqueConstraintError(error)) {
       throw new TimetableServiceError(
         'CONFLICT',
@@ -763,7 +856,7 @@ export async function updateTimetableSlotService(
       endTime: nextEndTime,
     };
 
-  return { ...updated, warnings };
+  return { ...toTimetableSlotDto(updated), warnings };
 }
 
 /**
@@ -831,7 +924,7 @@ export async function getTeacherTimetableService(
   teacherProfileId,
   query = {}
 ) {
-  const teacher = await assertTeacherProfileActive(workerEnv, teacherProfileId);
+  const teacher = await assertTeacherProfileExists(workerEnv, teacherProfileId);
   const academicSessionId = await resolveAcademicSessionId(workerEnv, query.academicSessionId);
 
   const slots = await listTimetableSlotsForTeacher(dbTimetable, {
@@ -902,6 +995,14 @@ export async function getStudentTimetableService(dbTimetable, workerEnv, student
  * @param {{ academicSessionId?: string, date?: string, dayOfWeek?: number, classId?: string, teacherProfileId?: string }} [query]
  */
 export async function getDailyTimetableService(dbTimetable, workerEnv, query = {}) {
+  if (query.date && query.dayOfWeek !== undefined && isoDateToDayOfWeek(query.date) !== query.dayOfWeek) {
+    throw new TimetableServiceError(
+      'VALIDATION_ERROR',
+      'dayOfWeek does not match the specified calendar date.',
+      400
+    );
+  }
+
   const academicSessionId = await resolveAcademicSessionId(workerEnv, query.academicSessionId);
   const resolvedDate = query.date ?? (query.dayOfWeek === undefined ? todayIsoDate() : null);
   const dayOfWeek = query.dayOfWeek ?? isoDateToDayOfWeek(resolvedDate);
@@ -924,7 +1025,7 @@ export async function getDailyTimetableService(dbTimetable, workerEnv, query = {
     academicSessionId,
     date: resolvedDate,
     dayOfWeek,
-    calendarEntry,
+    calendarEntry: toAcademicCalendarEntryDto(calendarEntry),
     slots: hydrated,
   };
 }
@@ -940,7 +1041,7 @@ export async function getDailyTimetableService(dbTimetable, workerEnv, query = {
  * @param {{ page: number, pageSize: number, academicSessionId?: string, dayType?: string, fromDate?: string, toDate?: string }} query
  */
 export async function listAcademicCalendarService(dbTimetable, query) {
-  return await listAcademicCalendarPaginated(dbTimetable, {
+  const result = await listAcademicCalendarPaginated(dbTimetable, {
     academicSessionId: query.academicSessionId,
     dayType: query.dayType,
     fromDate: query.fromDate,
@@ -948,6 +1049,10 @@ export async function listAcademicCalendarService(dbTimetable, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    items: result.items.map(toAcademicCalendarEntryDto),
+  };
 }
 
 /**
@@ -961,11 +1066,11 @@ export async function getAcademicCalendarEntryByIdService(dbTimetable, entryId) 
   if (!entry) {
     throw new TimetableServiceError('NOT_FOUND', 'Academic calendar entry not found.', 404);
   }
-  return entry;
+  return toAcademicCalendarEntryDto(entry);
 }
 
 /**
- * Create an academic calendar entry after validating `academicSessionId` in `DB_ACADEMICS`.
+ * Create an academic calendar entry after validating `academicSessionId` and bounds in `DB_ACADEMICS`.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
  * @param {Record<string, unknown>} workerEnv
@@ -978,7 +1083,14 @@ export async function createAcademicCalendarEntryService(
   _actorSession,
   input
 ) {
-  await assertAcademicSessionExists(workerEnv, input.academicSessionId);
+  const session = await assertAcademicSessionExists(workerEnv, input.academicSessionId);
+  if (input.calendarDate < session.startDate || input.calendarDate > session.endDate) {
+    throw new TimetableServiceError(
+      'VALIDATION_ERROR',
+      'Calendar date must fall within the academic session start and end dates.',
+      400
+    );
+  }
 
   const id = crypto.randomUUID();
   const createdAt = nowIso();
@@ -1004,21 +1116,21 @@ export async function createAcademicCalendarEntryService(
     throw error;
   }
 
-  return await findAcademicCalendarEntryById(dbTimetable, id);
+  return toAcademicCalendarEntryDto(await findAcademicCalendarEntryById(dbTimetable, id));
 }
 
 /**
  * Update an academic calendar entry.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
- * @param {Record<string, unknown>} _workerEnv
+ * @param {Record<string, unknown>} workerEnv
  * @param {{ userId: string }} _actorSession
  * @param {string} entryId
  * @param {{ calendarDate?: string, dayType?: string, title?: string, notes?: string | null }} input
  */
 export async function updateAcademicCalendarEntryService(
   dbTimetable,
-  _workerEnv,
+  workerEnv,
   _actorSession,
   entryId,
   input
@@ -1026,6 +1138,17 @@ export async function updateAcademicCalendarEntryService(
   const existing = await findAcademicCalendarEntryById(dbTimetable, entryId);
   if (!existing) {
     throw new TimetableServiceError('NOT_FOUND', 'Academic calendar entry not found.', 404);
+  }
+
+  if (input.calendarDate !== undefined) {
+    const session = await assertAcademicSessionExists(workerEnv, existing.academicSessionId);
+    if (input.calendarDate < session.startDate || input.calendarDate > session.endDate) {
+      throw new TimetableServiceError(
+        'VALIDATION_ERROR',
+        'Calendar date must fall within the academic session start and end dates.',
+        400
+      );
+    }
   }
 
   try {
@@ -1046,7 +1169,7 @@ export async function updateAcademicCalendarEntryService(
     throw error;
   }
 
-  return await findAcademicCalendarEntryById(dbTimetable, entryId);
+  return toAcademicCalendarEntryDto(await findAcademicCalendarEntryById(dbTimetable, entryId));
 }
 
 /**

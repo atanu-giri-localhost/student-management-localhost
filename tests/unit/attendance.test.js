@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AttendanceServiceError,
+  createDailyRegisterService,
+  markDailyAttendanceRecordsService,
+} from '@/modules/attendance/attendance.service';
+import {
   assertCanCorrectAttendance,
   assertCanManageAttendance,
   assertCanMarkDailyAttendance,
@@ -432,5 +437,61 @@ describe('Attendance Permissions', () => {
     expect(
       (await assertCanReadStudentAttendance(mockDbStudents, { roles: [] }, STUDENT_UUID))?.status
     ).toBe(403);
+  });
+
+  it('enforces TEACHER IST past-date denial on register creation and SQL lock check on marking', async () => {
+    await expect(
+      createDailyRegisterService(
+        {},
+        {},
+        { roles: ['TEACHER'], profiles: { teacherProfileId: TEACHER_UUID } },
+        {
+          academicSessionId: SESSION_UUID,
+          classId: CLASS_UUID,
+          attendanceDate: '2020-01-01',
+          isLocked: true,
+        },
+        { clientIp: '127.0.0.1', requestId: 'req_past_create' }
+      )
+    ).rejects.toMatchObject({
+      name: 'AttendanceServiceError',
+      code: 'FORBIDDEN',
+      status: 403,
+    });
+
+    const lockedRaceDb = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => ({
+            id: REGISTER_UUID,
+            academic_session_id: SESSION_UUID,
+            class_id: CLASS_UUID,
+            attendance_date: '2026-12-13',
+            marked_by_teacher_id: TEACHER_UUID,
+            is_locked: 0,
+            created_at: '2026-12-13T05:00:00.000Z',
+          }),
+        }),
+      }),
+      batch: async () => [{ meta: { changes: 0 } }],
+    };
+    const mockStudentsDb = {
+      prepare: () => ({
+        bind: () => ({
+          all: async () => ({ results: [{ id: STUDENT_UUID }] }),
+        }),
+      }),
+    };
+
+    await expect(
+      markDailyAttendanceRecordsService(
+        lockedRaceDb,
+        { DB_STUDENTS: mockStudentsDb },
+        { roles: ['SUPER_ADMIN'], userId: 'admin-1' },
+        REGISTER_UUID,
+        { records: [{ enrollmentId: STUDENT_UUID, status: 'PRESENT' }] },
+        { clientIp: '127.0.0.1', requestId: 'req_lock_race' }
+      )
+    ).rejects.toThrow(AttendanceServiceError);
   });
 });

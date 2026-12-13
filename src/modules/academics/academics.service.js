@@ -1,5 +1,11 @@
 import { nowIso } from '@/lib/dates/format';
 import {
+  toAcademicSessionDto,
+  toClassDto,
+  toClassSubjectDto,
+  toSubjectDto,
+} from '@/modules/academics/academics.dto';
+import {
   createAcademicSession,
   createClass,
   createClassSubjectMapping,
@@ -51,11 +57,15 @@ function isForeignKeyConstraintError(error) {
  * @param {{ page: number, pageSize: number, isActive?: boolean }} query
  */
 export async function listAcademicSessionsService(dbAcademics, query) {
-  return await listAcademicSessionsPaginated(dbAcademics, {
+  const result = await listAcademicSessionsPaginated(dbAcademics, {
     isActive: query.isActive,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    academicSessions: result.academicSessions.map(toAcademicSessionDto),
+  };
 }
 
 /**
@@ -69,7 +79,7 @@ export async function getAcademicSessionByIdService(dbAcademics, sessionId) {
   if (!session) {
     throw new AcademicsServiceError('NOT_FOUND', 'Academic session not found.', 404);
   }
-  return session;
+  return toAcademicSessionDto(session);
 }
 
 /**
@@ -111,7 +121,7 @@ export async function createAcademicSessionService(
     throw error;
   }
 
-  return await findAcademicSessionById(dbAcademics, sessionId);
+  return toAcademicSessionDto(await findAcademicSessionById(dbAcademics, sessionId));
 }
 
 /**
@@ -134,6 +144,14 @@ export async function updateAcademicSessionService(
   const existing = await findAcademicSessionById(dbAcademics, sessionId);
   if (!existing) {
     throw new AcademicsServiceError('NOT_FOUND', 'Academic session not found.', 404);
+  }
+
+  if (existing.isActive && input.isActive === false) {
+    throw new AcademicsServiceError(
+      'CONFLICT',
+      'Cannot deactivate the only active academic session. Activate another session instead.',
+      409
+    );
   }
 
   const mergedStartDate = input.startDate ?? existing.startDate;
@@ -166,7 +184,7 @@ export async function updateAcademicSessionService(
     throw error;
   }
 
-  return await findAcademicSessionById(dbAcademics, sessionId);
+  return toAcademicSessionDto(await findAcademicSessionById(dbAcademics, sessionId));
 }
 
 // ---------------------------------------------------------------------------
@@ -180,12 +198,16 @@ export async function updateAcademicSessionService(
  * @param {{ page: number, pageSize: number, gradeLevel?: number, search?: string }} query
  */
 export async function listClassesService(dbAcademics, query) {
-  return await listClassesPaginated(dbAcademics, {
+  const result = await listClassesPaginated(dbAcademics, {
     gradeLevel: query.gradeLevel,
     search: query.search,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    classes: result.classes.map(toClassDto),
+  };
 }
 
 /**
@@ -199,7 +221,7 @@ export async function getClassByIdService(dbAcademics, classId) {
   if (!cls) {
     throw new AcademicsServiceError('NOT_FOUND', 'Class not found.', 404);
   }
-  return cls;
+  return toClassDto(cls);
 }
 
 /**
@@ -231,7 +253,7 @@ export async function createClassService(dbAcademics, _workerEnv, _actorSession,
     throw error;
   }
 
-  return await findClassById(dbAcademics, classId);
+  return toClassDto(await findClassById(dbAcademics, classId));
 }
 
 /**
@@ -274,7 +296,7 @@ export async function updateClassService(
     throw error;
   }
 
-  return await findClassById(dbAcademics, classId);
+  return toClassDto(await findClassById(dbAcademics, classId));
 }
 
 /**
@@ -289,7 +311,8 @@ export async function listClassSubjectsService(dbAcademics, classId, query = {})
   if (!cls) {
     throw new AcademicsServiceError('NOT_FOUND', 'Class not found.', 404);
   }
-  return await listClassSubjects(dbAcademics, classId, query);
+  const mappings = await listClassSubjects(dbAcademics, classId, query);
+  return mappings.map(toClassSubjectDto);
 }
 
 /**
@@ -343,11 +366,13 @@ export async function assignClassSubjectService(
     throw error;
   }
 
-  return await findClassSubjectMapping(dbAcademics, {
-    academicSessionId: input.academicSessionId,
-    classId,
-    subjectId: input.subjectId,
-  });
+  return toClassSubjectDto(
+    await findClassSubjectMapping(dbAcademics, {
+      academicSessionId: input.academicSessionId,
+      classId,
+      subjectId: input.subjectId,
+    })
+  );
 }
 
 /**
@@ -407,11 +432,15 @@ export async function removeClassSubjectService(
  * @param {{ page: number, pageSize: number, search?: string }} query
  */
 export async function listSubjectsService(dbAcademics, query) {
-  return await listSubjectsPaginated(dbAcademics, {
+  const result = await listSubjectsPaginated(dbAcademics, {
     search: query.search,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    subjects: result.subjects.map(toSubjectDto),
+  };
 }
 
 /**
@@ -425,7 +454,7 @@ export async function getSubjectByIdService(dbAcademics, subjectId) {
   if (!subject) {
     throw new AcademicsServiceError('NOT_FOUND', 'Subject not found.', 404);
   }
-  return subject;
+  return toSubjectDto(subject);
 }
 
 /**
@@ -454,7 +483,7 @@ export async function createSubjectService(dbAcademics, _workerEnv, _actorSessio
     throw error;
   }
 
-  return await findSubjectById(dbAcademics, subjectId);
+  return toSubjectDto(await findSubjectById(dbAcademics, subjectId));
 }
 
 /**
@@ -492,5 +521,5 @@ export async function updateSubjectService(
     throw error;
   }
 
-  return await findSubjectById(dbAcademics, subjectId);
+  return toSubjectDto(await findSubjectById(dbAcademics, subjectId));
 }

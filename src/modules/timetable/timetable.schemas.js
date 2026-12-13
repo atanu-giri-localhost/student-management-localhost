@@ -168,13 +168,28 @@ export const studentTimetableQuerySchema = z.object({
   dayOfWeek: dayOfWeekSchema.optional(),
 });
 
-export const dailyTimetableQuerySchema = z.object({
-  academicSessionId: uuidSchema.optional(),
-  date: isoDateSchema.optional(),
-  dayOfWeek: dayOfWeekSchema.optional(),
-  classId: uuidSchema.optional(),
-  teacherProfileId: uuidSchema.optional(),
-});
+function isoDateToIsoDayOfWeek(dateStr) {
+  const [year, month, day] = dateStr.split('-').map((part) => Number.parseInt(part, 10));
+  const jsDay = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return jsDay === 0 ? 7 : jsDay;
+}
+
+export const dailyTimetableQuerySchema = z
+  .object({
+    academicSessionId: uuidSchema.optional(),
+    date: isoDateSchema.optional(),
+    dayOfWeek: dayOfWeekSchema.optional(),
+    classId: uuidSchema.optional(),
+    teacherProfileId: uuidSchema.optional(),
+  })
+  .refine(
+    (val) =>
+      !val.date || val.dayOfWeek === undefined || isoDateToIsoDayOfWeek(val.date) === val.dayOfWeek,
+    {
+      message: 'dayOfWeek does not match the specified calendar date.',
+      path: ['dayOfWeek'],
+    }
+  );
 
 // ---------------------------------------------------------------------------
 // Academic Calendar

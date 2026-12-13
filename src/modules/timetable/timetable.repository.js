@@ -3,6 +3,10 @@
  * and `academic_calendar`.
  */
 
+function escapeLikePattern(value) {
+  return String(value).replace(/[\\%_]/g, '\\$&');
+}
+
 function mapRoomRow(row) {
   if (!row) return null;
   return {
@@ -81,8 +85,8 @@ export async function listRoomsPaginated(dbTimetable, filters) {
     params.push(filters.isActive ? 1 : 0);
   }
   if (filters.search) {
-    where.push('(name LIKE ? OR code LIKE ?)');
-    const pattern = `%${filters.search}%`;
+    where.push("(name LIKE ? ESCAPE '\\' OR code LIKE ? ESCAPE '\\')");
+    const pattern = `%${escapeLikePattern(filters.search)}%`;
     params.push(pattern, pattern);
   }
 
@@ -358,67 +362,6 @@ export async function listTimetableSlotsForDay(dbTimetable, filters) {
 }
 
 /**
- * Find any existing timetable slots in the same session and day that collide on either
- * `period_number` OR overlapping time range (`start_time < endTime AND end_time > startTime`)
- * for the same class, teacher, or room.
- *
- * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
- * @param {{
- *   academicSessionId: string,
- *   dayOfWeek: number,
- *   periodNumber: number,
- *   startTime: string,
- *   endTime: string,
- *   classId: string,
- *   teacherProfileId: string,
- *   roomId?: string | null,
- *   excludeSlotId?: string | null,
- * }} candidate
- */
-export async function findConflictingTimetableSlots(dbTimetable, candidate) {
-  const resourceChecks = ['class_id = ?', 'teacher_profile_id = ?'];
-  const resourceParams = [candidate.classId, candidate.teacherProfileId];
-
-  if (candidate.roomId) {
-    resourceChecks.push('room_id = ?');
-    resourceParams.push(candidate.roomId);
-  }
-
-  const where = [
-    'academic_session_id = ?',
-    'day_of_week = ?',
-    '(period_number = ? OR (start_time < ? AND end_time > ?))',
-    `(${resourceChecks.join(' OR ')})`,
-  ];
-  const params = [
-    candidate.academicSessionId,
-    candidate.dayOfWeek,
-    candidate.periodNumber,
-    candidate.endTime,
-    candidate.startTime,
-    ...resourceParams,
-  ];
-
-  if (candidate.excludeSlotId) {
-    where.push('id != ?');
-    params.push(candidate.excludeSlotId);
-  }
-
-  const res = await dbTimetable
-    .prepare(
-      `SELECT id, academic_session_id, class_id, subject_id, teacher_profile_id,
-              room_id, room_name, day_of_week, period_number, start_time, end_time, created_at
-       FROM timetable_slots
-       WHERE ${where.join(' AND ')}
-       LIMIT 20`
-    )
-    .bind(...params)
-    .all();
-
-  return (res.results || []).map(mapTimetableSlotRow);
-}
-
-/**
  * Find hard-blocking class or teacher overlaps on the same session and day
  * (`period_number` match OR overlapping `[start_time, end_time)`).
  *
@@ -471,13 +414,12 @@ export async function findBlockingTimetableSlotConflicts(dbTimetable, candidate)
 }
 
 /**
- * Find non-blocking room overlaps on the same session, day, and period/time range (`SUB-TT-01`).
+ * Find non-blocking room overlaps on the same session and day strictly by `[start_time, end_time)` (`SUB-TT-01`).
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
  * @param {{
  *   academicSessionId: string,
  *   dayOfWeek: number,
- *   periodNumber: number,
  *   startTime: string,
  *   endTime: string,
  *   roomId?: string | null,
@@ -492,13 +434,12 @@ export async function findRoomOverlappingTimetableSlots(dbTimetable, candidate) 
   const where = [
     'academic_session_id = ?',
     'day_of_week = ?',
-    '(period_number = ? OR (start_time < ? AND end_time > ?))',
-    '(room_id = ?)',
+    '(start_time < ? AND end_time > ?)',
+    'room_id = ?',
   ];
   const params = [
     candidate.academicSessionId,
     candidate.dayOfWeek,
-    candidate.periodNumber,
     candidate.endTime,
     candidate.startTime,
     candidate.roomId,
@@ -524,6 +465,9 @@ export async function findRoomOverlappingTimetableSlots(dbTimetable, candidate) 
 }
 
 /**
+ * Atomically insert a timetable slot only when no conflicting class/teacher slot
+ * exists for the same session, day, period, or overlapping time range.
+ *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
  * @param {{
  *   id: string,
@@ -539,14 +483,23 @@ export async function findRoomOverlappingTimetableSlots(dbTimetable, candidate) 
  *   endTime: string,
  *   createdAt: string,
  * }} slot
+ * @returns {Promise<number>}
  */
 export async function createTimetableSlot(dbTimetable, slot) {
-  await dbTimetable
+  const result = await dbTimetable
     .prepare(
       `INSERT INTO timetable_slots (
          id, academic_session_id, class_id, subject_id, teacher_profile_id,
          room_id, room_name, day_of_week, period_number, start_time, end_time, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       )
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE NOT EXISTS (
+         SELECT 1 FROM timetable_slots existing
+         WHERE existing.academic_session_id = ?
+           AND existing.day_of_week = ?
+           AND (existing.period_number = ? OR (existing.start_time < ? AND existing.end_time > ?))
+           AND (existing.class_id = ? OR existing.teacher_profile_id = ?)
+       )`
     )
     .bind(
       slot.id,
@@ -560,12 +513,24 @@ export async function createTimetableSlot(dbTimetable, slot) {
       slot.periodNumber,
       slot.startTime,
       slot.endTime,
-      slot.createdAt
+      slot.createdAt,
+      slot.academicSessionId,
+      slot.dayOfWeek,
+      slot.periodNumber,
+      slot.endTime,
+      slot.startTime,
+      slot.classId,
+      slot.teacherProfileId
     )
     .run();
+
+  return Number(result?.meta?.changes ?? 0);
 }
 
 /**
+ * Atomically update a timetable slot only when no conflicting class/teacher slot
+ * exists for the resulting session, day, period, or overlapping time range.
+ *
  * @param {import('@cloudflare/workers-types').D1Database} dbTimetable
  * @param {string} slotId
  * @param {{
@@ -578,8 +543,18 @@ export async function createTimetableSlot(dbTimetable, slot) {
  *   startTime?: string,
  *   endTime?: string,
  * }} fields
+ * @param {{
+ *   academicSessionId: string,
+ *   classId: string,
+ *   teacherProfileId: string,
+ *   dayOfWeek: number,
+ *   periodNumber: number,
+ *   startTime: string,
+ *   endTime: string,
+ * }} [conflictScope]
+ * @returns {Promise<number>}
  */
-export async function updateTimetableSlot(dbTimetable, slotId, fields) {
+export async function updateTimetableSlot(dbTimetable, slotId, fields, conflictScope) {
   const setClauses = [];
   const params = [];
 
@@ -617,13 +592,47 @@ export async function updateTimetableSlot(dbTimetable, slotId, fields) {
   }
 
   if (setClauses.length === 0) {
-    return;
+    return 1;
   }
 
-  await dbTimetable
+  if (conflictScope) {
+    const result = await dbTimetable
+      .prepare(
+        `UPDATE timetable_slots
+         SET ${setClauses.join(', ')}
+         WHERE id = ?
+           AND NOT EXISTS (
+             SELECT 1 FROM timetable_slots existing
+             WHERE existing.id != ?
+               AND existing.academic_session_id = ?
+               AND existing.day_of_week = ?
+               AND (existing.period_number = ? OR (existing.start_time < ? AND existing.end_time > ?))
+               AND (existing.class_id = ? OR existing.teacher_profile_id = ?)
+           )`
+      )
+      .bind(
+        ...params,
+        slotId,
+        slotId,
+        conflictScope.academicSessionId,
+        conflictScope.dayOfWeek,
+        conflictScope.periodNumber,
+        conflictScope.endTime,
+        conflictScope.startTime,
+        conflictScope.classId,
+        conflictScope.teacherProfileId
+      )
+      .run();
+
+    return Number(result?.meta?.changes ?? 0);
+  }
+
+  const result = await dbTimetable
     .prepare(`UPDATE timetable_slots SET ${setClauses.join(', ')} WHERE id = ?`)
     .bind(...params, slotId)
     .run();
+
+  return Number(result?.meta?.changes ?? 0);
 }
 
 /**

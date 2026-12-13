@@ -118,6 +118,14 @@ describe('Daily Class Remarks (Teacher -> Parent) Integration', () => {
 
     await dbAcademics
       .prepare(
+        `INSERT INTO class_subjects (id, academic_session_id, class_id, subject_id)
+         VALUES (?, ?, ?, ?)`
+      )
+      .bind(crypto.randomUUID(), SESSION_ID, CLASS_9_ID, SUBJECT_MATH_ID)
+      .run();
+
+    await dbAcademics
+      .prepare(
         `INSERT INTO teacher_profiles (id, user_id, employee_code, full_name, joining_date, employment_status, created_at) VALUES
            (?, '11000000-0000-4000-8000-000000000003', 'EMP-001', 'Prof. Amit Roy', '2025-04-01', 'ACTIVE', ?),
            (?, '11000000-0000-4000-8000-000000000004', 'EMP-002', 'Ms. Neha Sen', '2025-04-01', 'ACTIVE', ?)`

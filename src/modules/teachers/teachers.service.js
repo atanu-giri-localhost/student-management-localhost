@@ -1,6 +1,12 @@
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
 import {
+  toRosterStudentDto,
+  toTeacherAssignmentDto,
+  toTeacherDetailDto,
+  toTeacherProfileDto,
+} from '@/modules/teachers/teachers.dto';
+import {
   deleteTeacherAssignmentById,
   findActiveAcademicSessionId,
   findActiveTeacherAssignmentsForSession,
@@ -79,16 +85,43 @@ async function resolveActiveTeacherUserId(workerEnv, { userId, loginPhone }) {
   );
 }
 
-async function assertPhotoFileExists(workerEnv, photoFileId) {
+async function assertPhotoFileExists(workerEnv, photoFileId, teacherId = null) {
   if (!photoFileId) return;
   const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
   const fileRow = await dbStudents
-    .prepare('SELECT id FROM file_objects WHERE id = ? LIMIT 1')
+    .prepare(
+      'SELECT id, category, owner_entity_type, owner_entity_id FROM file_objects WHERE id = ? LIMIT 1'
+    )
     .bind(photoFileId)
     .first();
 
   if (!fileRow) {
     throw new TeachersServiceError('VALIDATION_ERROR', 'Referenced photo file does not exist.', 400);
+  }
+  if (fileRow.category !== 'TEACHER_PHOTO') {
+    throw new TeachersServiceError(
+      'VALIDATION_ERROR',
+      'Teacher photo must reference a file uploaded with category TEACHER_PHOTO.',
+      400
+    );
+  }
+  if (fileRow.owner_entity_type && fileRow.owner_entity_type !== 'TEACHER') {
+    throw new TeachersServiceError(
+      'VALIDATION_ERROR',
+      'Teacher photo file cannot belong to a different entity type.',
+      400
+    );
+  }
+  if (
+    fileRow.owner_entity_type === 'TEACHER' &&
+    fileRow.owner_entity_id &&
+    (!teacherId || fileRow.owner_entity_id !== teacherId)
+  ) {
+    throw new TeachersServiceError(
+      'VALIDATION_ERROR',
+      'Teacher photo file belongs to another teacher.',
+      400
+    );
   }
 }
 
@@ -99,7 +132,7 @@ async function assertPhotoFileExists(workerEnv, photoFileId) {
  * @param {{ page: number, pageSize: number, search?: string, employmentStatus?: string }} query
  */
 export async function listTeachersService(dbAcademics, query) {
-  return await listTeachersPaginated(dbAcademics, {
+  const result = await listTeachersPaginated(dbAcademics, {
     search: query.search,
     employmentStatus: query.employmentStatus,
     qualification: query.qualification,
@@ -107,6 +140,10 @@ export async function listTeachersService(dbAcademics, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    teachers: result.teachers.map(toTeacherProfileDto),
+  };
 }
 
 /**
@@ -153,7 +190,7 @@ export async function createTeacherService(dbAcademics, workerEnv, _actorSession
     throw error;
   }
 
-  return await findTeacherById(dbAcademics, teacherId);
+  return toTeacherDetailDto(await findTeacherById(dbAcademics, teacherId));
 }
 
 /**
@@ -167,7 +204,7 @@ export async function getTeacherByIdService(dbAcademics, teacherId) {
   if (!teacher) {
     throw new TeachersServiceError('NOT_FOUND', 'Teacher profile not found.', 404);
   }
-  return teacher;
+  return toTeacherDetailDto(teacher);
 }
 
 /**
@@ -192,7 +229,7 @@ export async function updateTeacherService(
   }
 
   if (input.photoFileId) {
-    await assertPhotoFileExists(workerEnv, input.photoFileId);
+    await assertPhotoFileExists(workerEnv, input.photoFileId, teacherId);
   }
 
   try {
@@ -208,7 +245,7 @@ export async function updateTeacherService(
     throw error;
   }
 
-  return await findTeacherById(dbAcademics, teacherId);
+  return toTeacherDetailDto(await findTeacherById(dbAcademics, teacherId));
 }
 
 /**
@@ -226,7 +263,7 @@ export async function updateTeacherService(
  * }} query
  */
 export async function listTeacherAssignmentsService(dbAcademics, query) {
-  return await listTeacherAssignmentsPaginated(dbAcademics, {
+  const result = await listTeacherAssignmentsPaginated(dbAcademics, {
     teacherProfileId: query.teacherProfileId,
     academicSessionId: query.academicSessionId,
     classId: query.classId,
@@ -235,6 +272,10 @@ export async function listTeacherAssignmentsService(dbAcademics, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    assignments: result.assignments.map(toTeacherAssignmentDto),
+  };
 }
 
 /**
@@ -256,7 +297,12 @@ export async function getMyTeacherAssignmentsService(dbAcademics, session, acade
     return [];
   }
 
-  return await findActiveTeacherAssignmentsForSession(dbAcademics, teacherProfileId, resolvedSessionId);
+  const assignments = await findActiveTeacherAssignmentsForSession(
+    dbAcademics,
+    teacherProfileId,
+    resolvedSessionId
+  );
+  return assignments.map(toTeacherAssignmentDto);
 }
 
 /**
@@ -283,6 +329,13 @@ export async function createTeacherAssignmentService(
   if (!refs.teacher) {
     throw new TeachersServiceError('VALIDATION_ERROR', 'Referenced teacher profile does not exist.', 400);
   }
+  if (refs.teacher.employment_status !== 'ACTIVE') {
+    throw new TeachersServiceError(
+      'VALIDATION_ERROR',
+      'Cannot assign classes to a non-active teacher profile.',
+      400
+    );
+  }
   if (!refs.academicSession) {
     throw new TeachersServiceError('VALIDATION_ERROR', 'Referenced academic session does not exist.', 400);
   }
@@ -291,6 +344,13 @@ export async function createTeacherAssignmentService(
   }
   if (!refs.subject) {
     throw new TeachersServiceError('VALIDATION_ERROR', 'Referenced subject does not exist.', 400);
+  }
+  if (!refs.classSubject) {
+    throw new TeachersServiceError(
+      'VALIDATION_ERROR',
+      'Subject is not mapped to this class and academic session.',
+      400
+    );
   }
 
   const timestamp = nowIso();
@@ -317,7 +377,7 @@ export async function createTeacherAssignmentService(
     throw error;
   }
 
-  return await findTeacherAssignmentById(dbAcademics, assignmentId);
+  return toTeacherAssignmentDto(await findTeacherAssignmentById(dbAcademics, assignmentId));
 }
 
 /**
@@ -401,7 +461,7 @@ export async function getTeacherClassRosterService(
   return {
     academicSessionId: targetSessionId,
     classId,
-    roster,
+    roster: roster.map(toRosterStudentDto),
     total,
   };
 }

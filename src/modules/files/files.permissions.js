@@ -1,11 +1,18 @@
 import { requireRole } from '@/lib/auth/session';
-import { D1_BINDINGS } from '@/lib/cloudflare/bindings';
+import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { jsonError } from '@/lib/http/response';
 import { hasVerifiedParentLink } from '@/modules/students/students.repository';
 import {
   findActiveAcademicSessionId,
   hasAnyActiveTeacherClassAssignment,
 } from '@/modules/teachers/teachers.repository';
+
+function getEffectiveRoles(session) {
+  if (session?.activeRole) {
+    return [session.activeRole];
+  }
+  return Array.isArray(session?.roles) ? session.roles : [];
+}
 
 export function assertCanUploadFile(session, requestId) {
   return requireRole(session, ['SUPER_ADMIN', 'COACHING_ADMIN'], requestId);
@@ -43,7 +50,7 @@ export async function assertCanReadFile(
   requestId,
   workerEnv = null
 ) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;
@@ -81,20 +88,21 @@ export async function assertCanReadFile(
     const teacherProfileId = session.profiles.teacherProfileId;
 
     if (
-      (fileRecord.ownerEntityType === 'TEACHER' || fileRecord.category === 'TEACHER_PHOTO') &&
+      fileRecord.ownerEntityType === 'TEACHER' &&
       fileRecord.ownerEntityId === teacherProfileId
     ) {
       return null;
     }
 
-    const dbAcademics = workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
     if (
+      fileRecord.category === 'STUDENT_PHOTO' &&
       fileRecord.ownerEntityType === 'STUDENT' &&
       fileRecord.ownerEntityId &&
       dbStudents &&
-      dbAcademics
+      workerEnv
     ) {
       try {
+        const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
         const activeSessionId = await findActiveAcademicSessionId(dbAcademics);
         if (activeSessionId) {
           const enrollmentRow = await dbStudents

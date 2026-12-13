@@ -2,6 +2,10 @@
  * Direct Cloudflare D1 (`DB_STUDENTS`) repository for `students`, `enrollments`, and student links.
  */
 
+function escapeLikePattern(value) {
+  return String(value).replace(/[\\%_]/g, '\\$&');
+}
+
 function mapStudentRow(row) {
   if (!row) return null;
   return {
@@ -72,31 +76,32 @@ export async function listStudentsPaginated(dbStudents, filters) {
     params.push(filters.bloodGroup);
   }
   if (filters.search) {
-    const term = `%${filters.search}%`;
-    where.push(`(full_name LIKE ?)`);
-    params.push(term);
+    const term = `%${escapeLikePattern(filters.search)}%`;
+    where.push("(full_name LIKE ? ESCAPE '\\' OR admission_number LIKE ? ESCAPE '\\')");
+    params.push(term, term);
   }
 
   const enrollmentClauses = [];
+  const enrollmentParams = [];
   if (filters.classId) {
     enrollmentClauses.push('e.class_id = ?');
+    enrollmentParams.push(filters.classId);
   }
   if (filters.academicSessionId) {
     enrollmentClauses.push('e.academic_session_id = ?');
+    enrollmentParams.push(filters.academicSessionId);
+  } else if (enrollmentClauses.length > 0 || filters.rollNumber) {
+    enrollmentClauses.push("e.enrollment_status = 'ACTIVE'");
   }
   if (filters.rollNumber) {
-    enrollmentClauses.push('e.roll_number = ?');
+    enrollmentClauses.push('LOWER(TRIM(e.roll_number)) = LOWER(TRIM(?))');
+    enrollmentParams.push(filters.rollNumber);
   }
   if (enrollmentClauses.length > 0) {
-    const enrollmentParams = [];
-    if (filters.classId) enrollmentParams.push(filters.classId);
-    if (filters.academicSessionId) enrollmentParams.push(filters.academicSessionId);
-    if (filters.rollNumber) enrollmentParams.push(filters.rollNumber);
     where.push(
       `EXISTS (
          SELECT 1 FROM enrollments e
          WHERE e.student_id = students.id
-           AND e.enrollment_status = 'ACTIVE'
            AND ${enrollmentClauses.join(' AND ')}
        )`
     );
@@ -124,7 +129,7 @@ export async function listStudentsPaginated(dbStudents, filters) {
 
   const students = (rowsRes.results || []).map(mapStudentRow);
 
-  await attachActiveEnrollment(dbStudents, students);
+  await attachActiveEnrollment(dbStudents, students, filters.academicSessionId);
 
   return {
     total: Number(countRes.results[0]?.total ?? 0),
@@ -133,38 +138,55 @@ export async function listStudentsPaginated(dbStudents, filters) {
 }
 
 /**
- * Hydrate each student with their active enrollment's `classId` and `rollNumber`
- * using a single bounded `IN (...)` query (page size is capped at 100).
+ * Hydrate each student with their active (or session-scoped) enrollment's `classId` and `rollNumber`
+ * using a single batched `dbStudents.batch(...)` across <= 90-ID chunks.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbStudents
  * @param {Array<Record<string, unknown>>} students
+ * @param {string} [academicSessionId]
  */
-async function attachActiveEnrollment(dbStudents, students) {
+async function attachActiveEnrollment(dbStudents, students, academicSessionId) {
   if (!Array.isArray(students) || students.length === 0) return;
 
-  const results = [];
   const studentIds = students.map((s) => s.id);
+  const statements = [];
   for (let i = 0; i < studentIds.length; i += 90) {
     const chunk = studentIds.slice(i, i + 90);
     const placeholders = chunk.map(() => '?').join(', ');
-    const chunkRes = await dbStudents
-      .prepare(
-        `SELECT student_id, class_id, roll_number
-         FROM enrollments
-         WHERE student_id IN (${placeholders})
-           AND enrollment_status = 'ACTIVE'`
-      )
-      .bind(...chunk)
-      .all();
-    if (Array.isArray(chunkRes?.results)) {
-      results.push(...chunkRes.results);
+    if (academicSessionId) {
+      statements.push(
+        dbStudents
+          .prepare(
+            `SELECT student_id, class_id, roll_number
+             FROM enrollments
+             WHERE student_id IN (${placeholders})
+               AND academic_session_id = ?
+             ORDER BY start_date DESC, created_at DESC`
+          )
+          .bind(...chunk, academicSessionId)
+      );
+    } else {
+      statements.push(
+        dbStudents
+          .prepare(
+            `SELECT student_id, class_id, roll_number
+             FROM enrollments
+             WHERE student_id IN (${placeholders})
+               AND enrollment_status = 'ACTIVE'
+             ORDER BY start_date DESC, created_at DESC`
+          )
+          .bind(...chunk)
+      );
     }
   }
 
+  const batchResults = await dbStudents.batch(statements);
   const byStudent = new Map();
-  for (const row of results || []) {
-    if (!byStudent.has(row.student_id)) {
-      byStudent.set(row.student_id, row);
+  for (const res of batchResults) {
+    for (const row of res.results || []) {
+      if (!byStudent.has(row.student_id)) {
+        byStudent.set(row.student_id, row);
+      }
     }
   }
 
@@ -290,9 +312,83 @@ export async function createStudentBatch(dbStudents, { student, auditStatement }
 }
 
 /**
- * Atomically update student fields in `DB_STUDENTS`.
+ * Fetch lightweight student summary (`id`, `user_id`, `admission_number`, `lifecycle_status`) for existence/lifecycle checks.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbStudents
+ * @param {string} studentId
  */
-export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso, actorUserId, auditStatement }) {
+export async function findStudentSummaryById(dbStudents, studentId) {
+  const row = await dbStudents
+    .prepare(
+      `SELECT id, user_id, admission_number, lifecycle_status
+       FROM students
+       WHERE id = ?
+       LIMIT 1`
+    )
+    .bind(studentId)
+    .first();
+
+  if (!row) return null;
+  return {
+    id: row.id,
+    userId: row.user_id ?? null,
+    admissionNumber: row.admission_number,
+    lifecycleStatus: row.lifecycle_status,
+  };
+}
+
+/**
+ * Pre-check case-insensitive admission number, duplicate identity `(full_name, date_of_birth, emergency_contact_phone)`,
+ * and linked `user_id` uniqueness in a single `DB_STUDENTS` batch.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbStudents
+ * @param {{ admissionNumber: string, fullName: string, dateOfBirth: string, emergencyContactPhone: string, userId?: string | null }} candidate
+ */
+export async function findDuplicateStudentConflicts(dbStudents, candidate) {
+  const statements = [
+    dbStudents
+      .prepare(
+        `SELECT id, admission_number
+         FROM students
+         WHERE LOWER(TRIM(admission_number)) = LOWER(TRIM(?))
+         LIMIT 1`
+      )
+      .bind(candidate.admissionNumber),
+    dbStudents
+      .prepare(
+        `SELECT id, admission_number
+         FROM students
+         WHERE LOWER(TRIM(full_name)) = LOWER(TRIM(?))
+           AND date_of_birth = ?
+           AND emergency_contact_phone = ?
+         LIMIT 1`
+      )
+      .bind(candidate.fullName, candidate.dateOfBirth, candidate.emergencyContactPhone),
+  ];
+
+  if (candidate.userId) {
+    statements.push(
+      dbStudents
+        .prepare('SELECT id FROM students WHERE user_id = ? LIMIT 1')
+        .bind(candidate.userId)
+    );
+  }
+
+  const results = await dbStudents.batch(statements);
+  return {
+    admissionConflict: results[0]?.results?.[0] ?? null,
+    identityConflict: results[1]?.results?.[0] ?? null,
+    userConflict: candidate.userId ? (results[2]?.results?.[0] ?? null) : null,
+  };
+}
+
+/**
+ * Atomically update student fields (and optionally close active enrollments on `LEFT`/`INACTIVE`) in `DB_STUDENTS`.
+ */
+export async function updateStudentBatch(
+  dbStudents,
+  { studentId, fields, closeEnrollmentsEndDate = null, nowIso, actorUserId, auditStatement }
+) {
   const columnMap = {
     userId: 'user_id',
     fullName: 'full_name',
@@ -323,10 +419,27 @@ export async function updateStudentBatch(dbStudents, { studentId, fields, nowIso
   }
   params.push(studentId);
 
-  return await dbStudents.batch([
+  const statements = [
     dbStudents.prepare(`UPDATE students SET ${sets.join(', ')} WHERE id = ?`).bind(...params),
-    auditStatement,
-  ]);
+  ];
+
+  if (closeEnrollmentsEndDate) {
+    statements.push(
+      dbStudents
+        .prepare(
+          `UPDATE enrollments
+           SET enrollment_status = 'LEFT',
+               end_date = COALESCE(end_date, ?)
+           WHERE student_id = ?
+             AND enrollment_status = 'ACTIVE'`
+        )
+        .bind(closeEnrollmentsEndDate, studentId)
+    );
+  }
+
+  statements.push(auditStatement);
+
+  return await dbStudents.batch(statements);
 }
 
 // ---------------------------------------------------------------------------
@@ -447,15 +560,19 @@ export async function createEnrollmentBatch(dbStudents, { enrollment, auditState
 }
 
 /**
- * Atomically close the current enrollment and open a new session enrollment (promotion).
+ * Atomically close the current `ACTIVE` enrollment and open a new session enrollment (promotion).
+ * Uses `CASE WHEN changes() = 1` on `student_id TEXT NOT NULL` so concurrent modification rolls back the batch.
  */
-export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeStatus, newEnrollment, auditStatement }) {
+export async function promoteEnrollmentBatch(
+  dbStudents,
+  { enrollmentId, closeStatus, newEnrollment, auditStatement }
+) {
   return await dbStudents.batch([
     dbStudents
       .prepare(
         `UPDATE enrollments
          SET enrollment_status = ?, end_date = ?
-         WHERE id = ?`
+         WHERE id = ? AND enrollment_status = 'ACTIVE'`
       )
       .bind(closeStatus, newEnrollment.startDate, enrollmentId),
     dbStudents
@@ -463,7 +580,8 @@ export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeSt
         `INSERT INTO enrollments (
            id, student_id, academic_session_id, class_id, roll_number,
            enrollment_status, start_date, end_date, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         )
+         SELECT ?, CASE WHEN changes() = 1 THEN ? ELSE NULL END, ?, ?, ?, ?, ?, ?, ?`
       )
       .bind(
         newEnrollment.id,
@@ -482,48 +600,47 @@ export async function promoteEnrollmentBatch(dbStudents, { enrollmentId, closeSt
 
 /**
  * Atomically close multiple source enrollments and create new ACTIVE target-session
- * enrollments with updated class/roll numbers, chunked within D1 batch limits.
+ * enrollments with updated class/roll numbers inside a SINGLE `dbStudents.batch()` transaction
+ * (2N + 1 <= 401 statements for 200 items, using 1 consolidated audit_outbox row).
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbStudents
- * @param {Array<{ enrollmentId: string, closeStatus: string, newEnrollment: object, auditStatement: object }>} operations
+ * @param {Array<{ enrollmentId: string, closeStatus: string, newEnrollment: object }>} operations
+ * @param {object} batchAuditStatement
  */
-export async function bulkPromoteEnrollmentsBatch(dbStudents, operations) {
-  const CHUNK_ITEMS = 80; // 80 * 3 = 240 statements per D1 batch
-  for (let i = 0; i < operations.length; i += CHUNK_ITEMS) {
-    const chunk = operations.slice(i, i + CHUNK_ITEMS);
-    const statements = [];
-    for (const op of chunk) {
-      statements.push(
-        dbStudents
-          .prepare(
-            `UPDATE enrollments
-             SET enrollment_status = ?, end_date = ?
-             WHERE id = ? AND enrollment_status = 'ACTIVE'`
-          )
-          .bind(op.closeStatus, op.newEnrollment.startDate, op.enrollmentId),
-        dbStudents
-          .prepare(
-            `INSERT INTO enrollments (
-               id, student_id, academic_session_id, class_id, roll_number,
-               enrollment_status, start_date, end_date, created_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-          )
-          .bind(
-            op.newEnrollment.id,
-            op.newEnrollment.studentId,
-            op.newEnrollment.academicSessionId,
-            op.newEnrollment.classId,
-            op.newEnrollment.rollNumber,
-            op.newEnrollment.enrollmentStatus,
-            op.newEnrollment.startDate,
-            op.newEnrollment.endDate ?? null,
-            op.newEnrollment.createdAt
-          ),
-        op.auditStatement
-      );
-    }
-    await dbStudents.batch(statements);
+export async function bulkPromoteEnrollmentsBatch(dbStudents, operations, batchAuditStatement) {
+  const statements = [];
+  for (const op of operations) {
+    statements.push(
+      dbStudents
+        .prepare(
+          `UPDATE enrollments
+           SET enrollment_status = ?, end_date = ?
+           WHERE id = ? AND enrollment_status = 'ACTIVE'`
+        )
+        .bind(op.closeStatus, op.newEnrollment.startDate, op.enrollmentId),
+      dbStudents
+        .prepare(
+          `INSERT INTO enrollments (
+             id, student_id, academic_session_id, class_id, roll_number,
+             enrollment_status, start_date, end_date, created_at
+           )
+           SELECT ?, CASE WHEN changes() = 1 THEN ? ELSE NULL END, ?, ?, ?, ?, ?, ?, ?`
+        )
+        .bind(
+          op.newEnrollment.id,
+          op.newEnrollment.studentId,
+          op.newEnrollment.academicSessionId,
+          op.newEnrollment.classId,
+          op.newEnrollment.rollNumber,
+          op.newEnrollment.enrollmentStatus,
+          op.newEnrollment.startDate,
+          op.newEnrollment.endDate ?? null,
+          op.newEnrollment.createdAt
+        )
+    );
   }
+  statements.push(batchAuditStatement);
+  return await dbStudents.batch(statements);
 }
 
 /** Count students by their class in one academic session and their current lifecycle status. */

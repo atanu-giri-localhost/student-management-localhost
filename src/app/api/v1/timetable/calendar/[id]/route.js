@@ -23,19 +23,19 @@ import {
 
 export async function GET(request, context) {
   const requestId = createRequestId(request);
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
-
-  const forbidden = assertCanReadTimetableReference(auth.session, requestId);
-  if (forbidden) return forbidden;
-
-  const idParam = await parsePathParam(context?.params, 'id', academicCalendarIdSchema, requestId);
-  if (!idParam.ok) return idParam.response;
-
-  const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
-  if (!dbRes.ok) return dbRes.response;
-
   try {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) return auth.response;
+
+    const forbidden = assertCanReadTimetableReference(auth.session, requestId);
+    if (forbidden) return forbidden;
+
+    const idParam = await parsePathParam(context?.params, 'id', academicCalendarIdSchema, requestId);
+    if (!idParam.ok) return idParam.response;
+
+    const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
+    if (!dbRes.ok) return dbRes.response;
+
     const entry = await getAcademicCalendarEntryByIdService(dbRes.db, idParam.value);
     return jsonOk(entry, { requestId });
   } catch (err) {
@@ -45,25 +45,25 @@ export async function GET(request, context) {
 
 export async function PATCH(request, context) {
   const requestId = createRequestId(request);
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
-
-  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
-  if (csrfError) return csrfError;
-
-  const forbidden = assertCanManageTimetable(auth.session, requestId);
-  if (forbidden) return forbidden;
-
-  const idParam = await parsePathParam(context?.params, 'id', academicCalendarIdSchema, requestId);
-  if (!idParam.ok) return idParam.response;
-
-  const body = await parseJsonBody(request, updateAcademicCalendarEntrySchema, requestId);
-  if (!body.ok) return body.response;
-
-  const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
-  if (!dbRes.ok) return dbRes.response;
-
   try {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) return auth.response;
+
+    const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+    if (csrfError) return csrfError;
+
+    const forbidden = assertCanManageTimetable(auth.session, requestId);
+    if (forbidden) return forbidden;
+
+    const idParam = await parsePathParam(context?.params, 'id', academicCalendarIdSchema, requestId);
+    if (!idParam.ok) return idParam.response;
+
+    const body = await parseJsonBody(request, updateAcademicCalendarEntrySchema, requestId);
+    if (!body.ok) return body.response;
+
+    const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
+    if (!dbRes.ok) return dbRes.response;
+
     const updated = await updateAcademicCalendarEntryService(
       dbRes.db,
       auth.workerEnv,
@@ -79,22 +79,22 @@ export async function PATCH(request, context) {
 
 export async function DELETE(request, context) {
   const requestId = createRequestId(request);
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
-
-  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
-  if (csrfError) return csrfError;
-
-  const forbidden = assertCanManageTimetable(auth.session, requestId);
-  if (forbidden) return forbidden;
-
-  const idParam = await parsePathParam(context?.params, 'id', academicCalendarIdSchema, requestId);
-  if (!idParam.ok) return idParam.response;
-
-  const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
-  if (!dbRes.ok) return dbRes.response;
-
   try {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) return auth.response;
+
+    const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+    if (csrfError) return csrfError;
+
+    const forbidden = assertCanManageTimetable(auth.session, requestId);
+    if (forbidden) return forbidden;
+
+    const idParam = await parsePathParam(context?.params, 'id', academicCalendarIdSchema, requestId);
+    if (!idParam.ok) return idParam.response;
+
+    const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
+    if (!dbRes.ok) return dbRes.response;
+
     const result = await deleteAcademicCalendarEntryService(
       dbRes.db,
       auth.workerEnv,

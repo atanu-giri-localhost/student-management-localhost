@@ -17,9 +17,11 @@ import {
 } from '@/app/api/v1/attendance/period/registers/route';
 import { GET as getStudentAttendanceRoute } from '@/app/api/v1/attendance/students/[studentId]/route';
 import { GET as getAttendanceSummaryRoute } from '@/app/api/v1/attendance/summary/route';
+import { POST as markTeacherAttendanceRoute } from '@/app/api/v1/attendance/teachers/route';
 import { hashSessionToken } from '@/lib/auth/crypto';
 import * as bindings from '@/lib/cloudflare/bindings';
 import { D1_BINDINGS } from '@/lib/cloudflare/bindings';
+import { todayIsoDate } from '@/lib/dates/format';
 import { createMultiD1Proxy } from '../helpers/multi-d1-proxy';
 
 let ctx;
@@ -55,7 +57,7 @@ const SEED_ENROLLMENT_DIYA_09 = '1a000000-0000-4000-8000-000000000003';
 const SEED_ENROLLMENT_KABIR_10 = '1a000000-0000-4000-8000-000000000004';
 
 const SEED_DAILY_REGISTER = '1d000000-0000-4000-8000-000000000001';
-const TODAY_UTC = new Date().toISOString().slice(0, 10);
+const TODAY_IST = todayIsoDate({ timeZone: 'Asia/Kolkata' });
 
 function makeRequest(url, { method = 'GET', token = ADMIN_TOKEN, body } = {}) {
   const headers = new Headers();
@@ -128,7 +130,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
   }, 30_000);
 
   it('supports daily attendance register creation, duplicate 409, record marking/updating, validation, retrieval, student history, and summary', async () => {
-    // Assigned teacher (Priya -> Class 10) creates a daily register for TODAY_UTC
+    // Assigned teacher (Priya -> Class 10) creates a daily register for TODAY_IST
     const createRes = await createDailyRegisterRoute(
       makeRequest('http://localhost:3000/api/v1/attendance/daily/registers', {
         method: 'POST',
@@ -136,7 +138,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
         body: {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
-          attendanceDate: TODAY_UTC,
+          attendanceDate: TODAY_IST,
         },
       })
     );
@@ -154,7 +156,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
         body: {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
-          attendanceDate: TODAY_UTC,
+          attendanceDate: TODAY_IST,
         },
       })
     );
@@ -168,7 +170,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
         body: {
           academicSessionId: '99999999-0000-4000-8000-000000000001',
           classId: SEED_CLASS_10,
-          attendanceDate: TODAY_UTC,
+          attendanceDate: TODAY_IST,
         },
       })
     );
@@ -181,7 +183,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
         body: {
           academicSessionId: SEED_SESSION_2026,
           classId: '99999999-0000-4000-8000-000000000002',
-          attendanceDate: TODAY_UTC,
+          attendanceDate: TODAY_IST,
         },
       })
     );
@@ -250,7 +252,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
 
     const byScopeRes = await listDailyRegistersRoute(
       makeRequest(
-        `http://localhost:3000/api/v1/attendance/daily/registers?academicSessionId=${SEED_SESSION_2026}&classId=${SEED_CLASS_10}&attendanceDate=${TODAY_UTC}`,
+        `http://localhost:3000/api/v1/attendance/daily/registers?academicSessionId=${SEED_SESSION_2026}&classId=${SEED_CLASS_10}&attendanceDate=${TODAY_IST}`,
         { token: TEACHER_PRIYA_TOKEN }
       )
     );
@@ -315,7 +317,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
           subjectId: SEED_SCI_09,
-          attendanceDate: TODAY_UTC,
+          attendanceDate: TODAY_IST,
           periodNumber: 2,
         },
       })
@@ -331,7 +333,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
           subjectId: SEED_MATH_10,
-          attendanceDate: TODAY_UTC,
+          attendanceDate: TODAY_IST,
           periodNumber: 2,
         },
       })
@@ -347,7 +349,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
           subjectId: SEED_SCI_10,
-          attendanceDate: TODAY_UTC,
+          attendanceDate: TODAY_IST,
           periodNumber: 2,
         },
       })
@@ -364,7 +366,7 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_10,
           subjectId: SEED_SCI_10,
-          attendanceDate: TODAY_UTC,
+          attendanceDate: TODAY_IST,
           periodNumber: 2,
         },
       })
@@ -643,5 +645,85 @@ describe('Phase B6 Attendance Multi-D1 Integration', () => {
       { params: Promise.resolve({ studentId: SEED_STUDENT_AARAV }) }
     );
     expect(noStudentsRes.status).toBe(403);
+  });
+
+  it('enforces teacher register constraints, summary PERIOD scope, and teacher attendance outbox audit', async () => {
+    // 1. Teacher cannot pre-lock or forge markedByTeacherId when creating a period register
+    const forgedPeriodRes = await createPeriodRegisterRoute(
+      makeRequest('http://localhost:3000/api/v1/attendance/period/registers', {
+        method: 'POST',
+        token: TEACHER_PRIYA_TOKEN,
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_10,
+          subjectId: SEED_SCI_10,
+          attendanceDate: TODAY_IST,
+          periodNumber: 6,
+          markedByTeacherId: '1b000000-0000-4000-8000-000000000002',
+          isLocked: true,
+        },
+      })
+    );
+    expect(forgedPeriodRes.status).toBe(201);
+    const forgedData = (await forgedPeriodRes.json()).data;
+    expect(forgedData.isLocked).toBe(false);
+    expect(forgedData.markedByTeacherId).toBe(SEED_TEACHER_PRIYA);
+
+    // 2. Teacher cannot create register for a past date -> 403
+    const pastCreateRes = await createDailyRegisterRoute(
+      makeRequest('http://localhost:3000/api/v1/attendance/daily/registers', {
+        method: 'POST',
+        token: TEACHER_PRIYA_TOKEN,
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_10,
+          attendanceDate: '2026-04-10',
+        },
+      })
+    );
+    expect(pastCreateRes.status).toBe(403);
+
+    // 3. Summary with PERIOD + omitted subjectId denies TEACHER (403) while resolving omitted academicSessionId for ADMIN (200)
+    const teacherPeriodNoSubjRes = await getAttendanceSummaryRoute(
+      makeRequest(
+        `http://localhost:3000/api/v1/attendance/summary?classId=${SEED_CLASS_10}&registerType=PERIOD`,
+        { token: TEACHER_PRIYA_TOKEN }
+      )
+    );
+    expect(teacherPeriodNoSubjRes.status).toBe(403);
+
+    const adminOmittedSessionRes = await getAttendanceSummaryRoute(
+      makeRequest(
+        `http://localhost:3000/api/v1/attendance/summary?classId=${SEED_CLASS_10}&registerType=DAILY`,
+        { token: ADMIN_TOKEN }
+      )
+    );
+    expect(adminOmittedSessionRes.status).toBe(200);
+    expect((await adminOmittedSessionRes.json()).data.length).toBeGreaterThanOrEqual(1);
+
+    // 4. Marking teacher attendance writes an audit_outbox record inside DB_ATTENDANCE
+    const markTeachersRes = await markTeacherAttendanceRoute(
+      makeRequest('http://localhost:3000/api/v1/attendance/teachers', {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: {
+          attendanceDate: TODAY_IST,
+          records: [{ teacherProfileId: SEED_TEACHER_PRIYA, status: 'PRESENT', remarks: 'On duty' }],
+        },
+      })
+    );
+    expect(markTeachersRes.status).toBe(201);
+
+    const auditRow = await dbAttendance
+      .prepare(
+        `SELECT action, entity_type, entity_id
+         FROM audit_outbox
+         WHERE entity_type = 'TEACHER_ATTENDANCE' AND entity_id = ?
+         LIMIT 1`
+      )
+      .bind(TODAY_IST)
+      .first();
+    expect(auditRow).toBeTruthy();
+    expect(auditRow.action).toBe('UPDATE');
   });
 });

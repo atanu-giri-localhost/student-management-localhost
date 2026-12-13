@@ -2,6 +2,10 @@
  * Direct Cloudflare D1 (`DB_STUDENTS`) repository for `parent_profiles` and `parent_students`.
  */
 
+function escapeLikePattern(value) {
+  return String(value).replace(/[\\%_]/g, '\\$&');
+}
+
 function mapParentRow(row) {
   if (!row) return null;
   return {
@@ -23,8 +27,14 @@ function mapParentRow(row) {
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbStudents
  * @param {string} parentId
+ * @param {{ verifiedOnly?: boolean }} [options]
  */
-export async function findParentById(dbStudents, parentId) {
+export async function findParentById(dbStudents, parentId, options = {}) {
+  const verifiedOnly = Boolean(options.verifiedOnly);
+  const childrenWhere = verifiedOnly
+    ? "WHERE ps.parent_profile_id = ? AND ps.verification_status = 'VERIFIED'"
+    : 'WHERE ps.parent_profile_id = ?';
+
   const [parentRes, childrenRes] = await dbStudents.batch([
     dbStudents
       .prepare(
@@ -48,7 +58,7 @@ export async function findParentById(dbStudents, parentId) {
            s.photo_file_id
          FROM parent_students ps
          INNER JOIN students s ON s.id = ps.student_id
-         WHERE ps.parent_profile_id = ?
+         ${childrenWhere}
          ORDER BY ps.is_primary DESC, s.full_name ASC`
       )
       .bind(parentId),
@@ -85,8 +95,8 @@ export async function listParentsPaginated(dbStudents, { search, limit, offset }
   const where = [];
   const params = [];
   if (search) {
-    where.push('(full_name LIKE ? OR phone_normalized LIKE ?)');
-    const like = `%${search}%`;
+    where.push("(full_name LIKE ? ESCAPE '\\' OR phone_normalized LIKE ? ESCAPE '\\')");
+    const like = `%${escapeLikePattern(search)}%`;
     params.push(like, like);
   }
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
@@ -128,9 +138,13 @@ export async function listVerifiedChildrenForParent(dbStudents, parentProfileId)
          s.date_of_birth,
          s.gender,
          s.photo_file_id,
-         s.lifecycle_status
+         s.lifecycle_status,
+         e.class_id AS active_class_id
        FROM parent_students ps
        INNER JOIN students s ON s.id = ps.student_id
+       LEFT JOIN enrollments e
+         ON e.student_id = s.id
+        AND e.enrollment_status = 'ACTIVE'
        WHERE ps.parent_profile_id = ?
          AND ps.verification_status = 'VERIFIED'
        ORDER BY ps.is_primary DESC, s.full_name ASC`
@@ -147,6 +161,7 @@ export async function listVerifiedChildrenForParent(dbStudents, parentProfileId)
     gender: row.gender,
     photoFileId: row.photo_file_id ?? null,
     lifecycleStatus: row.lifecycle_status,
+    classId: row.active_class_id ?? null,
     isPrimary: row.is_primary === 1,
     verificationStatus: row.verification_status,
   }));
@@ -198,7 +213,15 @@ export async function updateParentBatch(dbStudents, { parentId, fields, auditSta
 }
 
 export async function linkParentStudentBatch(dbStudents, { link, auditStatement }) {
-  return await dbStudents.batch([
+  const statements = [];
+  if (link.isPrimaryInt === 1) {
+    statements.push(
+      dbStudents
+        .prepare('UPDATE parent_students SET is_primary = 0 WHERE student_id = ? AND is_primary = 1')
+        .bind(link.studentId)
+    );
+  }
+  statements.push(
     dbStudents
       .prepare(
         `INSERT INTO parent_students (
@@ -213,8 +236,9 @@ export async function linkParentStudentBatch(dbStudents, { link, auditStatement 
         link.verificationStatus,
         link.createdAt
       ),
-    auditStatement,
-  ]);
+    auditStatement
+  );
+  return await dbStudents.batch(statements);
 }
 
 export async function unlinkParentStudentBatch(dbStudents, { parentProfileId, studentId, auditStatement }) {
@@ -230,7 +254,19 @@ export async function updateParentStudentLinkBatch(
   dbStudents,
   { parentProfileId, studentId, isPrimaryInt, verificationStatus, auditStatement }
 ) {
-  return await dbStudents.batch([
+  const statements = [];
+  if (isPrimaryInt === 1) {
+    statements.push(
+      dbStudents
+        .prepare(
+          `UPDATE parent_students
+           SET is_primary = 0
+           WHERE student_id = ? AND parent_profile_id != ? AND is_primary = 1`
+        )
+        .bind(studentId, parentProfileId)
+    );
+  }
+  statements.push(
     dbStudents
       .prepare(
         `UPDATE parent_students
@@ -238,8 +274,9 @@ export async function updateParentStudentLinkBatch(
          WHERE parent_profile_id = ? AND student_id = ?`
       )
       .bind(isPrimaryInt, verificationStatus, parentProfileId, studentId),
-    auditStatement,
-  ]);
+    auditStatement
+  );
+  return await dbStudents.batch(statements);
 }
 
 export async function deleteParentBatch(dbStudents, { parentId, auditStatement }) {

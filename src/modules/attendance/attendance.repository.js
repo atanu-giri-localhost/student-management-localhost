@@ -291,7 +291,13 @@ export async function markDailyRecordsBatch(
       .prepare(
         `INSERT INTO daily_attendance_records (
            id, attendance_day_id, enrollment_id, status, remarks, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?)
+         )
+         SELECT ?, ?, ?, ?, ?, ?
+         WHERE EXISTS (
+           SELECT 1
+           FROM attendance_days
+           WHERE id = ? AND is_locked = 0
+         )
          ON CONFLICT (attendance_day_id, enrollment_id) DO UPDATE SET
            status = excluded.status,
            remarks = excluded.remarks`
@@ -302,7 +308,8 @@ export async function markDailyRecordsBatch(
         record.enrollmentId,
         record.status,
         record.remarks ?? null,
-        record.createdAt
+        record.createdAt,
+        attendanceDayId
       )
   );
 
@@ -530,7 +537,13 @@ export async function markPeriodRecordsBatch(
       .prepare(
         `INSERT INTO period_attendance_records (
            id, register_id, enrollment_id, status, remarks, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?)
+         )
+         SELECT ?, ?, ?, ?, ?, ?
+         WHERE EXISTS (
+           SELECT 1
+           FROM period_attendance_registers
+           WHERE id = ? AND is_locked = 0
+         )
          ON CONFLICT (register_id, enrollment_id) DO UPDATE SET
            status = excluded.status,
            remarks = excluded.remarks`
@@ -541,7 +554,8 @@ export async function markPeriodRecordsBatch(
         record.enrollmentId,
         record.status,
         record.remarks ?? null,
-        record.createdAt
+        record.createdAt,
+        registerId
       )
   );
 
@@ -702,130 +716,166 @@ export async function listStudentAttendancePaginated(dbAttendance, filters) {
     return { total: 0, records: [] };
   }
 
-  // Bound single-query IN clause to <= 90 enrollmentIds to remain well within D1's 100 bind param limit.
-  const boundedIds = chunkIds(uniqueIds, ENROLLMENT_CHUNK_SIZE)[0];
-  const placeholders = buildPlaceholders(boundedIds.length);
+  const chunks = chunkIds(uniqueIds, ENROLLMENT_CHUNK_SIZE);
   const isDaily = filters.registerType === 'DAILY';
   const dateCol = isDaily ? 'ad.attendance_date' : 'par.attendance_date';
 
-  const where = [
+  const mapRow = (row) =>
     isDaily
-      ? `dar.enrollment_id IN (${placeholders})`
-      : `pdr.enrollment_id IN (${placeholders})`,
-  ];
-  const params = [...boundedIds];
+      ? {
+          id: row.record_id,
+          registerType: 'DAILY',
+          registerId: row.register_id,
+          enrollmentId: row.enrollment_id,
+          academicSessionId: row.academic_session_id,
+          classId: row.class_id,
+          attendanceDate: row.attendance_date,
+          status: row.status,
+          remarks: row.remarks ?? null,
+          isLocked: row.is_locked === 1,
+          createdAt: row.created_at,
+        }
+      : {
+          id: row.record_id,
+          registerType: 'PERIOD',
+          registerId: row.register_id,
+          enrollmentId: row.enrollment_id,
+          academicSessionId: row.academic_session_id,
+          classId: row.class_id,
+          subjectId: row.subject_id,
+          attendanceDate: row.attendance_date,
+          periodNumber: row.period_number,
+          status: row.status,
+          remarks: row.remarks ?? null,
+          isLocked: row.is_locked === 1,
+          createdAt: row.created_at,
+        };
 
-  if (filters.fromDate) {
-    where.push(`${dateCol} >= ?`);
-    params.push(filters.fromDate);
-  }
-  if (filters.toDate) {
-    where.push(`${dateCol} <= ?`);
-    params.push(filters.toDate);
-  }
+  const buildChunkQueries = (chunkIdsList, chunkLimit, chunkOffset) => {
+    const placeholders = buildPlaceholders(chunkIdsList.length);
+    const where = [
+      isDaily
+        ? `dar.enrollment_id IN (${placeholders})`
+        : `pdr.enrollment_id IN (${placeholders})`,
+    ];
+    const params = [...chunkIdsList];
 
-  const clause = `WHERE ${where.join(' AND ')}`;
+    if (filters.fromDate) {
+      where.push(`${dateCol} >= ?`);
+      params.push(filters.fromDate);
+    }
+    if (filters.toDate) {
+      where.push(`${dateCol} <= ?`);
+      params.push(filters.toDate);
+    }
 
-  if (isDaily) {
-    const [countRes, rowsRes] = await dbAttendance.batch([
+    const clause = `WHERE ${where.join(' AND ')}`;
+
+    if (isDaily) {
+      return [
+        dbAttendance
+          .prepare(
+            `SELECT COUNT(*) AS total
+             FROM daily_attendance_records dar
+             INNER JOIN attendance_days ad ON ad.id = dar.attendance_day_id
+             ${clause}`
+          )
+          .bind(...params),
+        dbAttendance
+          .prepare(
+            `SELECT
+               dar.id AS record_id,
+               dar.attendance_day_id AS register_id,
+               dar.enrollment_id,
+               dar.status,
+               dar.remarks,
+               dar.created_at,
+               ad.academic_session_id,
+               ad.class_id,
+               ad.attendance_date,
+               ad.is_locked
+             FROM daily_attendance_records dar
+             INNER JOIN attendance_days ad ON ad.id = dar.attendance_day_id
+             ${clause}
+             ORDER BY ad.attendance_date DESC, dar.created_at DESC
+             LIMIT ? OFFSET ?`
+          )
+          .bind(...params, chunkLimit, chunkOffset),
+      ];
+    }
+
+    return [
       dbAttendance
         .prepare(
           `SELECT COUNT(*) AS total
-           FROM daily_attendance_records dar
-           INNER JOIN attendance_days ad ON ad.id = dar.attendance_day_id
+           FROM period_attendance_records pdr
+           INNER JOIN period_attendance_registers par ON par.id = pdr.register_id
            ${clause}`
         )
         .bind(...params),
       dbAttendance
         .prepare(
           `SELECT
-             dar.id AS record_id,
-             dar.attendance_day_id AS register_id,
-             dar.enrollment_id,
-             dar.status,
-             dar.remarks,
-             dar.created_at,
-             ad.academic_session_id,
-             ad.class_id,
-             ad.attendance_date,
-             ad.is_locked
-           FROM daily_attendance_records dar
-           INNER JOIN attendance_days ad ON ad.id = dar.attendance_day_id
+             pdr.id AS record_id,
+             pdr.register_id,
+             pdr.enrollment_id,
+             pdr.status,
+             pdr.remarks,
+             pdr.created_at,
+             par.academic_session_id,
+             par.class_id,
+             par.subject_id,
+             par.attendance_date,
+             par.period_number,
+             par.is_locked
+           FROM period_attendance_records pdr
+           INNER JOIN period_attendance_registers par ON par.id = pdr.register_id
            ${clause}
-           ORDER BY ad.attendance_date DESC, dar.created_at DESC
+           ORDER BY par.attendance_date DESC, par.period_number ASC, pdr.created_at DESC
            LIMIT ? OFFSET ?`
         )
-        .bind(...params, filters.limit, filters.offset),
-    ]);
+        .bind(...params, chunkLimit, chunkOffset),
+    ];
+  };
 
+  if (chunks.length === 1) {
+    const [countRes, rowsRes] = await dbAttendance.batch(
+      buildChunkQueries(chunks[0], filters.limit, filters.offset)
+    );
     return {
       total: Number(countRes.results[0]?.total ?? 0),
-      records: (rowsRes.results || []).map((row) => ({
-        id: row.record_id,
-        registerType: 'DAILY',
-        registerId: row.register_id,
-        enrollmentId: row.enrollment_id,
-        academicSessionId: row.academic_session_id,
-        classId: row.class_id,
-        attendanceDate: row.attendance_date,
-        status: row.status,
-        remarks: row.remarks ?? null,
-        isLocked: row.is_locked === 1,
-        createdAt: row.created_at,
-      })),
+      records: (rowsRes.results || []).map(mapRow),
     };
   }
 
-  const [countRes, rowsRes] = await dbAttendance.batch([
-    dbAttendance
-      .prepare(
-        `SELECT COUNT(*) AS total
-         FROM period_attendance_records pdr
-         INNER JOIN period_attendance_registers par ON par.id = pdr.register_id
-         ${clause}`
-      )
-      .bind(...params),
-    dbAttendance
-      .prepare(
-        `SELECT
-           pdr.id AS record_id,
-           pdr.register_id,
-           pdr.enrollment_id,
-           pdr.status,
-           pdr.remarks,
-           pdr.created_at,
-           par.academic_session_id,
-           par.class_id,
-           par.subject_id,
-           par.attendance_date,
-           par.period_number,
-           par.is_locked
-         FROM period_attendance_records pdr
-         INNER JOIN period_attendance_registers par ON par.id = pdr.register_id
-         ${clause}
-         ORDER BY par.attendance_date DESC, par.period_number ASC, pdr.created_at DESC
-         LIMIT ? OFFSET ?`
-      )
-      .bind(...params, filters.limit, filters.offset),
-  ]);
+  const perChunkWindow = filters.limit + filters.offset;
+  const batchStatements = chunks.flatMap((chunk) =>
+    buildChunkQueries(chunk, perChunkWindow, 0)
+  );
+  const batchResults = await dbAttendance.batch(batchStatements);
+
+  let total = 0;
+  const merged = [];
+  for (let i = 0; i < batchResults.length; i += 2) {
+    total += Number(batchResults[i]?.results?.[0]?.total ?? 0);
+    for (const row of batchResults[i + 1]?.results || []) {
+      merged.push(mapRow(row));
+    }
+  }
+
+  merged.sort((a, b) => {
+    const dateCmp = String(b.attendanceDate).localeCompare(String(a.attendanceDate));
+    if (dateCmp !== 0) return dateCmp;
+    if (!isDaily) {
+      const periodCmp = Number(a.periodNumber ?? 0) - Number(b.periodNumber ?? 0);
+      if (periodCmp !== 0) return periodCmp;
+    }
+    return String(b.createdAt).localeCompare(String(a.createdAt));
+  });
 
   return {
-    total: Number(countRes.results[0]?.total ?? 0),
-    records: (rowsRes.results || []).map((row) => ({
-      id: row.record_id,
-      registerType: 'PERIOD',
-      registerId: row.register_id,
-      enrollmentId: row.enrollment_id,
-      academicSessionId: row.academic_session_id,
-      classId: row.class_id,
-      subjectId: row.subject_id,
-      attendanceDate: row.attendance_date,
-      periodNumber: row.period_number,
-      status: row.status,
-      remarks: row.remarks ?? null,
-      isLocked: row.is_locked === 1,
-      createdAt: row.created_at,
-    })),
+    total,
+    records: merged.slice(filters.offset, filters.offset + filters.limit),
   };
 }
 
@@ -1036,7 +1086,7 @@ export async function listTeacherAttendancePaginated(dbAttendance, filters) {
  *   }>,
  * }} payload
  */
-export async function upsertTeacherAttendanceBatch(dbAttendance, { records }) {
+export async function upsertTeacherAttendanceBatch(dbAttendance, { records, auditStatement = null }) {
   const statements = records.map((record) =>
     dbAttendance
       .prepare(
@@ -1061,6 +1111,10 @@ export async function upsertTeacherAttendanceBatch(dbAttendance, { records }) {
         record.createdAt
       )
   );
+
+  if (auditStatement) {
+    statements.push(auditStatement);
+  }
 
   return await dbAttendance.batch(statements);
 }

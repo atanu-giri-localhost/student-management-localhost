@@ -37,6 +37,7 @@ import {
   GET as getTeacherRoute,
   PATCH as patchTeacherRoute,
 } from '@/app/api/v1/teachers/[id]/route';
+import { GET as getMyAssignmentsRoute } from '@/app/api/v1/teachers/me/assignments/route';
 import { GET as getTeacherRosterRoute } from '@/app/api/v1/teachers/me/classes/[classId]/roster/route';
 import {
   GET as listTeachersRoute,
@@ -196,7 +197,28 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
     );
     expect(getRes.status).toBe(200);
 
-    // Update name & restore 2026-2027 as active for subsequent tests
+    // Cannot deactivate the only active academic session directly -> 409 CONFLICT
+    const deactivateOnlyActiveRes = await patchAcademicSessionRoute(
+      makeRequest(`http://localhost:3000/api/v1/academic-sessions/${createdId}`, {
+        method: 'PATCH',
+        token: ADMIN_TOKEN,
+        body: { name: '2027-2028-Updated', isActive: false },
+      }),
+      { params: { id: createdId } }
+    );
+    expect(deactivateOnlyActiveRes.status).toBe(409);
+
+    // Restore 2026-2027 as active first, then update 2027-2028 name & ensure inactive
+    const reactivateRes = await patchAcademicSessionRoute(
+      makeRequest(`http://localhost:3000/api/v1/academic-sessions/${SEED_SESSION_2026}`, {
+        method: 'PATCH',
+        token: ADMIN_TOKEN,
+        body: { isActive: true },
+      }),
+      { params: { id: SEED_SESSION_2026 } }
+    );
+    expect(reactivateRes.status).toBe(200);
+
     const patchNewRes = await patchAcademicSessionRoute(
       makeRequest(`http://localhost:3000/api/v1/academic-sessions/${createdId}`, {
         method: 'PATCH',
@@ -207,16 +229,6 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
     );
     expect(patchNewRes.status).toBe(200);
     expect((await patchNewRes.json()).data.name).toBe('2027-2028-Updated');
-
-    const reactivateRes = await patchAcademicSessionRoute(
-      makeRequest(`http://localhost:3000/api/v1/academic-sessions/${SEED_SESSION_2026}`, {
-        method: 'PATCH',
-        token: ADMIN_TOKEN,
-        body: { isActive: true },
-      }),
-      { params: { id: SEED_SESSION_2026 } }
-    );
-    expect(reactivateRes.status).toBe(200);
   });
 
   it('manages classes, subjects, and class_subjects mappings with 400/404/409 handling', async () => {
@@ -437,8 +449,8 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
     expect(listRes.status).toBe(200);
     expect((await listRes.json()).data).toHaveLength(1);
 
-    // Create teacher assignment -> 201
-    const assignRes = await createTeacherAssignmentRoute(
+    // Unmapped class + subject rejected -> 400
+    const unmappedAssignRes = await createTeacherAssignmentRoute(
       makeRequest('http://localhost:3000/api/v1/teacher-assignments', {
         method: 'POST',
         token: ADMIN_TOKEN,
@@ -446,6 +458,22 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
           teacherProfileId: teacherId,
           academicSessionId: SEED_SESSION_2026,
           classId: SEED_CLASS_11,
+          subjectId: SEED_MATH_10,
+          responsibilityCategory: 'REGULAR_TEACHER',
+        },
+      })
+    );
+    expect(unmappedAssignRes.status).toBe(400);
+
+    // Create teacher assignment for mapped (SEED_CLASS_10, SEED_MATH_10) -> 201
+    const assignRes = await createTeacherAssignmentRoute(
+      makeRequest('http://localhost:3000/api/v1/teacher-assignments', {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: {
+          teacherProfileId: teacherId,
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_10,
           subjectId: SEED_MATH_10,
           responsibilityCategory: 'REGULAR_TEACHER',
         },
@@ -462,7 +490,7 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
         body: {
           teacherProfileId: teacherId,
           academicSessionId: SEED_SESSION_2026,
-          classId: SEED_CLASS_11,
+          classId: SEED_CLASS_10,
           subjectId: SEED_MATH_10,
           responsibilityCategory: 'REGULAR_TEACHER',
         },
@@ -475,7 +503,7 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
     expect(
       await assertTeacherAssignedToClass(dbAcademics, teacherSession, {
         academicSessionId: SEED_SESSION_2026,
-        classId: SEED_CLASS_11,
+        classId: SEED_CLASS_10,
       })
     ).toBeNull();
 
@@ -494,7 +522,7 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
       (
         await assertTeacherAssignedToClass(dbAcademics, teacherSession, {
           academicSessionId: SEED_SESSION_2026,
-          classId: SEED_CLASS_11,
+          classId: SEED_CLASS_10,
         })
       )?.status
     ).toBe(403);
@@ -502,7 +530,7 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
       (
         await assertTeacherAssignedToClassSubject(dbAcademics, teacherSession, {
           academicSessionId: SEED_SESSION_2026,
-          classId: SEED_CLASS_11,
+          classId: SEED_CLASS_10,
           subjectId: SEED_MATH_10,
         })
       )?.status
@@ -598,5 +626,34 @@ describe('Phase B5 Academics & Teachers Multi-D1 Integration', () => {
       { params: { classId: SEED_CLASS_11 } }
     );
     expect(unassignedRosterRes.status).toBe(403);
+
+    // 6. Invalid academicSessionId on /me/assignments -> 400
+    const badAssignQueryRes = await getMyAssignmentsRoute(
+      makeRequest(
+        'http://localhost:3000/api/v1/teachers/me/assignments?academicSessionId=not-a-uuid',
+        { token: TEACHER_PRIYA_TOKEN }
+      )
+    );
+    expect(badAssignQueryRes.status).toBe(400);
+
+    // 7. Class roster excludes non-ACTIVE lifecycle students even if enrollment row is ACTIVE
+    const dbStudents = ctx.dbs[D1_BINDINGS.STUDENTS];
+    await dbStudents
+      .prepare(`UPDATE students SET lifecycle_status = 'LEFT' WHERE id = ?`)
+      .bind('14000000-0000-4000-8000-000000000003')
+      .run();
+    const filteredRosterRes = await getTeacherRosterRoute(
+      makeRequest(
+        `http://localhost:3000/api/v1/teachers/me/classes/${SEED_CLASS_10}/roster?page=1&pageSize=10`,
+        { token: TEACHER_PRIYA_TOKEN }
+      ),
+      { params: { classId: SEED_CLASS_10 } }
+    );
+    expect(filteredRosterRes.status).toBe(200);
+    expect((await filteredRosterRes.json()).pagination.total).toBe(1);
+    await dbStudents
+      .prepare(`UPDATE students SET lifecycle_status = 'ACTIVE' WHERE id = ?`)
+      .bind('14000000-0000-4000-8000-000000000003')
+      .run();
   });
 });

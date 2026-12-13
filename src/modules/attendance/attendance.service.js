@@ -1,6 +1,16 @@
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso, todayIsoDate } from '@/lib/dates/format';
+import {
+  toAttendanceCorrectionDto,
+  toAttendanceSummaryDto,
+  toDailyRegisterDetailDto,
+  toDailyRegisterDto,
+  toPeriodRegisterDetailDto,
+  toPeriodRegisterDto,
+  toStudentAttendanceRecordDto,
+  toTeacherAttendanceRecordDto,
+} from '@/modules/attendance/attendance.dto';
 
 import {
   createAttendanceCorrectionBatch,
@@ -57,6 +67,18 @@ function chunkIds(ids, chunkSize = ENROLLMENT_VALIDATION_CHUNK_SIZE) {
     chunks.push(ids.slice(i, i + chunkSize));
   }
   return chunks;
+}
+
+function getEffectiveRoles(session) {
+  if (session?.activeRole) {
+    return [session.activeRole];
+  }
+  return Array.isArray(session?.roles) ? session.roles : [];
+}
+
+function isAdminSession(session) {
+  const roles = getEffectiveRoles(session);
+  return roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN');
 }
 
 /**
@@ -208,7 +230,7 @@ function assertNoDuplicateEnrollmentIds(records) {
  * @param {Record<string, unknown>} query
  */
 export async function listDailyRegistersService(dbAttendance, query) {
-  return await listDailyRegistersPaginated(dbAttendance, {
+  const result = await listDailyRegistersPaginated(dbAttendance, {
     academicSessionId: query.academicSessionId,
     classId: query.classId,
     attendanceDate: query.attendanceDate,
@@ -218,6 +240,24 @@ export async function listDailyRegistersService(dbAttendance, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    registers: result.registers.map(toDailyRegisterDto),
+  };
+}
+
+/**
+ * Fetch only daily attendance register scope/header metadata without fetching records.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
+ * @param {string} registerId
+ */
+export async function getDailyRegisterScopeService(dbAttendance, registerId) {
+  const register = await findDailyRegisterById(dbAttendance, registerId);
+  if (!register) {
+    throw new AttendanceServiceError('NOT_FOUND', 'Daily attendance register not found.', 404);
+  }
+  return toDailyRegisterDto(register);
 }
 
 /**
@@ -232,7 +272,7 @@ export async function getDailyRegisterByIdService(dbAttendance, registerId) {
     throw new AttendanceServiceError('NOT_FOUND', 'Daily attendance register not found.', 404);
   }
   const records = await listDailyRecordsByRegisterId(dbAttendance, registerId);
-  return { ...register, records };
+  return toDailyRegisterDetailDto(register, records);
 }
 
 /**
@@ -247,7 +287,7 @@ export async function getDailyRegisterByScopeService(dbAttendance, scope) {
     throw new AttendanceServiceError('NOT_FOUND', 'Daily attendance register not found.', 404);
   }
   const records = await listDailyRecordsByRegisterId(dbAttendance, register.id);
-  return { ...register, records };
+  return toDailyRegisterDetailDto(register, records);
 }
 
 /**
@@ -267,10 +307,32 @@ export async function createDailyRegisterService(
   input,
   _meta
 ) {
-  const markedByTeacherId =
+  const isAdmin = isAdminSession(actorSession);
+  let markedByTeacherId =
     input.markedByTeacherId !== undefined
       ? input.markedByTeacherId
       : (actorSession?.profiles?.teacherProfileId ?? null);
+  let isLocked = Boolean(input.isLocked);
+
+  if (!isAdmin) {
+    const todayIst = todayIsoDate({ timeZone: 'Asia/Kolkata' });
+    if (input.attendanceDate < todayIst) {
+      throw new AttendanceServiceError(
+        'FORBIDDEN',
+        'Teachers cannot create daily attendance registers for past dates.',
+        403
+      );
+    }
+    markedByTeacherId = actorSession?.profiles?.teacherProfileId ?? null;
+    if (!markedByTeacherId) {
+      throw new AttendanceServiceError(
+        'FORBIDDEN',
+        'An active teacher profile is required to create a daily attendance register.',
+        403
+      );
+    }
+    isLocked = false;
+  }
 
   await assertAcademicsReferencesExist(workerEnv, {
     academicSessionId: input.academicSessionId,
@@ -301,10 +363,9 @@ export async function createDailyRegisterService(
         classId: input.classId,
         attendanceDate: input.attendanceDate,
         markedByTeacherId,
-        isLocked: Boolean(input.isLocked),
+        isLocked,
         createdAt,
       },
-  
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -329,7 +390,8 @@ export async function createDailyRegisterService(
  * @param {{ userId: string }} actorSession
  * @param {string} registerId
  * @param {{ records: Array<{ enrollmentId: string, status: string, remarks?: string | null }> }} input
- * @param {{ clientIp: string, requestId: string }} meta
+ * @param {{ clientIp: string, requestId: string }} _meta
+ * @param {Record<string, any> | null} [preloadedRegister]
  */
 export async function markDailyAttendanceRecordsService(
   dbAttendance,
@@ -337,9 +399,10 @@ export async function markDailyAttendanceRecordsService(
   actorSession,
   registerId,
   input,
-  _meta
+  _meta,
+  preloadedRegister = null
 ) {
-  const register = await findDailyRegisterById(dbAttendance, registerId);
+  const register = preloadedRegister ?? (await findDailyRegisterById(dbAttendance, registerId));
   if (!register) {
     throw new AttendanceServiceError('NOT_FOUND', 'Daily attendance register not found.', 404);
   }
@@ -351,18 +414,12 @@ export async function markDailyAttendanceRecordsService(
     );
   }
 
-  const effectiveRoles = actorSession?.activeRole
-    ? [actorSession.activeRole]
-    : Array.isArray(actorSession?.roles)
-      ? actorSession.roles
-      : [];
-  const isAdmin =
-    effectiveRoles.includes('SUPER_ADMIN') || effectiveRoles.includes('COACHING_ADMIN');
-  const todayUtc = todayIsoDate({ timeZone: 'UTC' });
-  if (!isAdmin && register.attendanceDate < todayUtc) {
+  const isAdmin = isAdminSession(actorSession);
+  const todayIst = todayIsoDate({ timeZone: 'Asia/Kolkata' });
+  if (!isAdmin && register.attendanceDate < todayIst) {
     throw new AttendanceServiceError(
       'FORBIDDEN',
-      'Daily attendance registers from previous dates are locked for teachers after 23:59 UTC.',
+      'Daily attendance registers from previous dates are locked for teachers after midnight IST.',
       403
     );
   }
@@ -375,25 +432,26 @@ export async function markDailyAttendanceRecordsService(
     enrollmentIds: input.records.map((r) => r.enrollmentId),
   });
 
-  const existingRecords = await listDailyRecordsByRegisterId(dbAttendance, registerId);
-  const existingByEnrollment = new Map(existingRecords.map((r) => [r.enrollmentId, r]));
   const timestamp = nowIso();
-
   const preparedRecords = input.records.map((record) => ({
-    id: existingByEnrollment.get(record.enrollmentId)?.id ?? crypto.randomUUID(),
+    id: crypto.randomUUID(),
     enrollmentId: record.enrollmentId,
     status: record.status,
     remarks: record.remarks ?? null,
     createdAt: timestamp,
   }));
 
-
-
-  await markDailyRecordsBatch(dbAttendance, {
+  const batchResults = await markDailyRecordsBatch(dbAttendance, {
     attendanceDayId: registerId,
     records: preparedRecords,
-
   });
+  if (batchResults.some((res) => Number(res?.meta?.changes ?? 0) === 0)) {
+    throw new AttendanceServiceError(
+      'REGISTER_LOCKED',
+      'This daily attendance register is locked. Use attendance corrections to modify records.',
+      409
+    );
+  }
 
   return await getDailyRegisterByIdService(dbAttendance, registerId);
 }
@@ -409,7 +467,7 @@ export async function markDailyAttendanceRecordsService(
  * @param {Record<string, unknown>} query
  */
 export async function listPeriodRegistersService(dbAttendance, query) {
-  return await listPeriodRegistersPaginated(dbAttendance, {
+  const result = await listPeriodRegistersPaginated(dbAttendance, {
     academicSessionId: query.academicSessionId,
     classId: query.classId,
     subjectId: query.subjectId,
@@ -421,6 +479,24 @@ export async function listPeriodRegistersService(dbAttendance, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    registers: result.registers.map(toPeriodRegisterDto),
+  };
+}
+
+/**
+ * Fetch only period attendance register scope/header metadata without fetching records.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAttendance
+ * @param {string} registerId
+ */
+export async function getPeriodRegisterScopeService(dbAttendance, registerId) {
+  const register = await findPeriodRegisterById(dbAttendance, registerId);
+  if (!register) {
+    throw new AttendanceServiceError('NOT_FOUND', 'Period attendance register not found.', 404);
+  }
+  return toPeriodRegisterDto(register);
 }
 
 /**
@@ -435,7 +511,7 @@ export async function getPeriodRegisterByIdService(dbAttendance, registerId) {
     throw new AttendanceServiceError('NOT_FOUND', 'Period attendance register not found.', 404);
   }
   const records = await listPeriodRecordsByRegisterId(dbAttendance, registerId);
-  return { ...register, records };
+  return toPeriodRegisterDetailDto(register, records);
 }
 
 /**
@@ -463,10 +539,32 @@ export async function createPeriodRegisterService(
   input,
   _meta
 ) {
-  const markedByTeacherId =
+  const isAdmin = isAdminSession(actorSession);
+  let markedByTeacherId =
     input.markedByTeacherId !== undefined
       ? input.markedByTeacherId
       : (actorSession?.profiles?.teacherProfileId ?? null);
+  let isLocked = Boolean(input.isLocked);
+
+  if (!isAdmin) {
+    const todayIst = todayIsoDate({ timeZone: 'Asia/Kolkata' });
+    if (input.attendanceDate < todayIst) {
+      throw new AttendanceServiceError(
+        'FORBIDDEN',
+        'Teachers cannot create period attendance registers for past dates.',
+        403
+      );
+    }
+    markedByTeacherId = actorSession?.profiles?.teacherProfileId ?? null;
+    if (!markedByTeacherId) {
+      throw new AttendanceServiceError(
+        'FORBIDDEN',
+        'An active teacher profile is required to create a period attendance register.',
+        403
+      );
+    }
+    isLocked = false;
+  }
 
   await assertAcademicsReferencesExist(workerEnv, {
     academicSessionId: input.academicSessionId,
@@ -503,10 +601,9 @@ export async function createPeriodRegisterService(
         attendanceDate: input.attendanceDate,
         periodNumber: input.periodNumber,
         markedByTeacherId,
-        isLocked: Boolean(input.isLocked),
+        isLocked,
         createdAt,
       },
-  
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -531,7 +628,8 @@ export async function createPeriodRegisterService(
  * @param {{ userId: string }} actorSession
  * @param {string} registerId
  * @param {{ records: Array<{ enrollmentId: string, status: string, remarks?: string | null }> }} input
- * @param {{ clientIp: string, requestId: string }} meta
+ * @param {{ clientIp: string, requestId: string }} _meta
+ * @param {Record<string, any> | null} [preloadedRegister]
  */
 export async function markPeriodAttendanceRecordsService(
   dbAttendance,
@@ -539,9 +637,10 @@ export async function markPeriodAttendanceRecordsService(
   actorSession,
   registerId,
   input,
-  _meta
+  _meta,
+  preloadedRegister = null
 ) {
-  const register = await findPeriodRegisterById(dbAttendance, registerId);
+  const register = preloadedRegister ?? (await findPeriodRegisterById(dbAttendance, registerId));
   if (!register) {
     throw new AttendanceServiceError('NOT_FOUND', 'Period attendance register not found.', 404);
   }
@@ -553,18 +652,12 @@ export async function markPeriodAttendanceRecordsService(
     );
   }
 
-  const effectiveRoles = actorSession?.activeRole
-    ? [actorSession.activeRole]
-    : Array.isArray(actorSession?.roles)
-      ? actorSession.roles
-      : [];
-  const isAdmin =
-    effectiveRoles.includes('SUPER_ADMIN') || effectiveRoles.includes('COACHING_ADMIN');
-  const todayUtc = todayIsoDate({ timeZone: 'UTC' });
-  if (!isAdmin && register.attendanceDate < todayUtc) {
+  const isAdmin = isAdminSession(actorSession);
+  const todayIst = todayIsoDate({ timeZone: 'Asia/Kolkata' });
+  if (!isAdmin && register.attendanceDate < todayIst) {
     throw new AttendanceServiceError(
       'FORBIDDEN',
-      'Period attendance registers from previous dates are locked for teachers after 23:59 UTC.',
+      'Period attendance registers from previous dates are locked for teachers after midnight IST.',
       403
     );
   }
@@ -577,25 +670,26 @@ export async function markPeriodAttendanceRecordsService(
     enrollmentIds: input.records.map((r) => r.enrollmentId),
   });
 
-  const existingRecords = await listPeriodRecordsByRegisterId(dbAttendance, registerId);
-  const existingByEnrollment = new Map(existingRecords.map((r) => [r.enrollmentId, r]));
   const timestamp = nowIso();
-
   const preparedRecords = input.records.map((record) => ({
-    id: existingByEnrollment.get(record.enrollmentId)?.id ?? crypto.randomUUID(),
+    id: crypto.randomUUID(),
     enrollmentId: record.enrollmentId,
     status: record.status,
     remarks: record.remarks ?? null,
     createdAt: timestamp,
   }));
 
-
-
-  await markPeriodRecordsBatch(dbAttendance, {
+  const batchResults = await markPeriodRecordsBatch(dbAttendance, {
     registerId,
     records: preparedRecords,
-
   });
+  if (batchResults.some((res) => Number(res?.meta?.changes ?? 0) === 0)) {
+    throw new AttendanceServiceError(
+      'REGISTER_LOCKED',
+      'This period attendance register is locked. Use attendance corrections to modify records.',
+      409
+    );
+  }
 
   return await getPeriodRegisterByIdService(dbAttendance, registerId);
 }
@@ -611,7 +705,7 @@ export async function markPeriodAttendanceRecordsService(
  * @param {Record<string, unknown>} query
  */
 export async function listAttendanceCorrectionsService(dbAttendance, query) {
-  return await listAttendanceCorrectionsPaginated(dbAttendance, {
+  const result = await listAttendanceCorrectionsPaginated(dbAttendance, {
     registerType: query.registerType,
     registerId: query.registerId,
     recordId: query.recordId,
@@ -619,6 +713,10 @@ export async function listAttendanceCorrectionsService(dbAttendance, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    corrections: result.corrections.map(toAttendanceCorrectionDto),
+  };
 }
 
 /**
@@ -702,7 +800,7 @@ export async function createAttendanceCorrectionService(dbAttendance, actorSessi
     throw new AttendanceServiceError('CONFLICT', 'The attendance status changed. Refresh and try again.', 409);
   }
 
-  return correction;
+  return toAttendanceCorrectionDto(correction);
 }
 
 // ---------------------------------------------------------------------------
@@ -760,7 +858,7 @@ export async function getStudentAttendanceService(dbAttendance, workerEnv, stude
     return { total: 0, records: [] };
   }
 
-  return await listStudentAttendancePaginated(dbAttendance, {
+  const result = await listStudentAttendancePaginated(dbAttendance, {
     enrollmentIds,
     registerType: query.registerType,
     fromDate: query.fromDate,
@@ -768,6 +866,10 @@ export async function getStudentAttendanceService(dbAttendance, workerEnv, stude
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    records: result.records.map(toStudentAttendanceRecordDto),
+  };
 }
 
 /**
@@ -777,7 +879,7 @@ export async function getStudentAttendanceService(dbAttendance, workerEnv, stude
  * @param {{
  *   page: number,
  *   pageSize: number,
- *   academicSessionId: string,
+ *   academicSessionId?: string,
  *   classId?: string,
  *   subjectId?: string,
  *   registerType: 'DAILY' | 'PERIOD',
@@ -786,7 +888,7 @@ export async function getStudentAttendanceService(dbAttendance, workerEnv, stude
  * }} query
  */
 export async function getAttendanceSummaryService(dbAttendance, query) {
-  return await summarizeAttendancePaginated(dbAttendance, {
+  const result = await summarizeAttendancePaginated(dbAttendance, {
     academicSessionId: query.academicSessionId,
     classId: query.classId,
     subjectId: query.subjectId,
@@ -796,6 +898,10 @@ export async function getAttendanceSummaryService(dbAttendance, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  return {
+    total: result.total,
+    summaries: result.summaries.map(toAttendanceSummaryDto),
+  };
 }
 
 /**
@@ -827,7 +933,11 @@ export async function updateDailyRegisterLockService(
       action: 'UPDATE',
       entityType: 'DAILY_REGISTER',
       entityId: registerId,
-      newValues: { isLocked: input.isLocked },
+      oldValues: { isLocked: existing.isLocked },
+      newValues: {
+        isLocked: input.isLocked,
+        ...(input.reason ? { reason: input.reason } : {}),
+      },
       ipAddress: meta?.clientIp,
       requestId: meta?.requestId,
       onlyIfChanged: true,
@@ -866,7 +976,11 @@ export async function updatePeriodRegisterLockService(
       action: 'UPDATE',
       entityType: 'PERIOD_REGISTER',
       entityId: registerId,
-      newValues: { isLocked: input.isLocked },
+      oldValues: { isLocked: existing.isLocked },
+      newValues: {
+        isLocked: input.isLocked,
+        ...(input.reason ? { reason: input.reason } : {}),
+      },
       ipAddress: meta?.clientIp,
       requestId: meta?.requestId,
       onlyIfChanged: true,
@@ -929,7 +1043,7 @@ export async function listTeacherAttendanceService(dbAttendance, filters) {
     offset: (filters.page - 1) * filters.pageSize,
   });
 
-  return { records, total };
+  return { records: records.map(toTeacherAttendanceRecordDto), total };
 }
 
 /**
@@ -939,12 +1053,14 @@ export async function listTeacherAttendanceService(dbAttendance, filters) {
  * @param {Record<string, unknown>} workerEnv
  * @param {{ userId: string }} actorSession
  * @param {{ attendanceDate: string, records: Array<{ teacherProfileId: string, status: string, remarks?: string | null }> }} input
+ * @param {{ clientIp?: string, requestId?: string }} [meta]
  */
 export async function markTeacherAttendanceService(
   dbAttendance,
   workerEnv,
   actorSession,
-  input
+  input,
+  meta = {}
 ) {
   await assertTeacherProfilesExist(
     workerEnv,
@@ -962,7 +1078,22 @@ export async function markTeacherAttendanceService(
     createdAt: timestamp,
   }));
 
-  await upsertTeacherAttendanceBatch(dbAttendance, { records });
+  const auditStatement = createAuditOutboxStatement(dbAttendance, {
+    actorUserId: actorSession.userId,
+    action: 'UPDATE',
+    entityType: 'TEACHER_ATTENDANCE',
+    entityId: input.attendanceDate,
+    newValues: {
+      attendanceDate: input.attendanceDate,
+      count: records.length,
+      statuses: records.map((r) => ({ teacherProfileId: r.teacherProfileId, status: r.status })),
+    },
+    ipAddress: meta?.clientIp,
+    requestId: meta?.requestId,
+    createdAt: timestamp,
+  });
+
+  await upsertTeacherAttendanceBatch(dbAttendance, { records, auditStatement });
 
   return { attendanceDate: input.attendanceDate, saved: records.length };
 }

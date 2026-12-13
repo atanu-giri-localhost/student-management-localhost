@@ -4,10 +4,17 @@ import { hasVerifiedParentLink } from '@/modules/students/students.repository';
 import { assertTeacherAssignedToClass } from '@/modules/teachers/teachers.permissions';
 import { findActiveAcademicSessionId } from '@/modules/teachers/teachers.repository';
 
+function getEffectiveRoles(session) {
+  if (session?.activeRole) {
+    return [session.activeRole];
+  }
+  return Array.isArray(session?.roles) ? session.roles : [];
+}
+
 /**
  * Restrict timetable, room, and academic calendar mutations to `SUPER_ADMIN` and `COACHING_ADMIN`.
  *
- * @param {{ roles: string[] }} session
+ * @param {{ roles: string[], activeRole?: string | null }} session
  * @param {string} [requestId]
  * @returns {Response | null}
  */
@@ -18,7 +25,7 @@ export function assertCanManageTimetable(session, requestId) {
 /**
  * Allow any authenticated coaching role to read rooms and academic calendar entries.
  *
- * @param {{ roles: string[] }} session
+ * @param {{ roles: string[], activeRole?: string | null }} session
  * @param {string} [requestId]
  * @returns {Response | null}
  */
@@ -28,6 +35,18 @@ export function assertCanReadTimetableReference(session, requestId) {
     ['SUPER_ADMIN', 'COACHING_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'],
     requestId
   );
+}
+
+/**
+ * Require `SUPER_ADMIN` or `COACHING_ADMIN` when reading institution-wide daily timetable
+ * (neither `classId` nor `teacherProfileId` specified).
+ *
+ * @param {{ roles: string[], activeRole?: string | null }} session
+ * @param {string} [requestId]
+ * @returns {Response | null}
+ */
+export function assertCanReadInstitutionDailyTimetable(session, requestId) {
+  return requireRole(session, ['SUPER_ADMIN', 'COACHING_ADMIN'], requestId);
 }
 
 /**
@@ -52,7 +71,7 @@ export async function assertCanReadClassTimetable(
   { academicSessionId, classId },
   requestId
 ) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;
@@ -93,7 +112,7 @@ export async function assertCanReadClassTimetable(
                WHERE student_id = ?
                  AND class_id = ?
                  AND academic_session_id = ?
-                 AND enrollment_status = 'ACTIVE'
+                 AND enrollment_status IN ('ACTIVE', 'PROMOTED', 'REPEATED')
                LIMIT 1`
             )
             .bind(session.profiles.studentId, classId, resolvedSessionId)
@@ -131,7 +150,7 @@ export async function assertCanReadClassTimetable(
                  AND ps.verification_status = 'VERIFIED'
                  AND e.class_id = ?
                  AND e.academic_session_id = ?
-                 AND e.enrollment_status = 'ACTIVE'
+                 AND e.enrollment_status IN ('ACTIVE', 'PROMOTED', 'REPEATED')
                LIMIT 1`
             )
             .bind(session.profiles.parentProfileId, classId, resolvedSessionId)
@@ -171,13 +190,13 @@ export async function assertCanReadClassTimetable(
  * - `TEACHER`: allowed only for own `session.profiles.teacherProfileId`
  * - Others: `403 FORBIDDEN`
  *
- * @param {{ roles: string[], profiles?: { teacherProfileId?: string | null } }} session
+ * @param {{ roles: string[], activeRole?: string | null, profiles?: { teacherProfileId?: string | null } }} session
  * @param {string} teacherProfileId
  * @param {string} [requestId]
  * @returns {Response | null}
  */
 export function assertCanReadTeacherTimetable(session, teacherProfileId, requestId) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;
@@ -201,13 +220,13 @@ export function assertCanReadTeacherTimetable(session, teacherProfileId, request
  * - Others: `403 FORBIDDEN`
  *
  * @param {import('@cloudflare/workers-types').D1Database | null | undefined} dbStudents
- * @param {{ roles: string[], profiles?: { studentId?: string | null, parentProfileId?: string | null } }} session
+ * @param {{ roles: string[], activeRole?: string | null, profiles?: { studentId?: string | null, parentProfileId?: string | null } }} session
  * @param {string} studentId
  * @param {string} [requestId]
  * @returns {Promise<Response | null>}
  */
 export async function assertCanReadStudentTimetable(dbStudents, session, studentId, requestId) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;

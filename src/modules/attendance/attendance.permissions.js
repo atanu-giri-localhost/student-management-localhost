@@ -6,6 +6,13 @@ import {
   assertTeacherAssignedToClassSubject,
 } from '@/modules/teachers/teachers.permissions';
 
+function getEffectiveRoles(session) {
+  if (session?.activeRole) {
+    return [session.activeRole];
+  }
+  return Array.isArray(session?.roles) ? session.roles : [];
+}
+
 /**
  * Restrict attendance register administration to `SUPER_ADMIN` and `COACHING_ADMIN`.
  *
@@ -33,7 +40,7 @@ export async function assertCanMarkDailyAttendance(
   { academicSessionId, classId },
   requestId
 ) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;
   }
@@ -76,7 +83,7 @@ export async function assertCanMarkPeriodAttendance(
   { academicSessionId, classId, subjectId },
   requestId
 ) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;
   }
@@ -136,7 +143,7 @@ export function assertCanCorrectAttendance(session, requestId) {
  * @returns {Promise<Response | null>}
  */
 export async function assertCanReadStudentAttendance(dbStudents, session, studentId, requestId) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;

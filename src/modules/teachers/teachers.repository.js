@@ -3,6 +3,10 @@
  * and scoped roster reads from `DB_STUDENTS` (`enrollments` + `students`).
  */
 
+function escapeLikePattern(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+}
+
 function mapTeacherProfileRow(row) {
   if (!row) return null;
   return {
@@ -65,16 +69,17 @@ export async function listTeachersPaginated(dbAcademics, filters) {
     params.push(filters.employmentStatus);
   }
   if (filters.qualification) {
-    where.push('qualification LIKE ?');
-    params.push(`%${filters.qualification}%`);
+    where.push("qualification LIKE ? ESCAPE '\\'");
+    params.push(`%${escapeLikePattern(filters.qualification)}%`);
   }
   if (filters.specialization) {
-    where.push('specialization LIKE ?');
-    params.push(`%${filters.specialization}%`);
+    where.push("specialization LIKE ? ESCAPE '\\'");
+    params.push(`%${escapeLikePattern(filters.specialization)}%`);
   }
   if (filters.search) {
-    where.push('(full_name LIKE ? OR employee_code LIKE ?)');
-    params.push(`%${filters.search}%`, `%${filters.search}%`);
+    const pattern = `%${escapeLikePattern(filters.search)}%`;
+    where.push("(full_name LIKE ? ESCAPE '\\' OR employee_code LIKE ? ESCAPE '\\')");
+    params.push(pattern, pattern);
   }
 
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
@@ -308,7 +313,7 @@ export async function findTeacherAssignmentById(dbAcademics, assignmentId) {
  * @param {{ teacherProfileId: string, academicSessionId: string, classId: string, subjectId: string }} refs
  */
 export async function validateAssignmentReferencesExist(dbAcademics, refs) {
-  const [teacherRes, sessionRes, classRes, subjectRes] = await dbAcademics.batch([
+  const [teacherRes, sessionRes, classRes, subjectRes, classSubjectRes] = await dbAcademics.batch([
     dbAcademics
       .prepare('SELECT id, employment_status FROM teacher_profiles WHERE id = ? LIMIT 1')
       .bind(refs.teacherProfileId),
@@ -317,6 +322,16 @@ export async function validateAssignmentReferencesExist(dbAcademics, refs) {
       .bind(refs.academicSessionId),
     dbAcademics.prepare('SELECT id FROM classes WHERE id = ? LIMIT 1').bind(refs.classId),
     dbAcademics.prepare('SELECT id FROM subjects WHERE id = ? LIMIT 1').bind(refs.subjectId),
+    dbAcademics
+      .prepare(
+        `SELECT id
+         FROM class_subjects
+         WHERE academic_session_id = ?
+           AND class_id = ?
+           AND subject_id = ?
+         LIMIT 1`
+      )
+      .bind(refs.academicSessionId, refs.classId, refs.subjectId),
   ]);
 
   return {
@@ -324,6 +339,7 @@ export async function validateAssignmentReferencesExist(dbAcademics, refs) {
     academicSession: sessionRes.results?.[0] ?? null,
     classRow: classRes.results?.[0] ?? null,
     subject: subjectRes.results?.[0] ?? null,
+    classSubject: classSubjectRes.results?.[0] ?? null,
   };
 }
 
@@ -395,11 +411,13 @@ export async function findActiveTeacherAssignmentsForSession(
          s.name AS subject_name, s.code AS subject_code
        FROM teacher_assignments ta
        INNER JOIN teacher_profiles tp ON tp.id = ta.teacher_profile_id
+       INNER JOIN academic_sessions acs ON acs.id = ta.academic_session_id
        LEFT JOIN classes c ON c.id = ta.class_id
        LEFT JOIN subjects s ON s.id = ta.subject_id
        WHERE ta.teacher_profile_id = ?
          AND ta.academic_session_id = ?
          AND tp.employment_status = 'ACTIVE'
+         AND acs.is_active = 1
        ORDER BY ta.created_at ASC`
     )
     .bind(teacherProfileId, academicSessionId)
@@ -428,11 +446,13 @@ export async function hasActiveTeacherClassAssignment(
       `SELECT 1 AS ok
        FROM teacher_assignments ta
        INNER JOIN teacher_profiles tp ON tp.id = ta.teacher_profile_id
+       INNER JOIN academic_sessions acs ON acs.id = ta.academic_session_id
        WHERE ta.teacher_profile_id = ?
          AND ta.academic_session_id = ?
          AND ta.class_id = ?
          AND ta.responsibility_category = 'CLASS_TEACHER'
          AND tp.employment_status = 'ACTIVE'
+         AND acs.is_active = 1
        LIMIT 1`
     )
     .bind(teacherProfileId, academicSessionId, classId)
@@ -462,10 +482,12 @@ export async function hasAnyActiveTeacherClassAssignment(
       `SELECT 1 AS ok
        FROM teacher_assignments ta
        INNER JOIN teacher_profiles tp ON tp.id = ta.teacher_profile_id
+       INNER JOIN academic_sessions acs ON acs.id = ta.academic_session_id
        WHERE ta.teacher_profile_id = ?
          AND ta.academic_session_id = ?
          AND ta.class_id = ?
          AND tp.employment_status = 'ACTIVE'
+         AND acs.is_active = 1
        LIMIT 1`
     )
     .bind(teacherProfileId, academicSessionId, classId)
@@ -496,11 +518,13 @@ export async function hasActiveTeacherClassSubjectAssignment(
       `SELECT 1 AS ok
        FROM teacher_assignments ta
        INNER JOIN teacher_profiles tp ON tp.id = ta.teacher_profile_id
+       INNER JOIN academic_sessions acs ON acs.id = ta.academic_session_id
        WHERE ta.teacher_profile_id = ?
          AND ta.academic_session_id = ?
          AND ta.class_id = ?
          AND ta.subject_id = ?
          AND tp.employment_status = 'ACTIVE'
+         AND acs.is_active = 1
        LIMIT 1`
     )
     .bind(teacherProfileId, academicSessionId, classId, subjectId)
@@ -540,7 +564,8 @@ export async function listActiveClassRosterPaginated(
          INNER JOIN students s ON s.id = e.student_id
          WHERE e.academic_session_id = ?
            AND e.class_id = ?
-           AND e.enrollment_status = 'ACTIVE'`
+           AND e.enrollment_status = 'ACTIVE'
+           AND s.lifecycle_status = 'ACTIVE'`
       )
       .bind(academicSessionId, classId),
     dbStudents
@@ -559,6 +584,7 @@ export async function listActiveClassRosterPaginated(
          WHERE e.academic_session_id = ?
            AND e.class_id = ?
            AND e.enrollment_status = 'ACTIVE'
+           AND s.lifecycle_status = 'ACTIVE'
          ORDER BY e.roll_number ASC, s.full_name ASC
          LIMIT ? OFFSET ?`
       )

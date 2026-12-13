@@ -40,6 +40,7 @@ export const createStudentSchema = z
     lifecycleStatus: z.enum(STUDENT_LIFECYCLE_STATUSES).default('ACTIVE'),
     admissionDate: isoDateSchema,
     autoCreateLogin: z.boolean().optional(),
+    allowDuplicateIdentity: z.boolean().optional().default(false),
   })
   .strict();
 
@@ -55,6 +56,7 @@ export const updateStudentSchema = z
     residentialAddress: z.string().trim().max(500).nullable().optional(),
     emergencyContactName: nonEmptyTrimmedString(150, 'Emergency contact name').optional(),
     emergencyContactPhone: e164PhoneSchema.optional(),
+    lifecycleStatus: z.enum(STUDENT_LIFECYCLE_STATUSES).optional(),
   })
   .strict()
   .refine((val) => Object.keys(val).length > 0, {
@@ -83,20 +85,36 @@ export const createEnrollmentSchema = z
     studentId: uuidSchema,
     academicSessionId: uuidSchema,
     classId: uuidSchema,
-    rollNumber: z.string().trim().max(20).nullable().optional(),
+    rollNumber: z
+      .string()
+      .trim()
+      .max(20)
+      .nullable()
+      .optional()
+      .transform((val) => (val === '' || val === undefined ? null : val)),
     enrollmentStatus: z.enum(ENROLLMENT_STATUSES).default('ACTIVE'),
     startDate: isoDateSchema,
     endDate: isoDateSchema.nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine((val) => !val.endDate || val.endDate >= val.startDate, {
+    message: 'End date must be on or after start date.',
+    path: ['endDate'],
+  });
 
 export const promoteEnrollmentSchema = z
   .object({
     academicSessionId: uuidSchema,
     classId: uuidSchema,
-    rollNumber: z.string().trim().max(20).nullable().optional(),
+    rollNumber: z
+      .string()
+      .trim()
+      .max(20)
+      .nullable()
+      .optional()
+      .transform((val) => (val === '' || val === undefined ? null : val)),
     startDate: isoDateSchema,
-    newStatus: z.enum(['PROMOTED', 'REPEATED', 'ACTIVE']).default('PROMOTED'),
+    newStatus: z.enum(['PROMOTED', 'REPEATED']).default('PROMOTED'),
   })
   .strict();
 

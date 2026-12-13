@@ -21,28 +21,34 @@ export async function POST(request, context) {
   const permissionError = assertCanManageStudents(auth.session, requestId);
   if (permissionError) return permissionError;
 
-  const params = await context?.params;
-  const parsedId = studentIdSchema.safeParse(params?.id);
-  if (!parsedId.success) {
-    return jsonError('VALIDATION_ERROR', 'Invalid student ID.', { status: 400, requestId });
-  }
-
-  const parsedBody = await parseJsonBody(request, studentLifecycleSchema, requestId);
-  if (!parsedBody.ok) return parsedBody.response;
-
   try {
+    const params = await context?.params;
+    const parsedId = studentIdSchema.safeParse(params?.id);
+    if (!parsedId.success) {
+      return jsonError('VALIDATION_ERROR', 'Invalid student ID.', { status: 400, requestId });
+    }
+
+    const parsedBody = await parseJsonBody(request, studentLifecycleSchema, requestId);
+    if (!parsedBody.ok) return parsedBody.response;
+
     const dbStudents = getDomainDb(auth.workerEnv, D1_BINDINGS.STUDENTS);
     const updated = await updateStudentLifecycleService(
       dbStudents,
       auth.session,
       parsedId.data,
       parsedBody.data.lifecycleStatus,
-      { clientIp: getClientIp(request), requestId }
+      { clientIp: getClientIp(request), requestId, workerEnv: auth.workerEnv }
     );
     return jsonOk(updated, { requestId });
   } catch (error) {
     if (error instanceof StudentsServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });
+    }
+    if (error?.name === 'WorkerBindingError') {
+      return jsonError('SERVICE_UNAVAILABLE', 'Students database is unavailable.', {
+        status: 503,
+        requestId,
+      });
     }
     return jsonError('STUDENT_LIFECYCLE_FAILED', 'Unable to update student lifecycle.', {
       status: 500,

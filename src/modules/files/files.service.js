@@ -1,6 +1,7 @@
 import { D1_BINDINGS, getDomainDb, WorkerBindingError } from '@/lib/cloudflare/bindings';
 import { nowIso } from '@/lib/dates/format';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
+import { toPublicFileDto } from '@/modules/files/files.dto';
 import {
   deleteFileObjectBatch,
   findFileObjectById,
@@ -27,21 +28,7 @@ export class FilesServiceError extends Error {
   }
 }
 
-/**
- * Strip internal R2 object key from public API responses.
- */
-export function toPublicFileDto(fileRecord) {
-  return {
-    id: fileRecord.id,
-    category: fileRecord.category,
-    mimeType: fileRecord.mimeType,
-    sizeBytes: fileRecord.sizeBytes,
-    ownerEntityType: fileRecord.ownerEntityType,
-    ownerEntityId: fileRecord.ownerEntityId,
-    uploadedByUserId: fileRecord.uploadedByUserId,
-    createdAt: fileRecord.createdAt,
-  };
-}
+export { toPublicFileDto };
 
 /**
  * Validate file binary, upload to private R2 (`STORAGE`), persist `DB_STUDENTS.file_objects` + `audit_outbox`,
@@ -75,6 +62,16 @@ export async function uploadFileService(
     throw new FilesServiceError(
       'VALIDATION_ERROR',
       'Declared file Content-Type does not match actual binary signature.',
+      400
+    );
+  }
+  if (
+    (category === 'STUDENT_PHOTO' || category === 'TEACHER_PHOTO') &&
+    verifiedMime === 'application/pdf'
+  ) {
+    throw new FilesServiceError(
+      'VALIDATION_ERROR',
+      'Profile photos must be JPEG, PNG, or WebP images (PDF is not allowed).',
       400
     );
   }
@@ -271,9 +268,13 @@ export async function deleteFileService(dbStudents, storage, actorSession, fileI
     ipAddress: meta.clientIp,
     requestId: meta.requestId,
     createdAt: timestamp,
+    onlyIfChanged: true,
   });
 
-  await deleteFileObjectBatch(dbStudents, { fileId, auditStatement });
+  const delRes = await deleteFileObjectBatch(dbStudents, { fileId, auditStatement });
+  if (Number(delRes?.[0]?.meta?.changes ?? 0) !== 1) {
+    throw new FilesServiceError('NOT_FOUND', 'File object not found.', 404);
+  }
   try {
     await storage.delete(existing.r2ObjectKey);
   } catch {

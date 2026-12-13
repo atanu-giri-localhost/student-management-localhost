@@ -22,20 +22,20 @@ export async function GET(request) {
   const forbidden = assertCanManageStudents(auth.session, requestId);
   if (forbidden) return forbidden;
 
-  const url = new URL(request.url);
-  const parsed = nextRollQuerySchema.safeParse({
-    academicSessionId: url.searchParams.get('academicSessionId'),
-    classId: url.searchParams.get('classId'),
-  });
-  if (!parsed.success) {
-    return jsonError('VALIDATION_ERROR', 'Valid academicSessionId and classId are required.', {
-      status: 400,
-      details: formatZodIssues(parsed.error),
-      requestId,
-    });
-  }
-
   try {
+    const url = new URL(request.url);
+    const parsed = nextRollQuerySchema.safeParse({
+      academicSessionId: url.searchParams.get('academicSessionId'),
+      classId: url.searchParams.get('classId'),
+    });
+    if (!parsed.success) {
+      return jsonError('VALIDATION_ERROR', 'Valid academicSessionId and classId are required.', {
+        status: 400,
+        details: formatZodIssues(parsed.error),
+        requestId,
+      });
+    }
+
     const dbStudents = getDomainDb(auth.workerEnv, D1_BINDINGS.STUDENTS);
     const { results } = await dbStudents
       .prepare(
@@ -52,9 +52,11 @@ export async function GET(request) {
     for (const row of results || []) {
       totalCount += 1;
       const raw = typeof row.roll_number === 'string' ? row.roll_number.trim() : '';
-      if (/^\d+$/.test(raw)) {
+      if (/^\d{1,12}$/.test(raw)) {
         const num = Number.parseInt(raw, 10);
-        if (num > maxNumeric) maxNumeric = num;
+        if (Number.isSafeInteger(num) && num > maxNumeric) {
+          maxNumeric = num;
+        }
       }
     }
 
@@ -67,9 +69,15 @@ export async function GET(request) {
       },
       { requestId }
     );
-  } catch {
-    return jsonError('DB_UNAVAILABLE', 'Unable to compute next roll number.', {
-      status: 503,
+  } catch (error) {
+    if (error?.name === 'WorkerBindingError') {
+      return jsonError('SERVICE_UNAVAILABLE', 'Students database is unavailable.', {
+        status: 503,
+        requestId,
+      });
+    }
+    return jsonError('NEXT_ROLL_FAILED', 'Unable to compute next roll number.', {
+      status: 500,
       requestId,
     });
   }

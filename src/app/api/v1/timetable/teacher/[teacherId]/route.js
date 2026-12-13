@@ -13,22 +13,22 @@ import {
 
 export async function GET(request, context) {
   const requestId = createRequestId(request);
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
-
-  const teacherIdParam = await parsePathParam(context?.params, 'teacherId', uuidSchema, requestId);
-  if (!teacherIdParam.ok) return teacherIdParam.response;
-
-  const forbidden = assertCanReadTeacherTimetable(auth.session, teacherIdParam.value, requestId);
-  if (forbidden) return forbidden;
-
-  const query = parseQueryParams(request, teacherTimetableQuerySchema, requestId);
-  if (!query.ok) return query.response;
-
-  const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
-  if (!dbRes.ok) return dbRes.response;
-
   try {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) return auth.response;
+
+    const teacherIdParam = await parsePathParam(context?.params, 'teacherId', uuidSchema, requestId);
+    if (!teacherIdParam.ok) return teacherIdParam.response;
+
+    const forbidden = assertCanReadTeacherTimetable(auth.session, teacherIdParam.value, requestId);
+    if (forbidden) return forbidden;
+
+    const query = parseQueryParams(request, teacherTimetableQuerySchema, requestId);
+    if (!query.ok) return query.response;
+
+    const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
+    if (!dbRes.ok) return dbRes.response;
+
     const timetable = await getTeacherTimetableService(
       dbRes.db,
       auth.workerEnv,

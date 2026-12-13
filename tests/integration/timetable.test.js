@@ -590,4 +590,79 @@ describe('Phase 9 Timetable & Academic Calendar Multi-D1 Integration', () => {
     );
     expect(noStudentsRes.status).toBe(503);
   });
+
+  it('enforces daily timetable admin scope, rejects date/dayOfWeek mismatch, blocks time overlaps across periods, and supports historical reads', async () => {
+    // 1. Omitting classId & teacherProfileId on /daily returns 403 for non-admins
+    for (const token of [TEACHER_PRIYA_TOKEN, STUDENT_AARAV_TOKEN, PARENT_SUNITA_TOKEN]) {
+      const deniedDailyRes = await getDailyTimetableRoute(
+        makeRequest('http://localhost:3000/api/v1/timetable/daily?date=2026-08-15', { token })
+      );
+      expect(deniedDailyRes.status).toBe(403);
+    }
+
+    // 2. Mismatched date + dayOfWeek -> 400 VALIDATION_ERROR (2026-08-15 is Saturday = 6)
+    const mismatchRes = await getDailyTimetableRoute(
+      makeRequest('http://localhost:3000/api/v1/timetable/daily?date=2026-08-15&dayOfWeek=1', {
+        token: SUPER_ADMIN_TOKEN,
+      })
+    );
+    expect(mismatchRes.status).toBe(400);
+
+    // 3. Time-overlap across different periodNumber -> 409 CONFLICT
+    // Create a clean base slot for Wednesday (dayOfWeek = 3), Period 1 (09:00-09:50)
+    const baseRes = await createSlotRoute(
+      makeRequest('http://localhost:3000/api/v1/timetable/slots', {
+        method: 'POST',
+        token: SUPER_ADMIN_TOKEN,
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_10,
+          subjectId: SEED_SUBJECT_SCI_10,
+          teacherProfileId: SEED_TEACHER_PRIYA,
+          dayOfWeek: 3,
+          periodNumber: 1,
+          startTime: '09:00',
+          endTime: '09:50',
+        },
+      })
+    );
+    expect(baseRes.status).toBe(201);
+
+    const overlapPeriodRes = await createSlotRoute(
+      makeRequest('http://localhost:3000/api/v1/timetable/slots', {
+        method: 'POST',
+        token: SUPER_ADMIN_TOKEN,
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_10,
+          subjectId: '18000000-0000-4000-8000-000000000001',
+          teacherProfileId: SEED_TEACHER_VIKRAM,
+          dayOfWeek: 3,
+          periodNumber: 2,
+          startTime: '09:30',
+          endTime: '10:20',
+        },
+      })
+    );
+    expect(overlapPeriodRes.status).toBe(409);
+
+    // 4. Historical INACTIVE teacher timetable still readable by admin
+    await ctx.dbs[D1_BINDINGS.ACADEMICS]
+      .prepare(`UPDATE teacher_profiles SET employment_status = 'INACTIVE' WHERE id = ?`)
+      .bind(SEED_TEACHER_VIKRAM)
+      .run();
+
+    const inactiveTeacherTtRes = await getTeacherTimetableRoute(
+      makeRequest(`http://localhost:3000/api/v1/timetable/teacher/${SEED_TEACHER_VIKRAM}`, {
+        token: SUPER_ADMIN_TOKEN,
+      }),
+      { params: Promise.resolve({ teacherId: SEED_TEACHER_VIKRAM }) }
+    );
+    expect(inactiveTeacherTtRes.status).toBe(200);
+
+    await ctx.dbs[D1_BINDINGS.ACADEMICS]
+      .prepare(`UPDATE teacher_profiles SET employment_status = 'ACTIVE' WHERE id = ?`)
+      .bind(SEED_TEACHER_VIKRAM)
+      .run();
+  });
 });

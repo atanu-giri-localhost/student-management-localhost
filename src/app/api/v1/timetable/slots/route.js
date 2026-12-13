@@ -19,19 +19,19 @@ import {
 
 export async function GET(request) {
   const requestId = createRequestId(request);
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
-
-  const forbidden = assertCanManageTimetable(auth.session, requestId);
-  if (forbidden) return forbidden;
-
-  const query = parseQueryParams(request, listTimetableSlotsQuerySchema, requestId);
-  if (!query.ok) return query.response;
-
-  const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
-  if (!dbRes.ok) return dbRes.response;
-
   try {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) return auth.response;
+
+    const forbidden = assertCanManageTimetable(auth.session, requestId);
+    if (forbidden) return forbidden;
+
+    const query = parseQueryParams(request, listTimetableSlotsQuerySchema, requestId);
+    if (!query.ok) return query.response;
+
+    const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
+    if (!dbRes.ok) return dbRes.response;
+
     const result = await listTimetableSlotsService(dbRes.db, query.data);
     return jsonPaginated(
       result.items,
@@ -45,22 +45,22 @@ export async function GET(request) {
 
 export async function POST(request) {
   const requestId = createRequestId(request);
-  const auth = await requireAuth(request, { requestId });
-  if (!auth.ok) return auth.response;
-
-  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
-  if (csrfError) return csrfError;
-
-  const forbidden = assertCanManageTimetable(auth.session, requestId);
-  if (forbidden) return forbidden;
-
-  const body = await parseJsonBody(request, createTimetableSlotSchema, requestId);
-  if (!body.ok) return body.response;
-
-  const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
-  if (!dbRes.ok) return dbRes.response;
-
   try {
+    const auth = await requireAuth(request, { requestId });
+    if (!auth.ok) return auth.response;
+
+    const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+    if (csrfError) return csrfError;
+
+    const forbidden = assertCanManageTimetable(auth.session, requestId);
+    if (forbidden) return forbidden;
+
+    const body = await parseJsonBody(request, createTimetableSlotSchema, requestId);
+    if (!body.ok) return body.response;
+
+    const dbRes = resolveTimetableDb(auth.workerEnv, requestId);
+    if (!dbRes.ok) return dbRes.response;
+
     const created = await createTimetableSlotService(
       dbRes.db,
       auth.workerEnv,

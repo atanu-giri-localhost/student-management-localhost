@@ -3,6 +3,10 @@
  * `subjects`, and `class_subjects`.
  */
 
+function escapeLikePattern(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+}
+
 function mapAcademicSessionRow(row) {
   if (!row) return null;
   return {
@@ -182,8 +186,9 @@ export async function listClassesPaginated(dbAcademics, filters) {
     params.push(filters.gradeLevel);
   }
   if (filters.search) {
-    where.push('(name LIKE ? OR COALESCE(section, \'\') LIKE ?)');
-    params.push(`%${filters.search}%`, `%${filters.search}%`);
+    const pattern = `%${escapeLikePattern(filters.search)}%`;
+    where.push("(name LIKE ? ESCAPE '\\' OR COALESCE(section, '') LIKE ? ESCAPE '\\')");
+    params.push(pattern, pattern);
   }
 
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
@@ -377,8 +382,9 @@ export async function listSubjectsPaginated(dbAcademics, filters) {
   const params = [];
 
   if (filters.search) {
-    where.push('(name LIKE ? OR code LIKE ?)');
-    params.push(`%${filters.search}%`, `%${filters.search}%`);
+    const pattern = `%${escapeLikePattern(filters.search)}%`;
+    where.push("(name LIKE ? ESCAPE '\\' OR code LIKE ? ESCAPE '\\')");
+    params.push(pattern, pattern);
   }
 
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';

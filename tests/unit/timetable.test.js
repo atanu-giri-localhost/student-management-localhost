@@ -29,6 +29,7 @@ import {
   updateTimetableSlotSchema,
 } from '@/modules/timetable/timetable.schemas';
 import {
+  createAcademicCalendarEntryService,
   createTimetableSlotService,
   deleteRoomService,
   getRoomByIdService,
@@ -63,7 +64,10 @@ function createMockDb(matcher) {
         },
         async all() {
           const res = await matcher(sql, boundArgs, 'all');
-          return { results: Array.isArray(res) ? res : [] };
+          if (Array.isArray(res)) {
+            return { results: res };
+          }
+          return { results: res ? [res] : [] };
         },
         async run() {
           await matcher(sql, boundArgs, 'run');
@@ -71,6 +75,13 @@ function createMockDb(matcher) {
         },
       };
       return stmt;
+    },
+    async batch(statements) {
+      const out = [];
+      for (const s of statements) {
+        out.push(await s.all());
+      }
+      return out;
     },
   };
 }
@@ -721,6 +732,67 @@ describe('Timetable Conflict Logic & TimetableServiceError', () => {
     ).rejects.toMatchObject({
       code: 'NOT_FOUND',
       status: 404,
+    });
+  });
+
+  it('rejects mismatched daily date/dayOfWeek, allows PROMOTED class reads, and validates calendar bounds', async () => {
+    // 2026-08-15 is a Saturday (dayOfWeek = 6); dayOfWeek = 1 (Monday) must fail validation
+    expect(
+      dailyTimetableQuerySchema.safeParse({
+        date: '2026-08-15',
+        dayOfWeek: 1,
+      }).success
+    ).toBe(false);
+    expect(
+      dailyTimetableQuerySchema.safeParse({
+        date: '2026-08-15',
+        dayOfWeek: 6,
+      }).success
+    ).toBe(true);
+
+    const dbAcademics = createMockDb(async (sql) => {
+      if (sql.includes('FROM academic_sessions')) {
+        return {
+          id: SESSION_UUID,
+          start_date: '2026-04-01',
+          end_date: '2027-03-31',
+        };
+      }
+      return null;
+    });
+    const dbStudents = createMockDb(async (sql) => {
+      if (sql.includes("enrollment_status IN ('ACTIVE', 'PROMOTED', 'REPEATED')")) {
+        return { ok: 1 };
+      }
+      return null;
+    });
+
+    // Historical PROMOTED/REPEATED student can read class timetable when academicSessionId is provided
+    const historicalRead = await assertCanReadClassTimetable(
+      dbAcademics,
+      dbStudents,
+      { roles: ['STUDENT'], profiles: { studentId: STUDENT_UUID } },
+      { academicSessionId: SESSION_UUID, classId: CLASS_UUID }
+    );
+    expect(historicalRead).toBeNull();
+
+    // Calendar entry outside academic session bounds fails with 400 VALIDATION_ERROR
+    const dbTimetable = createMockDb(async () => null);
+    await expect(
+      createAcademicCalendarEntryService(
+        dbTimetable,
+        { DB_ACADEMICS: dbAcademics },
+        { userId: 'admin-1' },
+        {
+          academicSessionId: SESSION_UUID,
+          calendarDate: '2025-12-31',
+          dayType: 'HOLIDAY',
+          title: 'Out of session',
+        }
+      )
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      status: 400,
     });
   });
 });
