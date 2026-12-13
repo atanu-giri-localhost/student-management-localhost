@@ -586,3 +586,47 @@ export async function issueStudentSetupService(workerEnv, actorSession, studentI
   }
   return { setupCode, expiresAt };
 }
+
+export async function setStudentPasswordService(workerEnv, _actorSession, studentId, input) {
+  const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
+  const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
+
+  const student = await dbStudents
+    .prepare('SELECT id, user_id, date_of_birth FROM students WHERE id = ? LIMIT 1')
+    .bind(studentId)
+    .first();
+
+  if (!student) {
+    throw new AuthServiceError('NOT_FOUND', 'Student not found.', 404);
+  }
+  if (!student.user_id) {
+    throw new AuthServiceError(
+      'VALIDATION_ERROR',
+      'Student does not have a linked login user account.',
+      400
+    );
+  }
+
+  const targetPassword = input.resetToDob ? formatDobPassword(student.date_of_birth) : input.password;
+  if (!targetPassword || targetPassword.length < 6) {
+    throw new AuthServiceError(
+      'VALIDATION_ERROR',
+      'Provide a password of at least 6 characters or choose Reset to DOB.',
+      400
+    );
+  }
+
+  const passwordHash = await hashPassword(targetPassword);
+  const currentIso = nowIso();
+
+  await dbIdentity
+    .prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
+    .bind(passwordHash, currentIso, student.user_id)
+    .run();
+
+  return {
+    studentId,
+    userId: student.user_id,
+    resetToDob: Boolean(input.resetToDob),
+  };
+}

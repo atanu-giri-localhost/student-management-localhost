@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
@@ -11,9 +11,10 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
+import { CloseIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -30,10 +31,12 @@ function statusVariant(status) {
 }
 
 const EMPLOYMENT_STATUSES = ['ACTIVE', 'INACTIVE', 'LEFT'];
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
 export default function AdminTeacherDetailPage() {
   const params = useParams();
   const teacherId = params?.id;
+  const router = useRouter();
   const {
     sessionData,
     loading: sessionLoading,
@@ -60,6 +63,10 @@ export default function AdminTeacherDetailPage() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [sessionFilter, setSessionFilter] = useState('');
   const [removingId, setRemovingId] = useState('');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteText, setDeleteText] = useState('');
+  const [deleteErr, setDeleteErr] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const { toast, showToast, clearToast } = useToastState();
 
   const loadTeacherData = useCallback(async () => {
@@ -195,18 +202,7 @@ export default function AdminTeacherDetailPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-6">
-          <div className="flex justify-end">
-            <div className="flex shrink-0 items-center gap-3">
-              {canManage && teacher ? (
-                <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit Profile</Button>
-              ) : null}
-              <Link href="/admin/teachers" className="text-sm font-medium text-fk-blue hover:underline ">
-                ← Back
-              </Link>
-            </div>
-          </div>
-
+        <div className="mx-auto w-full max-w-5xl space-y-3.5 sm:space-y-6">
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
@@ -219,15 +215,28 @@ export default function AdminTeacherDetailPage() {
             <EmptyState title="Teacher not found" description="This teacher may have been removed or is outside your scope." />
           ) : (
             <>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h1 className="truncate text-lg font-semibold text-fk-ink">{teacher.fullName || 'Teacher'}</h1>
+                  <Badge variant={statusVariant(teacher.employmentStatus)}>{teacher.employmentStatus}</Badge>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {canManage ? (
+                    <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
+                  ) : null}
+                  <Link
+                    href="/admin/teachers"
+                    aria-label="Close and go back"
+                    className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+                  >
+                    <CloseIcon className="h-4 w-4" />
+                  </Link>
+                </div>
+              </div>
+
               <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    {teacher.fullName}
-                    <Badge variant={statusVariant(teacher.employmentStatus)}>{teacher.employmentStatus}</Badge>
-                  </CardTitle>
-                  <CardDescription>Teacher profile and login linkage.</CardDescription>
-                </CardHeader>
                 <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4 lg:grid-cols-3">
+                  <Field label="Employee Code" value={teacher.employeeCode} mono />
                   <Field label="Qualification" value={teacher.qualification} />
                   <Field label="Specialization" value={teacher.specialization} />
                   <Field label="Joining Date" value={teacher.joiningDate} mono />
@@ -256,16 +265,16 @@ export default function AdminTeacherDetailPage() {
               />
 
               <Card>
-                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <CardHeader className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
                   <div>
                     <CardTitle>Class &amp; Subject Assignments</CardTitle>
-                    <CardDescription>Session-scoped REGULAR_TEACHER and CLASS_TEACHER responsibilities.</CardDescription>
+                    <CardDescription>Classes and subjects this teacher is responsible for.</CardDescription>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-nowrap items-center gap-2">
                     <Select
                       value={sessionFilter}
                       onChange={(e) => setSessionFilter(e.target.value)}
-                      className="h-9 w-48"
+                      className="h-9 w-40"
                       aria-label="Filter assignments by academic session"
                     >
                       <option value="">All sessions</option>
@@ -278,10 +287,11 @@ export default function AdminTeacherDetailPage() {
                     {canManage ? (
                       <Button
                         size="sm"
+                        className="shrink-0"
                         disabled={sessions.data.length === 0 || classes.data.length === 0 || subjects.data.length === 0}
                         onClick={() => setAssignOpen(true)}
                       >
-                        + Assign Class &amp; Subject
+                        Assign Class &amp; Subject
                       </Button>
                     ) : null}
                   </div>
@@ -335,6 +345,29 @@ export default function AdminTeacherDetailPage() {
                 </CardContent>
               </Card>
 
+              {canManage ? (
+                <Card className="border-fk-danger/40">
+                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+                    <CardTitle className="text-fk-danger">Delete teacher</CardTitle>
+                    <CardDescription>
+                      Permanently remove this teacher and unassign all classes/subjects. This cannot be undone.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex justify-end px-3.5 pb-4 sm:px-5">
+                    <Button
+                      variant="destructive"
+                      onClick={() => {
+                        setDeleteText('');
+                        setDeleteErr('');
+                        setDeleteOpen(true);
+                      }}
+                    >
+                      Delete teacher
+                    </Button>
+                  </CardContent>
+                </Card>
+              ) : null}
+
               {editOpen ? (
                 <EditTeacherDialog
                   teacher={teacher}
@@ -352,21 +385,75 @@ export default function AdminTeacherDetailPage() {
               ) : null}
 
               {assignOpen ? (
-                <AssignTeacherDialog
-                  teacherId={teacher.id}
+                <QuickAssignDialog
+                  teacher={teacher}
                   sessions={sessions.data}
                   classes={classes.data}
                   subjects={subjects.data}
                   onClose={() => setAssignOpen(false)}
-                  onAssigned={() => {
+                  onAssigned={({ created, skipped }) => {
                     setReloadKey((k) => k + 1);
                     showToast({
                       variant: 'success',
-                      title: 'Assignment created',
-                      message: 'Teacher assigned to class and subject.',
+                      title: 'Assignments updated',
+                      message: `${created} assignment(s) created${skipped ? `, ${skipped} already existed` : ''}.`,
                     });
                   }}
                 />
+              ) : null}
+
+              {deleteOpen ? (
+                <Dialog
+                  open
+                  onClose={() => {
+                    if (!deleteBusy) setDeleteOpen(false);
+                  }}
+                  title={`Delete ${teacher.fullName} (teacher)`}
+                  titleClassName="text-base"
+                  description="This permanently removes the teacher and unlinks all assignments."
+                >
+                  <div className="space-y-4">
+                    {deleteErr ? <ErrorBanner title="Delete failed" message={deleteErr} /> : null}
+                    <p className="text-sm text-fk-muted">
+                      Type <span className="font-mono font-semibold text-fk-ink">{teacher.fullName}</span> to confirm.
+                    </p>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="delete-teacher-detail-confirm">Confirmation</Label>
+                      <Input
+                        id="delete-teacher-detail-confirm"
+                        value={deleteText}
+                        onChange={(e) => setDeleteText(e.target.value)}
+                        placeholder={teacher.fullName}
+                        hasError={Boolean(deleteErr)}
+                      />
+                    </div>
+                    <div className={FORM_FOOTER}>
+                      <Button type="button" variant="outline" disabled={deleteBusy} onClick={() => setDeleteOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        disabled={deleteBusy || deleteText !== teacher.fullName}
+                        onClick={async () => {
+                          setDeleteBusy(true);
+                          setDeleteErr('');
+                          try {
+                            await apiFetch(`/api/v1/teachers/${teacher.id}`, { method: 'DELETE' });
+                            setDeleteOpen(false);
+                            router.push('/admin/teachers');
+                          } catch (err) {
+                            setDeleteErr(err?.message || 'Unable to delete teacher.');
+                          } finally {
+                            setDeleteBusy(false);
+                          }
+                        }}
+                      >
+                        {deleteBusy ? 'Deleting…' : 'Delete teacher'}
+                      </Button>
+                    </div>
+                  </div>
+                </Dialog>
               ) : null}
             </>
           )}
@@ -426,40 +513,44 @@ function EditTeacherDialog({ teacher, open, onClose, onSaved }) {
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Edit Teacher" description="Update the teacher's profile details.">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="et-code">Employee Code</Label>
-            <Input id="et-code" value={form.employeeCode} onChange={(e) => set('employeeCode', e.target.value)} required />
+    <Dialog open={open} onClose={onClose} title="Edit Teacher" titleClassName="text-base" description="Update the teacher's profile details.">
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Could not save changes" message={errorMsg} /> : null}
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Teacher details</h3>
+          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="et-code" required>Employee Code</Label>
+              <Input id="et-code" value={form.employeeCode} onChange={(e) => set('employeeCode', e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="et-name" required>Full Name</Label>
+              <Input id="et-name" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="et-qual">Qualification</Label>
+              <Input id="et-qual" value={form.qualification} onChange={(e) => set('qualification', e.target.value)} placeholder="M.Sc. Mathematics" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="et-spec">Specialization</Label>
+              <Input id="et-spec" value={form.specialization} onChange={(e) => set('specialization', e.target.value)} placeholder="Mathematics" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="et-join" required>Joining Date</Label>
+              <Input id="et-join" type="date" value={form.joiningDate} onChange={(e) => set('joiningDate', e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="et-status">Employment Status</Label>
+              <Select id="et-status" value={form.employmentStatus} onChange={(e) => set('employmentStatus', e.target.value)}>
+                {EMPLOYMENT_STATUSES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </Select>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="et-name">Full Name</Label>
-            <Input id="et-name" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="et-qual">Qualification</Label>
-            <Input id="et-qual" value={form.qualification} onChange={(e) => set('qualification', e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="et-spec">Specialization</Label>
-            <Input id="et-spec" value={form.specialization} onChange={(e) => set('specialization', e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="et-join">Joining Date</Label>
-            <Input id="et-join" type="date" value={form.joiningDate} onChange={(e) => set('joiningDate', e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="et-status">Employment Status</Label>
-            <Select id="et-status" value={form.employmentStatus} onChange={(e) => set('employmentStatus', e.target.value)}>
-              {EMPLOYMENT_STATUSES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </Select>
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+        </section>
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={loading}>{loading ? 'Saving…' : 'Save Changes'}</Button>
         </div>
@@ -468,29 +559,103 @@ function EditTeacherDialog({ teacher, open, onClose, onSaved }) {
   );
 }
 
-function AssignTeacherDialog({ teacherId, sessions, classes, subjects, onClose, onAssigned }) {
+function QuickAssignDialog({ teacher, sessions, classes, subjects, onClose, onAssigned }) {
   const activeSession = sessions.find((s) => s.isActive) || sessions[0] || null;
   const [academicSessionId, setAcademicSessionId] = useState(activeSession?.id || '');
-  const [classId, setClassId] = useState(classes[0]?.id || '');
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id || '');
+  const [selectedClassIds, setSelectedClassIds] = useState(() =>
+    classes[0]?.id ? [classes[0].id] : []
+  );
+  const [selectedSubjectIds, setSelectedSubjectIds] = useState(() =>
+    subjects[0]?.id ? [subjects[0].id] : []
+  );
+  const [classSearch, setClassSearch] = useState('');
+  const [subjectSearch, setSubjectSearch] = useState('');
   const [responsibilityCategory, setResponsibilityCategory] = useState('REGULAR_TEACHER');
-  const { submit, loading, errorMsg } = useApiSubmit('POST');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const filteredClasses = useMemo(() => {
+    const q = classSearch.trim().toLowerCase();
+    if (!q) return classes;
+    return classes.filter((c) =>
+      `${c.name || ''} ${c.section || ''}`.toLowerCase().includes(q)
+    );
+  }, [classes, classSearch]);
+
+  const filteredSubjects = useMemo(() => {
+    const q = subjectSearch.trim().toLowerCase();
+    if (!q) return subjects;
+    return subjects.filter((sub) =>
+      `${sub.code || ''} ${sub.name || ''}`.toLowerCase().includes(q)
+    );
+  }, [subjects, subjectSearch]);
+
+  function toggleId(setter, id) {
+    setter((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
+
+  function selectAllFiltered(setter, items) {
+    const ids = items.map((item) => item.id);
+    setter((prev) => Array.from(new Set([...prev, ...ids])));
+  }
+
+  function clearFiltered(setter, items) {
+    const removeSet = new Set(items.map((item) => item.id));
+    setter((prev) => prev.filter((id) => !removeSet.has(id)));
+  }
+
+  const totalPairs = selectedClassIds.length * selectedSubjectIds.length;
 
   async function handleSubmit(event) {
     event.preventDefault();
-    try {
-      await submit('/api/v1/teacher-assignments', {
-        teacherProfileId: teacherId,
-        academicSessionId,
-        classId,
-        subjectId,
-        responsibilityCategory,
-      });
-      onAssigned?.();
-      onClose();
-    } catch {
-      /* inline error shown */
+    if (!teacher?.id || totalPairs === 0) return;
+    setLoading(true);
+    setErrorMsg('');
+
+    let created = 0;
+    let skipped = 0;
+    let firstError = '';
+
+    for (const classId of selectedClassIds) {
+      for (const subjectId of selectedSubjectIds) {
+        try {
+          await apiFetch('/api/v1/teacher-assignments', {
+            method: 'POST',
+            body: JSON.stringify({
+              teacherProfileId: teacher.id,
+              academicSessionId,
+              classId,
+              subjectId,
+              responsibilityCategory,
+            }),
+          });
+          created += 1;
+        } catch (err) {
+          if (err?.status === 409) {
+            skipped += 1;
+          } else if (!firstError) {
+            firstError = err?.message || 'Unable to create one or more assignments.';
+          }
+        }
+      }
     }
+
+    setLoading(false);
+
+    if (firstError) {
+      if (created > 0) {
+        onAssigned?.({ created, skipped });
+      }
+      setErrorMsg(
+        created > 0
+          ? `${firstError} (${created} created, ${skipped} already existed)`
+          : firstError
+      );
+      return;
+    }
+
+    onAssigned?.({ created, skipped });
+    onClose();
   }
 
   return (
@@ -498,58 +663,154 @@ function AssignTeacherDialog({ teacherId, sessions, classes, subjects, onClose, 
       open
       onClose={onClose}
       title="Assign Class & Subject"
-      description="Grant REGULAR_TEACHER (period attendance/marks) or CLASS_TEACHER (daily attendance/class steward) access."
+      titleClassName="text-base"
+      description={`Create session-scoped assignments for ${teacher.fullName}.`}
+      className="max-w-2xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {errorMsg ? <p className="text-sm text-fk-danger ">{errorMsg}</p> : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="as-session">Academic Session</Label>
-            <Select id="as-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}{s.isActive ? ' (Active)' : ''}
-                </option>
-              ))}
-            </Select>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {errorMsg ? <ErrorBanner title="Assignment failed" message={errorMsg} /> : null}
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Session & responsibility</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="qa-session" required>Academic Session</Label>
+              <Select id="qa-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}{s.isActive ? ' (Active)' : ''}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="qa-role">Responsibility</Label>
+              <Select
+                id="qa-role"
+                value={responsibilityCategory}
+                onChange={(e) => setResponsibilityCategory(e.target.value)}
+                required
+              >
+                <option value="REGULAR_TEACHER">Regular Teacher</option>
+                <option value="CLASS_TEACHER">Class Teacher</option>
+              </Select>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="as-role">Responsibility Category</Label>
-            <Select
-              id="as-role"
-              value={responsibilityCategory}
-              onChange={(e) => setResponsibilityCategory(e.target.value)}
-              required
-            >
-              <option value="REGULAR_TEACHER">REGULAR_TEACHER</option>
-              <option value="CLASS_TEACHER">CLASS_TEACHER</option>
-            </Select>
+        </section>
+
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Classes & subjects</h3>
+          <p className="text-xs text-fk-muted">Select one or more classes and subjects to create assignments.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2 rounded-lg border border-fk-border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label>Classes ({selectedClassIds.length}/{classes.length})</Label>
+                <div className="flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => selectAllFiltered(setSelectedClassIds, filteredClasses)}
+                    className="font-medium text-fk-blue hover:underline"
+                  >
+                    Select All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => clearFiltered(setSelectedClassIds, filteredClasses)}
+                    className="font-medium text-fk-muted hover:underline"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+              <Input
+                value={classSearch}
+                onChange={(e) => setClassSearch(e.target.value)}
+                placeholder="Filter classes…"
+                aria-label="Filter classes"
+              />
+              <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                {filteredClasses.length === 0 ? (
+                  <p className="py-2 text-xs text-fk-muted">No matching classes.</p>
+                ) : (
+                  filteredClasses.map((c) => (
+                    <label
+                      key={c.id}
+                      className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-fk-ink hover:bg-fk-canvas"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedClassIds.includes(c.id)}
+                        onChange={() => toggleId(setSelectedClassIds, c.id)}
+                        className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+                      />
+                      <span>{c.name}{c.section ? ` - ${c.section}` : ''}</span>
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-fk-border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label>Subjects ({selectedSubjectIds.length}/{subjects.length})</Label>
+                <div className="flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => selectAllFiltered(setSelectedSubjectIds, filteredSubjects)}
+                    className="font-medium text-fk-blue hover:underline"
+                  >
+                    Select All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => clearFiltered(setSelectedSubjectIds, filteredSubjects)}
+                    className="font-medium text-fk-muted hover:underline"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+              <Input
+                value={subjectSearch}
+                onChange={(e) => setSubjectSearch(e.target.value)}
+                placeholder="Filter subjects…"
+                aria-label="Filter subjects"
+              />
+              <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                {filteredSubjects.length === 0 ? (
+                  <p className="py-2 text-xs text-fk-muted">No matching subjects.</p>
+                ) : (
+                  filteredSubjects.map((sub) => (
+                    <label
+                      key={sub.id}
+                      className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-fk-ink hover:bg-fk-canvas"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedSubjectIds.includes(sub.id)}
+                        onChange={() => toggleId(setSelectedSubjectIds, sub.id)}
+                        className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+                      />
+                      <span>{sub.code} — {sub.name}</span>
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="as-class">Class</Label>
-            <Select id="as-class" value={classId} onChange={(e) => setClassId(e.target.value)} required>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}{c.section ? ` - ${c.section}` : ''}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="as-subject">Subject</Label>
-            <Select id="as-subject" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} required>
-              {subjects.map((sub) => (
-                <option key={sub.id} value={sub.id}>
-                  {sub.code} — {sub.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
+          <p className="text-xs text-fk-muted">
+            Selected: <span className="font-medium text-fk-ink">{selectedClassIds.length}</span> class(es) ×{' '}
+            <span className="font-medium text-fk-ink">{selectedSubjectIds.length}</span> subject(s) ={' '}
+            <span className="font-medium text-fk-ink">{totalPairs}</span> assignment(s). Existing duplicates are skipped.
+          </p>
+        </section>
+
+        <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={loading || !academicSessionId || !classId || !subjectId}>
-            {loading ? 'Assigning…' : 'Assign'}
+          <Button type="submit" disabled={loading || !academicSessionId || totalPairs === 0}>
+            {loading ? 'Assigning…' : `Create ${totalPairs || ''} Assignment${totalPairs === 1 ? '' : 's'}`}
           </Button>
         </div>
       </form>

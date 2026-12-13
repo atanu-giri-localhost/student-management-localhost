@@ -28,6 +28,8 @@ export async function GET(request) {
     pageSize: url.searchParams.get('pageSize') ?? undefined,
     search: url.searchParams.get('search') ?? undefined,
     employmentStatus: url.searchParams.get('employmentStatus') ?? undefined,
+    qualification: url.searchParams.get('qualification') ?? undefined,
+    specialization: url.searchParams.get('specialization') ?? undefined,
   };
 
   const parsed = listTeachersQuerySchema.safeParse(rawQuery);

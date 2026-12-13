@@ -3,6 +3,7 @@ import { nowIso } from '@/lib/dates/format';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   createParentBatch,
+  deleteParentBatch,
   findParentById,
   linkParentStudentBatch,
   listParentsPaginated,
@@ -171,6 +172,31 @@ export async function updateParentProfileService(dbStudents, actorSession, paren
   });
 
   return await findParentById(dbStudents, parentId);
+}
+
+export async function deleteParentProfileService(dbStudents, actorSession, parentId, meta) {
+  const existing = await findParentById(dbStudents, parentId);
+  if (!existing) {
+    throw new ParentsServiceError('NOT_FOUND', 'Parent profile not found.', 404);
+  }
+
+  const timestamp = nowIso();
+  const auditStatement = createAuditOutboxStatement(dbStudents, {
+    actorUserId: actorSession.userId,
+    action: 'DELETE',
+    entityType: 'PARENT_PROFILE',
+    entityId: parentId,
+    oldValues: {
+      fullName: existing.fullName,
+      phoneNormalized: existing.phoneNormalized,
+    },
+    ipAddress: meta.clientIp,
+    requestId: meta.requestId,
+    createdAt: timestamp,
+  });
+
+  await deleteParentBatch(dbStudents, { parentId, auditStatement });
+  return { id: parentId };
 }
 
 export async function getMyChildrenService(dbStudents, parentProfileId) {

@@ -6,18 +6,23 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatStrip } from '@/components/data-display/stat-strip';
+import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CloseIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
+
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
 function formatClassLabel(cls) {
   if (!cls) return '—';
@@ -328,17 +333,17 @@ export default function AdminStudentUpgradePage() {
 
   if (sessionLoading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <LoadingSkeleton rows={5} />
-      </main>
+      </PageContainer>
     );
   }
 
   if (sessionError || !sessionData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <PageContainer size="wide" padding="default">
         <ErrorBanner title="Session check failed" message={sessionError || 'Please sign in again.'} onRetry={handleRetry} />
-      </main>
+      </PageContainer>
     );
   }
 
@@ -366,100 +371,108 @@ export default function AdminStudentUpgradePage() {
           restrictedMessage="Administrator privileges are required to upgrade students."
         />
       ) : (
-        <div className="space-y-4 sm:space-y-6">
-          <div className="flex justify-start">
-            <Link href="/admin/students" className={buttonVariants({ variant: 'outline' })}>
-              Back to Students
-            </Link>
-          </div>
-
+        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
           <Card>
-            <CardHeader>
-              <CardTitle>1. Select Source &amp; Target Academic Session</CardTitle>
-              <CardDescription>
-                Create the next academic session in Academics first if it does not appear below. Student login passwords remain unchanged.
-              </CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between gap-3 px-3.5 py-3 sm:px-5 sm:py-4">
+              <div className="min-w-0">
+                <CardTitle>1. Select Source &amp; Target Academic Session</CardTitle>
+                <CardDescription className="text-xs sm:text-sm">
+                  Create the next academic session in Academics first if it does not appear below. Student login passwords remain unchanged.
+                </CardDescription>
+              </div>
+              <Link
+                href="/admin/students"
+                aria-label="Close and go back"
+                className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'shrink-0' })}
+              >
+                <CloseIcon className="h-4 w-4" />
+              </Link>
             </CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <div className="space-y-1.5">
-                <Label htmlFor="up-src-session">Source Session</Label>
-                <Select
-                  id="up-src-session"
-                  value={sourceSessionId}
-                  onChange={(e) => {
-                    setSourceSessionId(e.target.value);
-                    setRows([]);
-                    setExams([]);
-                    setSelectedExamId('');
-                  }}
-                >
-                  <option value="">Select source session…</option>
-                  {sessions.data.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}{s.isActive ? ' (Active)' : ''}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="up-src-class">Source Class</Label>
-                <Select
-                  id="up-src-class"
-                  value={sourceClassId}
-                  onChange={(e) => {
-                    setSourceClassId(e.target.value);
-                    if (!e.target.value) setRows([]);
-                  }}
-                >
-                  <option value="">Select class…</option>
-                  {sortedClasses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {formatClassLabel(c)}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="up-tgt-session">Target Session</Label>
-                <Select
-                  id="up-tgt-session"
-                  value={targetSessionId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    setTargetSessionId(nextId);
-                    const target = sessions.data.find((s) => s.id === nextId);
-                    if (target?.startDate) setStartDate(target.startDate);
-                  }}
-                >
-                  <option value="">Select target session…</option>
-                  {sessions.data
-                    .filter((s) => s.id !== sourceSessionId)
-                    .map((s) => (
+            <CardContent className="space-y-3 px-3.5 py-3 sm:px-5 sm:py-4">
+              <p className="text-xs text-fk-muted">
+                Fields marked <span className="text-fk-danger">*</span> are required.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="space-y-1.5">
+                  <Label htmlFor="up-src-session" required>Source Session</Label>
+                  <Select
+                    id="up-src-session"
+                    value={sourceSessionId}
+                    onChange={(e) => {
+                      setSourceSessionId(e.target.value);
+                      setRows([]);
+                      setExams([]);
+                      setSelectedExamId('');
+                    }}
+                  >
+                    <option value="">Select source session…</option>
+                    {sessions.data.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}{s.isActive ? ' (Active)' : ''}
                       </option>
                     ))}
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="up-start-date">Effective Start Date</Label>
-                <Input id="up-start-date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="up-exam">Auto-Suggest From Exam (Optional)</Label>
-                <Select
-                  id="up-exam"
-                  value={selectedExamId}
-                  onChange={(e) => applyExamResults(e.target.value)}
-                  disabled={!sourceClassId || exams.length === 0}
-                >
-                  <option value="">Manual Pass / Fail</option>
-                  {exams.map((ex) => (
-                    <option key={ex.id} value={ex.id}>
-                      {ex.name}
-                    </option>
-                  ))}
-                </Select>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="up-src-class" required>Source Class</Label>
+                  <Select
+                    id="up-src-class"
+                    value={sourceClassId}
+                    onChange={(e) => {
+                      setSourceClassId(e.target.value);
+                      if (!e.target.value) setRows([]);
+                    }}
+                  >
+                    <option value="">Select class…</option>
+                    {sortedClasses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {formatClassLabel(c)}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="up-tgt-session" required>Target Session</Label>
+                  <Select
+                    id="up-tgt-session"
+                    value={targetSessionId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setTargetSessionId(nextId);
+                      const target = sessions.data.find((s) => s.id === nextId);
+                      if (target?.startDate) setStartDate(target.startDate);
+                    }}
+                  >
+                    <option value="">Select target session…</option>
+                    {sessions.data
+                      .filter((s) => s.id !== sourceSessionId)
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}{s.isActive ? ' (Active)' : ''}
+                        </option>
+                      ))}
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="up-start-date" required>Effective Start Date</Label>
+                  <Input id="up-start-date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="up-exam">Auto-Suggest From Exam (Optional)</Label>
+                  <Select
+                    id="up-exam"
+                    value={selectedExamId}
+                    onChange={(e) => applyExamResults(e.target.value)}
+                    disabled={!sourceClassId || exams.length === 0}
+                  >
+                    <option value="">Manual Pass / Fail</option>
+                    {exams.map((ex) => (
+                      <option key={ex.id} value={ex.id}>
+                        {ex.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -475,7 +488,7 @@ export default function AdminStudentUpgradePage() {
           ) : null}
 
           {submitResult ? (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+            <div className="rounded-xl border border-fk-green bg-fk-green/10 p-4 text-sm text-fk-green">
               <p className="font-semibold">
                 Upgrade completed: {submitResult.totalUpgraded} student(s) processed ({submitResult.promotedCount} promoted,{' '}
                 {submitResult.repeatedCount} repeated).
@@ -490,14 +503,14 @@ export default function AdminStudentUpgradePage() {
           {submitError ? <ErrorBanner title="Upgrade failed" message={submitError} /> : null}
 
           <Card>
-            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <div className="min-w-0">
                 <CardTitle>2. Review Class, Pass/Fail &amp; New Roll Numbers</CardTitle>
-                <CardDescription>
+                <CardDescription className="text-xs sm:text-sm">
                   Pass upgrades to the upper class; Fail keeps the student in the same class. Roll numbers can be edited or auto-assigned serially.
                 </CardDescription>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex shrink-0 flex-wrap gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -517,6 +530,7 @@ export default function AdminStudentUpgradePage() {
               ) : !sourceSessionId || !sourceClassId ? (
                 <div className="p-4">
                   <EmptyState
+                    variant="plain"
                     title="Select a source session and class"
                     description="Choose the ending academic session and class above to load active students."
                   />
@@ -524,103 +538,114 @@ export default function AdminStudentUpgradePage() {
               ) : rows.length === 0 ? (
                 <div className="p-4">
                   <EmptyState
+                    variant="plain"
                     title="No active enrollments found"
                     description="All students in this class may already have been upgraded for the selected session."
                   />
                 </div>
               ) : (
                 <form onSubmit={handleSubmit}>
-                  <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                        <tr>
-                          <th className="px-3 py-3">
+                  <Table variant="plain">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-10 px-3">
+                          <input
+                            type="checkbox"
+                            aria-label="Select all students"
+                            checked={rows.length > 0 && rows.every((r) => r.selected)}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setRows((prev) => prev.map((r) => ({ ...r, selected: checked })));
+                            }}
+                            className="h-4 w-4 rounded border-fk-border accent-fk-blue"
+                          />
+                        </TableHead>
+                        <TableHead>Sl No</TableHead>
+                        <TableHead>Student</TableHead>
+                        <TableHead>Old Roll</TableHead>
+                        <TableHead>Exam</TableHead>
+                        <TableHead>Result / Outcome</TableHead>
+                        <TableHead>Target Class</TableHead>
+                        <TableHead>New Roll Number</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {rows.map((row, i) => (
+                        <TableRow key={row.enrollmentId} className={!row.selected ? 'opacity-50' : ''}>
+                          <TableCell className="px-3">
                             <input
                               type="checkbox"
-                              aria-label="Select all students"
-                              checked={rows.length > 0 && rows.every((r) => r.selected)}
-                              onChange={(e) => {
-                                const checked = e.target.checked;
-                                setRows((prev) => prev.map((r) => ({ ...r, selected: checked })));
-                              }}
+                              aria-label={`Select ${row.fullName}`}
+                              checked={row.selected}
+                              onChange={(e) => updateRow(row.enrollmentId, { selected: e.target.checked })}
+                              className="h-4 w-4 rounded border-fk-border accent-fk-blue"
                             />
-                          </th>
-                          <th className="px-3 py-3">Student</th>
-                          <th className="px-3 py-3">Old Roll</th>
-                          <th className="px-3 py-3">Exam</th>
-                          <th className="px-3 py-3">Result / Outcome</th>
-                          <th className="px-3 py-3">Target Class</th>
-                          <th className="px-3 py-3">New Roll Number</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                        {rows.map((row) => (
-                          <tr key={row.enrollmentId} className={!row.selected ? 'opacity-50' : ''}>
-                            <td className="px-3 py-2.5">
-                              <input
-                                type="checkbox"
-                                checked={row.selected}
-                                onChange={(e) => updateRow(row.enrollmentId, { selected: e.target.checked })}
-                              />
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <div className="font-medium text-slate-900 dark:text-slate-100">{row.fullName}</div>
-                              <div className="font-mono text-xs text-slate-500 dark:text-slate-400">{row.admissionNumber}</div>
-                            </td>
-                            <td className="px-3 py-2.5 font-mono text-xs text-slate-700 dark:text-slate-300">
-                              {row.currentRollNumber}
-                            </td>
-                            <td className="px-3 py-2.5">
-                              {row.examStatus ? (
-                                <Badge variant={row.examStatus === 'PASS' ? 'success' : 'danger'}>{row.examStatus}</Badge>
-                              ) : (
-                                <span className="text-xs text-slate-400">—</span>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <Select
-                                value={row.outcome}
-                                onChange={(e) => setOutcomeForRow(row.enrollmentId, e.target.value)}
-                                className="h-8 min-w-[160px]"
-                              >
-                                <option value="PROMOTED">PASS → Upgrade (PROMOTED)</option>
-                                <option value="REPEATED">FAIL → Same Class (REPEATED)</option>
-                              </Select>
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <Select
-                                value={row.targetClassId}
-                                onChange={(e) => updateRow(row.enrollmentId, { targetClassId: e.target.value })}
-                                className="h-8 min-w-[170px]"
-                              >
-                                {sortedClasses.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {formatClassLabel(c)}
-                                  </option>
-                                ))}
-                              </Select>
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <Input
-                                value={row.newRollNumber}
-                                onChange={(e) => updateRow(row.enrollmentId, { newRollNumber: e.target.value })}
-                                className="h-8 w-28 font-mono"
-                                placeholder="Roll #"
-                                required={row.selected}
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className="flex flex-col gap-2 border-t border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700">
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                            {i + 1}
+                          </TableCell>
+                          <TableCell>
+                            <div className="font-medium text-fk-ink">{row.fullName}</div>
+                            <div className="font-mono text-xs text-fk-muted">{row.admissionNumber}</div>
+                          </TableCell>
+                          <TableCell className="font-mono text-xs text-fk-muted tabular-nums">
+                            {row.currentRollNumber}
+                          </TableCell>
+                          <TableCell>
+                            {row.examStatus ? (
+                              <Badge variant={row.examStatus === 'PASS' ? 'success' : 'danger'}>{row.examStatus}</Badge>
+                            ) : (
+                              <span className="text-xs text-fk-muted">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Select
+                              value={row.outcome}
+                              onChange={(e) => setOutcomeForRow(row.enrollmentId, e.target.value)}
+                              className="h-8 min-w-[160px]"
+                            >
+                              <option value="PROMOTED">PASS → Upgrade (PROMOTED)</option>
+                              <option value="REPEATED">FAIL → Same Class (REPEATED)</option>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            <Select
+                              value={row.targetClassId}
+                              onChange={(e) => updateRow(row.enrollmentId, { targetClassId: e.target.value })}
+                              className="h-8 min-w-[170px]"
+                            >
+                              {sortedClasses.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {formatClassLabel(c)}
+                                </option>
+                              ))}
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              value={row.newRollNumber}
+                              onChange={(e) => updateRow(row.enrollmentId, { newRollNumber: e.target.value })}
+                              className="h-8 w-28 font-mono"
+                              placeholder="Roll #"
+                              required={row.selected}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <div className="space-y-3 border-t border-fk-border px-3.5 py-3 sm:px-5 sm:py-4">
+                    <p className="text-xs text-fk-muted">
                       Upgrading {selectedCount} student(s) into target session with preserved passwords.
                     </p>
-                    <Button type="submit" disabled={submitting || !targetSessionId || selectedCount === 0}>
-                      {submitting ? 'Upgrading Students…' : `Upgrade ${selectedCount} Student(s)`}
-                    </Button>
+                    <div className={FORM_FOOTER}>
+                      <Link href="/admin/students" className={buttonVariants({ variant: 'outline' })}>
+                        Cancel
+                      </Link>
+                      <Button type="submit" disabled={submitting || !targetSessionId || selectedCount === 0}>
+                        {submitting ? 'Upgrading Students…' : `Upgrade ${selectedCount} Student(s)`}
+                      </Button>
+                    </div>
                   </div>
                 </form>
               )}

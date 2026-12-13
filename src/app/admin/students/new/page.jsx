@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { CloseIcon } from '@/components/ui/icons';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { useSession } from '@/lib/auth/use-session';
@@ -351,16 +352,19 @@ export default function AdminNewStudentPage() {
         />
       ) : (
         <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <div className="flex justify-start">
-            <Link href="/admin/students" className="shrink-0 text-sm font-medium text-fk-blue hover:underline ">
-              ← Back
-            </Link>
-          </div>
-
           <Card>
-            <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-              <CardTitle>Student Details</CardTitle>
-              <CardDescription>Fields marked <span className="text-fk-danger">*</span> are required.</CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between gap-3 px-3.5 py-3 sm:px-5 sm:py-4">
+              <div className="min-w-0">
+                <CardTitle>Student Details</CardTitle>
+                <CardDescription>Fields marked <span className="text-fk-danger">*</span> are required.</CardDescription>
+              </div>
+              <Link
+                href="/admin/students"
+                aria-label="Close and go back"
+                className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+              >
+                <CloseIcon className="h-4 w-4" />
+              </Link>
             </CardHeader>
             <CardContent className="px-3.5 py-4 sm:px-5">
               <form onSubmit={handleSubmit} className="space-y-6">

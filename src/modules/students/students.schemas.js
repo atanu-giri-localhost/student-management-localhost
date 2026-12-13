@@ -48,7 +48,6 @@ export const updateStudentSchema = z
     userId: uuidSchema.nullable().optional(),
     loginPhone: e164PhoneSchema.nullable().optional(),
     fullName: nonEmptyTrimmedString(150, 'Full name').optional(),
-    dateOfBirth: isoDateSchema.optional(),
     gender: z.enum(STUDENT_GENDERS).optional(),
     bloodGroup: z.string().trim().max(10).nullable().optional(),
     photoFileId: uuidSchema.nullable().optional(),

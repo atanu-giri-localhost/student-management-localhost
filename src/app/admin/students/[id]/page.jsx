@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
-import { LockIcon, PencilIcon } from '@/components/ui/icons';
+import { CloseIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -48,7 +48,9 @@ export default function AdminStudentDetailPage() {
     switchPortal,
   } = useSession({ portalKey: 'admin' });
   const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
+  const router = useRouter();
   const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
+  const canManage = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
   const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
 
   const classes = useApiList(isAuthorized ? '/api/v1/classes?pageSize=100' : null);
@@ -58,11 +60,10 @@ export default function AdminStudentDetailPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
-  const [lifecycle, setLifecycle] = useState('');
   const [editOpen, setEditOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const [identityVerified, setIdentityVerified] = useState(false);
-  const [setup, setSetup] = useState(null);
+  const [customPassword, setCustomPassword] = useState('');
+  const [passwordMsg, setPasswordMsg] = useState('');
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordErr, setPasswordErr] = useState('');
   const [enrollOpen, setEnrollOpen] = useState(false);
@@ -70,8 +71,11 @@ export default function AdminStudentDetailPage() {
   const [linkGuardianOpen, setLinkGuardianOpen] = useState(false);
   const [guardianActionError, setGuardianActionError] = useState('');
   const [guardianBusyId, setGuardianBusyId] = useState('');
-  const [photoBroken, setPhotoBroken] = useState(false);
-  const { submit, loading: saving, errorMsg: saveError } = useApiSubmit('POST');
+  const [, setPhotoBroken] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteText, setDeleteText] = useState('');
+  const [deleteErr, setDeleteErr] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!studentId || !isAuthorized) return;
@@ -80,7 +84,6 @@ export default function AdminStudentDetailPage() {
     try {
       const res = await apiFetch(`/api/v1/students/${studentId}`);
       setStudent(res?.data ?? null);
-      setLifecycle(res?.data?.lifecycleStatus || '');
       setPhotoBroken(false);
     } catch (err) {
       setLoadError(err?.message || 'Unable to load student.');
@@ -98,7 +101,6 @@ export default function AdminStudentDetailPage() {
         const res = await apiFetch(`/api/v1/students/${studentId}`);
         if (cancelled) return;
         setStudent(res?.data ?? null);
-        setLifecycle(res?.data?.lifecycleStatus || '');
         setPhotoBroken(false);
         setLoadError('');
       } catch (err) {
@@ -112,16 +114,6 @@ export default function AdminStudentDetailPage() {
       cancelled = true;
     };
   }, [studentId, isAuthorized, reloadKey]);
-
-  async function handleLifecycleSave() {
-    if (!studentId || !lifecycle) return;
-    try {
-      await submit(`/api/v1/students/${studentId}/lifecycle`, { lifecycleStatus: lifecycle });
-      setReloadKey((k) => k + 1);
-    } catch {
-      /* error shown inline */
-    }
-  }
 
   async function handlePhotoUpdated(nextPhotoFileId) {
     if (!studentId) return;
@@ -219,11 +211,14 @@ export default function AdminStudentDetailPage() {
         />
       ) : (
         <div className="mx-auto w-full max-w-5xl space-y-3.5 sm:space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link href="/admin/students" className="text-sm font-medium text-fk-blue hover:underline">
-              ← Back
-            </Link>
-            <div className="hidden shrink-0 items-center gap-2 lg:flex">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate text-lg font-semibold text-fk-ink">{student?.fullName || 'Student'}</h1>
+              {student ? (
+                <Badge variant={statusVariant(student.lifecycleStatus)}>{student.lifecycleStatus}</Badge>
+              ) : null}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
               {student ? (
                 <>
                   {student.userId ? (
@@ -232,70 +227,109 @@ export default function AdminStudentDetailPage() {
                       size="sm"
                       onClick={() => {
                         setPasswordErr('');
-                        setSetup(null);
-                        setIdentityVerified(false);
+                        setPasswordMsg('');
+                        setCustomPassword('');
                         setPasswordOpen(true);
                       }}
                     >
-                      Account Setup
+                      Password
                     </Button>
                   ) : null}
                   <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
                 </>
               ) : null}
+              <Link
+                href="/admin/students"
+                aria-label="Close and go back"
+                className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+              >
+                <CloseIcon className="h-4 w-4" />
+              </Link>
             </div>
           </div>
 
           {passwordOpen && student ? (
             <Dialog
               open
-              onClose={() => {
-                if (passwordBusy) return;
-                setSetup(null);
-                setIdentityVerified(false);
-                setPasswordOpen(false);
-              }}
-              title="Student Account Setup"
+              onClose={() => setPasswordOpen(false)}
+              title="Reset Password"
               titleClassName="text-base"
-              description="Issue a one-time code for activation or account recovery."
+              description="Set a new password or reset to date of birth."
             >
-              <div className="space-y-4">
-                {passwordErr ? <ErrorBanner title="Setup code unavailable" message={passwordErr} /> : null}
-                {setup ? (
-                  <div className="space-y-2" role="status">
-                    <p className="text-sm">Share this code privately with the student or their verified guardian. It expires in 24 hours.</p>
-                    <code className="block break-all rounded bg-fk-canvas p-3 text-sm select-all">{setup.setupCode}</code>
-                    <p className="text-sm text-fk-muted">On the student sign-in screen, choose “Set up or recover account.”</p>
+              <div className="space-y-6">
+                {passwordErr ? <ErrorBanner title="Password update failed" message={passwordErr} /> : null}
+                {passwordMsg ? (
+                  <div className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green">
+                    {passwordMsg}
                   </div>
-                ) : (
-                  <>
-                    <p className="text-sm">Issuing a code replaces the current password and signs the student out.</p>
-                    <label className="flex items-start gap-2 text-sm">
-                      <input type="checkbox" checked={identityVerified}
-                        onChange={(event) => setIdentityVerified(event.target.checked)} />
-                      I verified the student or guardian against the admission record.
-                    </label>
-                    <div className={FORM_FOOTER}>
-                      <Button type="button" disabled={passwordBusy || !identityVerified} onClick={async () => {
-                        setPasswordBusy(true);
-                        setPasswordErr('');
-                        try {
-                          const result = await apiFetch(`/api/v1/students/${student.id}/password`, {
-                            method: 'POST',
-                            body: JSON.stringify({ identityVerified }),
-                          });
-                          setSetup(result.data);
-                        } catch (err) {
-                          setPasswordErr(err?.message || 'Unable to issue a setup code.');
-                        } finally {
-                          setPasswordBusy(false);
-                        }
-                      }}>
-                        {passwordBusy ? 'Issuing…' : 'Issue Setup Code'}
-                      </Button>
-                    </div>
-                  </>
-                )}
+                ) : null}
+                <section className="space-y-3">
+                  <p className="text-xs text-fk-muted">
+                    Leave blank to keep the current password, or enter at least 6 characters.
+                  </p>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="stu-new-pass">New Password</Label>
+                    <Input
+                      id="stu-new-pass"
+                      type="password"
+                      minLength={6}
+                      value={customPassword}
+                      onChange={(e) => setCustomPassword(e.target.value)}
+                      placeholder="At least 6 characters"
+                    />
+                  </div>
+                </section>
+                <div className={FORM_FOOTER}>
+                  <Button type="button" variant="outline" onClick={() => setPasswordOpen(false)}>
+                    Close
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={passwordBusy}
+                    onClick={async () => {
+                      setPasswordBusy(true);
+                      setPasswordErr('');
+                      setPasswordMsg('');
+                      try {
+                        await apiFetch(`/api/v1/students/${student.id}/password`, {
+                          method: 'POST',
+                          body: JSON.stringify({ resetToDob: true }),
+                        });
+                        setPasswordMsg('Password reset to date of birth (DDMMYYYY).');
+                      } catch (err) {
+                        setPasswordErr(err?.message || 'Unable to reset password.');
+                      } finally {
+                        setPasswordBusy(false);
+                      }
+                    }}
+                  >
+                    Reset to Date of Birth
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={passwordBusy || customPassword.length < 6}
+                    onClick={async () => {
+                      setPasswordBusy(true);
+                      setPasswordErr('');
+                      setPasswordMsg('');
+                      try {
+                        await apiFetch(`/api/v1/students/${student.id}/password`, {
+                          method: 'POST',
+                          body: JSON.stringify({ password: customPassword }),
+                        });
+                        setCustomPassword('');
+                        setPasswordMsg('Custom password saved.');
+                      } catch (err) {
+                        setPasswordErr(err?.message || 'Unable to update password.');
+                      } finally {
+                        setPasswordBusy(false);
+                      }
+                    }}
+                  >
+                    {passwordBusy ? 'Saving…' : 'Save Password'}
+                  </Button>
+                </div>
               </div>
             </Dialog>
           ) : null}
@@ -309,22 +343,6 @@ export default function AdminStudentDetailPage() {
           ) : (
             <>
               <Card>
-                <CardHeader className="flex items-center gap-4 px-3.5 py-3 sm:px-5 sm:py-4">
-                  {student.photoFileId && !photoBroken ? (
-                    <img
-                      src={`/api/v1/files/${student.photoFileId}`}
-                      alt={`${student.fullName} profile`}
-                      onError={() => setPhotoBroken(true)}
-                      className="h-14 w-14 shrink-0 rounded-full border border-fk-border object-cover "
-                    />
-                  ) : null}
-                  <div className="min-w-0">
-                    <CardTitle className="flex flex-wrap items-center gap-2">
-                      {student.fullName}
-                      <Badge variant={statusVariant(student.lifecycleStatus)}>{student.lifecycleStatus}</Badge>
-                    </CardTitle>
-                  </div>
-                </CardHeader>
                 <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4">
                   <Field label="Date of Birth" value={student.dateOfBirth} />
                   <Field label="Gender" value={student.gender} />
@@ -336,20 +354,6 @@ export default function AdminStudentDetailPage() {
                   <Field label="Linked User ID" value={student.userId} mono />
                   <Field label="Photo File ID" value={student.photoFileId} mono />
                 </CardContent>
-                <div className="flex flex-col gap-3 border-t border-fk-border px-3.5 py-3 sm:flex-row sm:items-end sm:px-5 sm:py-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="lifecycle">Lifecycle Status</Label>
-                    <Select id="lifecycle" value={lifecycle} onChange={(e) => setLifecycle(e.target.value)} className="h-9 w-full sm:w-48">
-                      {LIFECYCLE_STATUSES.map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </Select>
-                  </div>
-                  <Button onClick={handleLifecycleSave} disabled={saving || !lifecycle || lifecycle === student.lifecycleStatus}>
-                    {saving ? 'Saving…' : 'Update Status'}
-                  </Button>
-                  {saveError ? <p className="text-sm text-fk-danger ">{saveError}</p> : null}
-                </div>
               </Card>
 
               <EntityFilesPanel
@@ -569,6 +573,29 @@ export default function AdminStudentDetailPage() {
                 </p>
               ) : null}
 
+              {canManage ? (
+                <Card className="border-fk-danger/40">
+                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
+                    <CardTitle className="text-fk-danger">Delete student</CardTitle>
+                    <CardDescription>
+                      Permanently remove this student and all linked records. This cannot be undone.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex justify-end px-3.5 pb-4 sm:px-5">
+                    <Button
+                      variant="destructive"
+                      onClick={() => {
+                        setDeleteText('');
+                        setDeleteErr('');
+                        setDeleteOpen(true);
+                      }}
+                    >
+                      Delete student
+                    </Button>
+                  </CardContent>
+                </Card>
+              ) : null}
+
               {editOpen ? (
                 <EditStudentDialog
                   student={student}
@@ -608,38 +635,62 @@ export default function AdminStudentDetailPage() {
                   onLinked={() => setReloadKey((k) => k + 1)}
                 />
               ) : null}
-              <div className="h-16 lg:hidden" />
+
+              {deleteOpen ? (
+                <Dialog
+                  open
+                  onClose={() => {
+                    if (!deleteBusy) setDeleteOpen(false);
+                  }}
+                  title={`Delete ${student.fullName} (student)`}
+                  titleClassName="text-base"
+                  description="This permanently removes the student and all linked records."
+                >
+                  <div className="space-y-4">
+                    {deleteErr ? <ErrorBanner title="Delete failed" message={deleteErr} /> : null}
+                    <p className="text-sm text-fk-muted">
+                      Type <span className="font-mono font-semibold text-fk-ink">{student.fullName}</span> to confirm.
+                    </p>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="delete-confirm">Confirmation</Label>
+                      <Input
+                        id="delete-confirm"
+                        value={deleteText}
+                        onChange={(e) => setDeleteText(e.target.value)}
+                        placeholder={student.fullName}
+                        hasError={Boolean(deleteErr)}
+                      />
+                    </div>
+                    <div className={FORM_FOOTER}>
+                      <Button type="button" variant="outline" disabled={deleteBusy} onClick={() => setDeleteOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        disabled={deleteBusy || deleteText !== student.fullName}
+                        onClick={async () => {
+                          setDeleteBusy(true);
+                          setDeleteErr('');
+                          try {
+                            await apiFetch(`/api/v1/students/${student.id}`, { method: 'DELETE' });
+                            setDeleteOpen(false);
+                            router.push('/admin/students');
+                          } catch (err) {
+                            setDeleteErr(err?.message || 'Unable to delete student.');
+                          } finally {
+                            setDeleteBusy(false);
+                          }
+                        }}
+                      >
+                        {deleteBusy ? 'Deleting…' : 'Delete student'}
+                      </Button>
+                    </div>
+                  </div>
+                </Dialog>
+              ) : null}
             </>
           )}
-          {student && !editOpen && !passwordOpen && !enrollOpen && !promoteTarget && !linkGuardianOpen ? (
-            <details className="fixed bottom-24 right-4 z-50 lg:hidden">
-              <summary className="flex h-12 w-12 cursor-pointer list-none items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 [&::-webkit-details-marker]:hidden">
-                <PencilIcon className="h-5 w-5" />
-              </summary>
-              <div className="absolute bottom-[calc(100%+0.5rem)] right-0 flex w-auto flex-col gap-1 rounded-xl border border-fk-border bg-fk-surface p-1.5 shadow-lg">
-                <Button variant="outline" size="sm" className="justify-start gap-2 whitespace-nowrap text-xs" onClick={() => setEditOpen(true)}>
-                  <PencilIcon className="h-4 w-4" />
-                  Edit
-                </Button>
-                {student.userId ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="justify-start gap-2 whitespace-nowrap text-xs"
-                    onClick={() => {
-                      setPasswordErr('');
-                      setSetup(null);
-                      setIdentityVerified(false);
-                      setPasswordOpen(true);
-                    }}
-                  >
-                    <LockIcon className="h-4 w-4" />
-                    Set Up or Recover Account
-                  </Button>
-                ) : null}
-              </div>
-            </details>
-          ) : null}
         </div>
       )}
     </PortalShell>
@@ -668,6 +719,7 @@ function toForm(student) {
     residentialAddress: student?.residentialAddress || '',
     emergencyContactName: student?.emergencyContactName || '',
     emergencyContactPhone: student?.emergencyContactPhone || '',
+    lifecycleStatus: student?.lifecycleStatus || 'ACTIVE',
   };
 }
 
@@ -688,8 +740,8 @@ function EditStudentDialog({ student, open, onClose, onSaved }) {
       residentialAddress: form.residentialAddress.trim() || null,
     };
     if (form.fullName.trim()) payload.fullName = form.fullName.trim();
-    if (form.dateOfBirth) payload.dateOfBirth = form.dateOfBirth;
     if (form.gender) payload.gender = form.gender;
+    if (form.lifecycleStatus) payload.lifecycleStatus = form.lifecycleStatus;
     if (form.emergencyContactName.trim()) payload.emergencyContactName = form.emergencyContactName.trim();
     if (form.emergencyContactPhone.trim()) payload.emergencyContactPhone = form.emergencyContactPhone.trim();
     try {
@@ -716,7 +768,7 @@ function EditStudentDialog({ student, open, onClose, onSaved }) {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="e-dob" required>Date of Birth</Label>
-              <Input id="e-dob" type="date" value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} required />
+              <Input id="e-dob" type="date" value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} required disabled />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="e-gender" required>Gender</Label>
@@ -730,6 +782,14 @@ function EditStudentDialog({ student, open, onClose, onSaved }) {
             <div className="space-y-1.5">
               <Label htmlFor="e-blood">Blood Group</Label>
               <Input id="e-blood" value={form.bloodGroup} onChange={(e) => set('bloodGroup', e.target.value)} placeholder="e.g. O+" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="e-lifecycle">Lifecycle Status</Label>
+              <Select id="e-lifecycle" value={form.lifecycleStatus} onChange={(e) => set('lifecycleStatus', e.target.value)}>
+                {LIFECYCLE_STATUSES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="e-phone">Contact Phone</Label>

@@ -16,6 +16,8 @@ import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
+
 const POLICY_BASELINES = [
   {
     code: 'OD-01',
@@ -240,85 +242,95 @@ export default function AdminSettingsPage() {
                       </Badge>
                     </div>
                   </CardHeader>
-                  <CardContent>
-                    {saveError ? (
-                      <div className="mb-4">
+                  <CardContent className="px-3.5 py-4 sm:px-5">
+                    <form onSubmit={handleSave} className="space-y-6">
+                      {saveError ? (
                         <ErrorBanner title="Could not update settings" message={saveError} />
-                      </div>
-                    ) : null}
-                    {saveSuccess ? (
-                      <p role="status" className="mb-4 rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green   ">
-                        {saveSuccess}
-                      </p>
-                    ) : null}
+                      ) : null}
+                      {saveSuccess ? (
+                        <p role="status" className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green">
+                          {saveSuccess}
+                        </p>
+                      ) : null}
 
-                    <form onSubmit={handleSave} className="space-y-4">
-                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2">
-                        <div className="space-y-1.5">
-                          <Label htmlFor="set-name">Institute Name</Label>
-                          <Input
-                            id="set-name"
-                            value={form.instituteName}
-                            onChange={(e) => setField('instituteName', e.target.value)}
-                            disabled={!isSuperAdmin}
-                            required
-                          />
+                      <section className="space-y-3">
+                        <h3 className="text-sm font-semibold text-fk-ink">Institute details</h3>
+                        <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-1.5">
+                            <Label htmlFor="set-name" required>Institute Name</Label>
+                            <Input
+                              id="set-name"
+                              value={form.instituteName}
+                              onChange={(e) => setField('instituteName', e.target.value)}
+                              disabled={!isSuperAdmin}
+                              required
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="set-tagline">Tagline</Label>
+                            <Input
+                              id="set-tagline"
+                              value={form.tagline}
+                              onChange={(e) => setField('tagline', e.target.value)}
+                              disabled={!isSuperAdmin}
+                            />
+                          </div>
+                          <div className="space-y-1.5 sm:col-span-2">
+                            <Label htmlFor="set-address">Institute Address</Label>
+                            <Input
+                              id="set-address"
+                              value={form.address}
+                              onChange={(e) => setField('address', e.target.value)}
+                              disabled={!isSuperAdmin}
+                            />
+                          </div>
                         </div>
-                        <div className="space-y-1.5">
-                          <Label htmlFor="set-tagline">Tagline</Label>
-                          <Input
-                            id="set-tagline"
-                            value={form.tagline}
-                            onChange={(e) => setField('tagline', e.target.value)}
-                            disabled={!isSuperAdmin}
-                          />
+                      </section>
+
+                      <div className="border-t border-fk-border" />
+
+                      <section className="space-y-3">
+                        <h3 className="text-sm font-semibold text-fk-ink">Billing &amp; contact defaults</h3>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-1.5">
+                            <Label htmlFor="set-due-day" required>Default Monthly Due Day (1–28)</Label>
+                            <Input
+                              id="set-due-day"
+                              type="number"
+                              min={1}
+                              max={28}
+                              value={form.defaultDueDayOfMonth}
+                              onChange={(e) => setField('defaultDueDayOfMonth', e.target.value)}
+                              disabled={!isSuperAdmin}
+                              required
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="set-phone">Support Phone</Label>
+                            <Input
+                              id="set-phone"
+                              value={form.supportPhone}
+                              onChange={(e) => setField('supportPhone', e.target.value)}
+                              disabled={!isSuperAdmin}
+                              placeholder="+91…"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="set-email">Support Email</Label>
+                            <Input
+                              id="set-email"
+                              type="email"
+                              value={form.supportEmail}
+                              onChange={(e) => setField('supportEmail', e.target.value)}
+                              disabled={!isSuperAdmin}
+                            />
+                          </div>
                         </div>
-                        <div className="space-y-1.5">
-                          <Label htmlFor="set-due-day">Default Monthly Due Day (1–28)</Label>
-                          <Input
-                            id="set-due-day"
-                            type="number"
-                            min={1}
-                            max={28}
-                            value={form.defaultDueDayOfMonth}
-                            onChange={(e) => setField('defaultDueDayOfMonth', e.target.value)}
-                            disabled={!isSuperAdmin}
-                            required
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label htmlFor="set-phone">Support Phone</Label>
-                          <Input
-                            id="set-phone"
-                            value={form.supportPhone}
-                            onChange={(e) => setField('supportPhone', e.target.value)}
-                            disabled={!isSuperAdmin}
-                            placeholder="+91…"
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label htmlFor="set-email">Support Email</Label>
-                          <Input
-                            id="set-email"
-                            type="email"
-                            value={form.supportEmail}
-                            onChange={(e) => setField('supportEmail', e.target.value)}
-                            disabled={!isSuperAdmin}
-                          />
-                        </div>
-                        <div className="space-y-1.5 sm:col-span-2">
-                          <Label htmlFor="set-address">Institute Address</Label>
-                          <Input
-                            id="set-address"
-                            value={form.address}
-                            onChange={(e) => setField('address', e.target.value)}
-                            disabled={!isSuperAdmin}
-                          />
-                        </div>
-                      </div>
+                      </section>
 
                       {isSuperAdmin ? (
-                        <div className="flex justify-end pt-2">
+                        <div className={FORM_FOOTER}>
                           <Button type="submit" disabled={saving}>
                             {saving ? 'Saving…' : 'Save Settings'}
                           </Button>

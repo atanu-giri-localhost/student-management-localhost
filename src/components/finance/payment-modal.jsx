@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { ErrorBanner } from '@/components/data-display/error-banner';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -11,6 +12,8 @@ import { apiFetch } from '@/lib/http/api-client';
 import { formatINR, paiseToRupeesString, rupeesToPaise } from '@/lib/money/format';
 
 export const PAYMENT_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER'];
+
+const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
 function buildInitialAllocations(initialInvoiceId, outstandingPaise) {
   if (initialInvoiceId && typeof outstandingPaise === 'number' && outstandingPaise > 0) {
@@ -222,178 +225,191 @@ function PaymentModalForm({
   const requiresReference = method === 'UPI' || method === 'BANK_TRANSFER';
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {error ? (
-        <p role="alert" className="rounded-lg border border-fk-danger bg-fk-danger/10 px-3 py-2 text-sm text-fk-danger   ">
-          {error}
+    <form onSubmit={handleSubmit} className="space-y-6">
+      {error ? <ErrorBanner title="Payment failed" message={error} /> : null}
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-fk-ink">Payment details</h3>
+        <p className="text-xs text-fk-muted">
+          Fields marked <span className="text-fk-danger">*</span> are required.
         </p>
-      ) : null}
 
-      {typeof outstandingPaise === 'number' ? (
-        <div className="flex items-center justify-between rounded-lg border border-fk-border bg-fk-canvas px-3 py-2 text-sm  ">
-          <span className="text-fk-muted ">
-            {studentName ? `${studentName} · Outstanding` : 'Invoice Outstanding'}
-          </span>
-          <span className="font-semibold text-fk-ink ">{formatINR(outstandingPaise)}</span>
-        </div>
-      ) : null}
+        {typeof outstandingPaise === 'number' ? (
+          <div className="flex items-center justify-between rounded-lg border border-fk-border bg-fk-canvas px-3 py-2 text-sm">
+            <span className="text-fk-muted">
+              {studentName ? `${studentName} · Outstanding` : 'Invoice Outstanding'}
+            </span>
+            <span className="font-semibold text-fk-ink tabular-nums">{formatINR(outstandingPaise)}</span>
+          </div>
+        ) : null}
 
-      {!initialStudentId ? (
-        <div className="space-y-1.5">
-          <Label htmlFor="pay-student" required>Student</Label>
-          <Select
-            id="pay-student"
-            value={selectedStudentId}
-            onChange={(e) => handleStudentChange(e.target.value)}
-            required
-          >
-            <option value="">Select student…</option>
-            {students.map((st) => (
-              <option key={st.id} value={st.id}>
-                {st.fullName} ({st.admissionNumber})
-              </option>
-            ))}
-          </Select>
-        </div>
-      ) : null}
+        {!initialStudentId ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="pay-student" required>Student</Label>
+            <Select
+              id="pay-student"
+              value={selectedStudentId}
+              onChange={(e) => handleStudentChange(e.target.value)}
+              required
+            >
+              <option value="">Select student…</option>
+              {students.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.fullName} ({st.admissionNumber})
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="pay-amount" required>Amount (INR ₹)</Label>
-          <Input
-            id="pay-amount"
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => handleAmountChange(e.target.value)}
-            required
-            placeholder="0.00"
-          />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="pay-amount" required>Amount (INR ₹)</Label>
+            <Input
+              id="pay-amount"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => handleAmountChange(e.target.value)}
+              required
+              placeholder="0.00"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pay-method" required>Payment Method</Label>
+            <Select
+              id="pay-method"
+              value={method}
+              onChange={(e) => {
+                setMethod(e.target.value);
+                setIdempotencyKey(crypto.randomUUID());
+                setError('');
+              }}
+              required
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pay-date" required>Payment Date</Label>
+            <Input
+              id="pay-date"
+              type="date"
+              value={paymentDate}
+              onChange={(e) => {
+                setPaymentDate(e.target.value);
+                setIdempotencyKey(crypto.randomUUID());
+              }}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pay-ref" required={requiresReference}>
+              {requiresReference ? 'UPI / Bank Reference' : 'Reference (optional)'}
+            </Label>
+            <Input
+              id="pay-ref"
+              value={reference}
+              onChange={(e) => {
+                setReference(e.target.value);
+                setIdempotencyKey(crypto.randomUUID());
+              }}
+              required={requiresReference}
+              maxLength={150}
+              placeholder={method === 'UPI' ? 'UPI transaction / UTR ID' : method === 'BANK_TRANSFER' ? 'NEFT / IMPS / UTR reference' : 'Optional receipt note'}
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="pay-notes">Notes (optional)</Label>
+            <Input
+              id="pay-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              maxLength={500}
+              placeholder="Counter note or installment details"
+            />
+          </div>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="pay-method" required>Payment Method</Label>
-          <Select
-            id="pay-method"
-            value={method}
-            onChange={(e) => {
-              setMethod(e.target.value);
-              setIdempotencyKey(crypto.randomUUID());
-              setError('');
-            }}
-          >
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>
-            ))}
-          </Select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="pay-date" required>Payment Date</Label>
-          <Input
-            id="pay-date"
-            type="date"
-            value={paymentDate}
-            onChange={(e) => {
-              setPaymentDate(e.target.value);
-              setIdempotencyKey(crypto.randomUUID());
-            }}
-            required
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="pay-ref" required={requiresReference}>
-            {requiresReference ? 'UPI / Bank Reference' : 'Reference (optional)'}
-          </Label>
-          <Input
-            id="pay-ref"
-            value={reference}
-            onChange={(e) => {
-              setReference(e.target.value);
-              setIdempotencyKey(crypto.randomUUID());
-            }}
-            required={requiresReference}
-            maxLength={150}
-            placeholder={method === 'UPI' ? 'UPI transaction / UTR ID' : method === 'BANK_TRANSFER' ? 'NEFT / IMPS / UTR reference' : 'Optional receipt note'}
-          />
-        </div>
-        <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="pay-notes">Notes (optional)</Label>
-          <Input
-            id="pay-notes"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            maxLength={500}
-            placeholder="Counter note or installment details"
-          />
-        </div>
-      </div>
+      </section>
 
       {selectedStudentId ? (
-        <div className="space-y-2 rounded-lg border border-fk-border p-3 ">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
-              Invoice Allocations (optional)
-            </span>
-            {loadingInvoices ? <span className="text-xs text-fk-muted">Loading invoices…</span> : null}
-          </div>
-          {openInvoices.length === 0 ? (
-            <p className="text-xs text-fk-muted ">
-              {initialInvoiceId
-                ? 'Allocation will apply to the selected invoice.'
-                : 'No unpaid or partially paid invoices found. Payment will be recorded as unallocated.'}
-            </p>
-          ) : (
-            <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
-              {openInvoices.map((inv) => {
-                const invOutstanding =
-                  typeof inv.outstandingPaise === 'number'
-                    ? inv.outstandingPaise
-                    : inv.totalAmountPaise;
-                return (
-                  <div key={inv.id} className="flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <p className="truncate font-mono font-medium text-fk-ink ">
-                        {inv.invoiceNumber}
-                      </p>
-                      <p className="text-fk-muted ">
-                        {inv.billingMonth}/{inv.billingYear} · Due {formatINR(invOutstanding)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleAllocationChange(inv.id, paiseToRupeesString(invOutstanding))}
-                      >
-                        Full
-                      </Button>
-                      <Input
-                        aria-label={`Allocate amount for ${inv.invoiceNumber}`}
-                        inputMode="decimal"
-                        value={allocationInputs[inv.id] ?? ''}
-                        onChange={(e) => handleAllocationChange(inv.id, e.target.value)}
-                        placeholder="0.00"
-                        className="h-8 w-24 text-right text-xs"
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+        <>
+          <div className="border-t border-fk-border" />
+
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-fk-ink">Invoice allocations (optional)</h3>
+              {loadingInvoices ? <span className="text-xs text-fk-muted">Loading invoices…</span> : null}
             </div>
-          )}
-        </div>
+            <div className="space-y-2 rounded-lg border border-fk-border p-3">
+              {openInvoices.length === 0 ? (
+                <p className="text-xs text-fk-muted">
+                  {initialInvoiceId
+                    ? 'Allocation will apply to the selected invoice.'
+                    : 'No unpaid or partially paid invoices found. Payment will be recorded as unallocated.'}
+                </p>
+              ) : (
+                <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
+                  {openInvoices.map((inv) => {
+                    const invOutstanding =
+                      typeof inv.outstandingPaise === 'number'
+                        ? inv.outstandingPaise
+                        : inv.totalAmountPaise;
+                    return (
+                      <div key={inv.id} className="flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="truncate font-mono font-medium text-fk-ink">
+                            {inv.invoiceNumber}
+                          </p>
+                          <p className="text-fk-muted tabular-nums">
+                            {inv.billingMonth}/{inv.billingYear} · Due {formatINR(invOutstanding)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleAllocationChange(inv.id, paiseToRupeesString(invOutstanding))}
+                          >
+                            Full
+                          </Button>
+                          <Input
+                            aria-label={`Allocate amount for ${inv.invoiceNumber}`}
+                            inputMode="decimal"
+                            value={allocationInputs[inv.id] ?? ''}
+                            onChange={(e) => handleAllocationChange(inv.id, e.target.value)}
+                            placeholder="0.00"
+                            className="h-8 w-24 text-right text-xs tabular-nums"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </>
       ) : null}
 
-      <label className="flex items-center gap-2 text-sm text-fk-ink ">
-        <input
-          type="checkbox"
-          checked={issueReceipt}
-          onChange={(e) => setIssueReceipt(e.target.checked)}
-          className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-        />
-        Issue printable receipt immediately
-      </label>
+      <div className="border-t border-fk-border" />
 
-      <div className="flex justify-end gap-2 pt-2">
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-fk-ink">Receipt</h3>
+        <label className="flex items-center gap-2 text-sm text-fk-ink">
+          <input
+            type="checkbox"
+            checked={issueReceipt}
+            onChange={(e) => setIssueReceipt(e.target.checked)}
+            className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+          />
+          Issue printable receipt immediately
+        </label>
+      </section>
+
+      <div className={FORM_FOOTER}>
         <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>Cancel</Button>
         <Button type="submit" disabled={isBusy}>{isBusy ? 'Recording…' : 'Record Payment'}</Button>
       </div>
@@ -427,6 +443,7 @@ export function PaymentModal({
       open={open}
       onClose={onClose}
       title="Record Payment"
+      titleClassName="text-base"
       description={studentName ? `Payment for ${studentName}` : 'Capture a fee payment in INR (converted to exact paise).'}
       className="max-w-xl"
     >

@@ -17,6 +17,8 @@ export const classIdSchema = uuidSchema;
 export const listTeachersQuerySchema = paginationSchema.extend({
   search: z.string().trim().max(100).optional(),
   employmentStatus: z.enum(TEACHER_EMPLOYMENT_STATUSES).optional(),
+  qualification: z.string().trim().max(200).optional(),
+  specialization: z.string().trim().max(200).optional(),
 });
 
 export const createTeacherSchema = z

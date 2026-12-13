@@ -9,6 +9,7 @@ import {
 } from '@/modules/parents/parents.permissions';
 import { parentIdSchema, updateParentProfileSchema } from '@/modules/parents/parents.schemas';
 import {
+  deleteParentProfileService,
   getParentProfileService,
   ParentsServiceError,
   updateParentProfileService,
@@ -78,6 +79,43 @@ export async function PATCH(request, context) {
       return jsonError(error.code, error.message, { status: error.status, requestId });
     }
     return jsonError('PARENT_UPDATE_FAILED', 'Unable to update parent profile.', {
+      status: 500,
+      requestId,
+    });
+  }
+}
+
+export async function DELETE(request, context) {
+  const requestId = createRequestId(request);
+  const auth = await requireAuth(request, { requestId });
+  if (!auth.ok) return auth.response;
+
+  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+  if (csrfError) return csrfError;
+
+  const permissionError = assertCanManageParents(auth.session, requestId);
+  if (permissionError) return permissionError;
+
+  const params = await context?.params;
+  const parsedId = parentIdSchema.safeParse(params?.id);
+  if (!parsedId.success) {
+    return jsonError('VALIDATION_ERROR', 'Invalid parent profile ID.', { status: 400, requestId });
+  }
+
+  try {
+    const dbStudents = getDomainDb(auth.workerEnv, D1_BINDINGS.STUDENTS);
+    const result = await deleteParentProfileService(
+      dbStudents,
+      auth.session,
+      parsedId.data,
+      { clientIp: getClientIp(request), requestId }
+    );
+    return jsonOk(result, { requestId });
+  } catch (error) {
+    if (error instanceof ParentsServiceError) {
+      return jsonError(error.code, error.message, { status: error.status, requestId });
+    }
+    return jsonError('PARENT_DELETE_FAILED', 'Unable to delete parent profile.', {
       status: 500,
       requestId,
     });

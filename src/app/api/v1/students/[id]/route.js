@@ -11,6 +11,7 @@ import { studentIdSchema, updateStudentSchema } from '@/modules/students/student
 import {
   getStudentByIdService,
   StudentsServiceError,
+  updateStudentLifecycleService,
   updateStudentService,
 } from '@/modules/students/students.service';
 
@@ -92,5 +93,39 @@ export async function PATCH(request, context) {
       return jsonError(error.code, error.message, { status: error.status, requestId });
     }
     return jsonError('STUDENT_UPDATE_FAILED', 'Unable to update student.', { status: 500, requestId });
+  }
+}
+
+export async function DELETE(request, context) {
+  const requestId = createRequestId(request);
+  const auth = await requireAuth(request, { requestId });
+  if (!auth.ok) return auth.response;
+
+  const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
+  if (csrfError) return csrfError;
+
+  const forbidden = assertCanManageStudents(auth.session, requestId);
+  if (forbidden) return forbidden;
+
+  const params = await context?.params;
+  const parsedId = studentIdSchema.safeParse(params?.id);
+  if (!parsedId.success) {
+    return jsonError('VALIDATION_ERROR', 'Invalid student ID.', { status: 400, requestId });
+  }
+
+  const dbStudents = getDomainDb(auth.workerEnv, D1_BINDINGS.STUDENTS);
+  try {
+    const archived = await updateStudentLifecycleService(
+      dbStudents,
+      auth.session,
+      parsedId.data,
+      'LEFT'
+    );
+    return jsonOk({ id: archived.id, lifecycleStatus: archived.lifecycleStatus }, { requestId });
+  } catch (error) {
+    if (error instanceof StudentsServiceError) {
+      return jsonError(error.code, error.message, { status: error.status, requestId });
+    }
+    return jsonError('STUDENT_DELETE_FAILED', 'Unable to delete student.', { status: 500, requestId });
   }
 }

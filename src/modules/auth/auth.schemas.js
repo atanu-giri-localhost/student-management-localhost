@@ -47,3 +47,12 @@ export const studentLoginSchema = z.union([studentLoginCredentialsSchema, studen
 export const issueStudentSetupSchema = z.object({
   identityVerified: z.literal(true),
 }).strict();
+
+export const resetStudentPasswordSchema = z.object({
+  password: z
+    .string()
+    .min(6, 'Password must be at least 6 characters.')
+    .max(128, 'Password must be at most 128 characters.')
+    .optional(),
+  resetToDob: z.boolean().optional(),
+});
