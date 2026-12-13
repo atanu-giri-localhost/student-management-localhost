@@ -18,7 +18,7 @@ export const DOMAIN_D1_SPECS = Object.freeze([
   { key: 'STUDENTS', binding: D1_BINDINGS.STUDENTS, dbName: 'sms-d1-students', seedFile: './tests/fixtures/d1/02_students.sql', tables: 6 },
   { key: 'ACADEMICS', binding: D1_BINDINGS.ACADEMICS, dbName: 'sms-d1-academics', seedFile: './tests/fixtures/d1/03_academics.sql', tables: 6 },
   { key: 'ATTENDANCE', binding: D1_BINDINGS.ATTENDANCE, dbName: 'sms-d1-attendance', seedFile: './tests/fixtures/d1/04_attendance.sql', tables: 7 },
-  { key: 'PERFORMANCE', binding: D1_BINDINGS.PERFORMANCE, dbName: 'sms-d1-performance', seedFile: './tests/fixtures/d1/05_performance.sql', tables: 5 },
+  { key: 'PERFORMANCE', binding: D1_BINDINGS.PERFORMANCE, dbName: 'sms-d1-performance', seedFile: './tests/fixtures/d1/05_performance.sql', tables: 6 },
   { key: 'FINANCE', binding: D1_BINDINGS.FINANCE, dbName: 'sms-d1-finance', seedFile: './tests/fixtures/d1/06_finance.sql', tables: 12 },
   { key: 'TIMETABLE', binding: D1_BINDINGS.TIMETABLE, dbName: 'sms-d1-timetable', seedFile: './tests/fixtures/d1/07_timetable.sql', tables: 3 },
   { key: 'AUDIT', binding: D1_BINDINGS.AUDIT, dbName: 'sms-d1-audit', tables: 2 },
@@ -65,8 +65,7 @@ function computeTemplateKey({ applyMigrations, applySeeds }) {
   return hash.digest('hex').slice(0, 16);
 }
 
-function populatePersistDirFromWrangler(targetPersistDir, { applyMigrations, applySeeds }) {
-  if (!applyMigrations) return;
+function applyMigrationsToPersistDir(targetPersistDir) {
   for (const spec of DOMAIN_D1_SPECS) {
     runLocalWrangler([
       'd1',
@@ -78,18 +77,30 @@ function populatePersistDirFromWrangler(targetPersistDir, { applyMigrations, app
       '--persist-to',
       targetPersistDir,
     ]);
-    if (applySeeds && spec.seedFile) {
-      runLocalWrangler([
-        'd1',
-        'execute',
-        spec.dbName,
-        '--local',
-        '--persist-to',
-        targetPersistDir,
-        '--file',
-        spec.seedFile,
-      ]);
-    }
+  }
+}
+
+function applySeedsToPersistDir(targetPersistDir) {
+  for (const spec of DOMAIN_D1_SPECS) {
+    if (!spec.seedFile) continue;
+    runLocalWrangler([
+      'd1',
+      'execute',
+      spec.dbName,
+      '--local',
+      '--persist-to',
+      targetPersistDir,
+      '--file',
+      spec.seedFile,
+    ]);
+  }
+}
+
+function populatePersistDirFromWrangler(targetPersistDir, { applyMigrations, applySeeds }) {
+  if (!applyMigrations) return;
+  applyMigrationsToPersistDir(targetPersistDir);
+  if (applySeeds) {
+    applySeedsToPersistDir(targetPersistDir);
   }
 }
 
@@ -103,7 +114,12 @@ async function prepareCachedTemplatePersistDir({ applyMigrations, applySeeds }) 
     return cacheDir;
   }
 
-  const deadline = Date.now() + 90_000;
+  // Reuse the migrated-only template when seeding so globalSetup does not run 8 migrations twice.
+  const baseMigratedDir = applySeeds
+    ? await prepareCachedTemplatePersistDir({ applyMigrations, applySeeds: false })
+    : null;
+
+  const deadline = Date.now() + 240_000;
   let acquired = false;
   while (Date.now() < deadline) {
     if (fs.existsSync(readyMarker)) {
@@ -117,7 +133,7 @@ async function prepareCachedTemplatePersistDir({ applyMigrations, applySeeds }) 
       if (err?.code !== 'EEXIST') throw err;
       try {
         const lockStat = fs.statSync(lockDir);
-        if (Date.now() - lockStat.mtimeMs > 120_000) {
+        if (Date.now() - lockStat.mtimeMs > 300_000) {
           fs.rmSync(lockDir, { recursive: true, force: true });
           continue;
         }
@@ -136,8 +152,14 @@ async function prepareCachedTemplatePersistDir({ applyMigrations, applySeeds }) 
   try {
     if (!fs.existsSync(readyMarker)) {
       fs.rmSync(cacheDir, { recursive: true, force: true });
-      fs.mkdirSync(cacheDir, { recursive: true });
-      populatePersistDirFromWrangler(cacheDir, { applyMigrations, applySeeds });
+      if (baseMigratedDir) {
+        fs.cpSync(baseMigratedDir, cacheDir, { recursive: true });
+        fs.rmSync(readyMarker, { force: true });
+        applySeedsToPersistDir(cacheDir);
+      } else {
+        fs.mkdirSync(cacheDir, { recursive: true });
+        applyMigrationsToPersistDir(cacheDir);
+      }
       fs.writeFileSync(readyMarker, new Date().toISOString());
     }
     return cacheDir;

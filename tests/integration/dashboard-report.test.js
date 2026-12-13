@@ -73,8 +73,8 @@ describe('Complete dashboard totals and teacher roster pagination', () => {
          SELECT 'dash-enrollment-' || n, 'dash-student-' || n, ?, ?, n + 100, '2026-04-01' FROM sample`
       ).bind(ACTIVE_SESSION, CLASS_10),
       env.DB_STUDENTS.prepare(
-        `INSERT INTO enrollments (id, student_id, academic_session_id, class_id, start_date)
-         VALUES ('dash-old-enrollment', 'dash-student-1', ?, ?, '2025-04-01')`
+        `INSERT INTO enrollments (id, student_id, academic_session_id, class_id, enrollment_status, start_date, end_date)
+         VALUES ('dash-old-enrollment', 'dash-student-1', ?, ?, 'PROMOTED', '2025-04-01', '2026-03-31')`
       ).bind(PRIOR_SESSION, CLASS_10),
     ]);
     await env.DB_ATTENDANCE.batch([

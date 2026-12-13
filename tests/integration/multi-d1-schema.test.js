@@ -7,7 +7,7 @@ let ctx;
 describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
   beforeAll(async () => {
     ctx = await createMultiD1Proxy({ applyMigrations: true, applySeeds: true, fresh: true });
-  }, 120000);
+  }, 240000);
 
   afterAll(async () => {
     if (ctx) {
@@ -15,7 +15,7 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
     }
   });
 
-  it('initializes all 8 D1 databases with exact table counts (49 tables total) and enforces PRAGMA foreign_keys', async () => {
+  it('initializes all 8 D1 databases with exact table counts (50 tables total) and enforces PRAGMA foreign_keys', async () => {
     let totalTables = 0;
     for (const spec of DOMAIN_D1_SPECS) {
       const db = ctx.dbs[spec.binding];
@@ -33,7 +33,7 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
       expect(row?.count).toBe(spec.tables);
       totalTables += row?.count ?? 0;
     }
-    expect(totalTables).toBe(49);
+    expect(totalTables).toBe(50);
 
     const idMigrations = await ctx.dbs[D1_BINDINGS.IDENTITY]
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
@@ -44,6 +44,21 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
       .all();
     expect((auditMigrations.results || []).map((r) => r.name)).toContain('0002_indexes.sql');
+
+    const performanceMigrations = await ctx.dbs[D1_BINDINGS.PERFORMANCE]
+      .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
+      .all();
+    expect((performanceMigrations.results || []).map((r) => r.name)).toContain('0002_audit_outbox_and_indexes.sql');
+
+    const studentsMigrations = await ctx.dbs[D1_BINDINGS.STUDENTS]
+      .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
+      .all();
+    expect((studentsMigrations.results || []).map((r) => r.name)).toContain('0003_guards_and_indexes.sql');
+
+    const financeMigrations = await ctx.dbs[D1_BINDINGS.FINANCE]
+      .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
+      .all();
+    expect((financeMigrations.results || []).map((r) => r.name)).toContain('0004_ledger_integrity_and_indexes.sql');
 
     const settingsRow = await ctx.dbs[D1_BINDINGS.IDENTITY]
       .prepare('SELECT id, institute_name, default_due_day_of_month FROM institute_settings WHERE id = ?')

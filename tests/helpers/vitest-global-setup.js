@@ -5,5 +5,6 @@ import { prewarmMultiD1Template } from './multi-d1-proxy';
  * so parallel integration workers do not contend on cold Wrangler migrations.
  */
 export async function setup() {
+  await prewarmMultiD1Template({ applyMigrations: true, applySeeds: false });
   await prewarmMultiD1Template({ applyMigrations: true, applySeeds: true });
 }

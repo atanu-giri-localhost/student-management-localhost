@@ -47,7 +47,7 @@ const POLICY_BASELINES = [
   {
     code: 'OD-13 / OD-14',
     title: 'D1 Modularity & Backups',
-    summary: '7 domain D1 bindings with <=250 batch statement limits and daily D1 backup/Time Travel recovery targets.',
+    summary: '8 domain D1 bindings with <=250 batch statement limits and daily D1 backup/Time Travel recovery targets.',
   },
 ];
 
@@ -96,7 +96,7 @@ export default function AdminSettingsPage() {
 
     Promise.allSettled([
       apiFetch('/api/v1/admin/settings'),
-      apiFetch('/api/v1/health'),
+      apiFetch('/api/v1/health?scope=ready'),
     ]).then(([settingsRes, healthRes]) => {
       if (cancelled) return;
 
@@ -123,7 +123,7 @@ export default function AdminSettingsPage() {
       if (healthRes.status === 'fulfilled') {
         setHealth({
           ok: healthRes.value?.data?.status === 'ok',
-          bindings: healthRes.value?.data?.checkedBindings ?? 7,
+          bindings: healthRes.value?.data?.checkedBindings ?? 8,
           errorMsg: '',
         });
       } else {
