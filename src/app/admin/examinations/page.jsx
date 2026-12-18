@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -49,7 +50,11 @@ export default function AdminExaminationsPage() {
   } = useSession({ portalKey: 'admin' });
   const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
 
-  const [activeTab, setActiveTab] = useState('exams');
+  const searchParams = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() => {
+    const t = searchParams.get('tab');
+    return TABS.some((tab) => tab.id === t) ? t : 'exams';
+  });
   const { toast, showToast, clearToast } = useToastState();
 
   const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null);

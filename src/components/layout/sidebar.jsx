@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CloseIcon, LogoutIcon } from '@/components/ui/icons';
+import { CloseIcon, ChevronRightIcon, LogoutIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 /**
@@ -18,6 +18,8 @@ function SidebarContent({
   onCloseMobile,
   onLogout,
 }) {
+  const [expandedSub, setExpandedSub] = useState(null);
+
   return (
     <div
       className={cn(
@@ -56,9 +58,54 @@ function SidebarContent({
           ) : null}
           {navItems.length > 0 ? (
             navItems.map((item) => {
+              const hasSubItems = Array.isArray(item.subItems) && item.subItems.length > 0;
               const isActive =
                 activePath === item.href ||
                 (item.href !== '/' && activePath.startsWith(`${item.href}/`));
+              const isExpanded = hasSubItems && expandedSub === item.href;
+
+              if (hasSubItems) {
+                return (
+                  <div key={item.href} className="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      aria-haspopup="true"
+                      onClick={() =>
+                        setExpandedSub(isExpanded ? null : item.href)
+                      }
+                      className={cn(
+                        'flex items-center gap-2 w-full rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150',
+                        isMobile && 'min-h-[44px] touch-manipulation',
+                        isActive ? 'bg-fk-blue/10 text-fk-blue-hover' : 'text-fk-muted hover:bg-fk-canvas hover:text-fk-blue-hover'
+                      )}
+                    >
+                      {item.label}
+                      <ChevronRightIcon
+                        className={cn('h-3 w-3 shrink-0 transition-transform duration-200', isExpanded && 'rotate-90')}
+                      />
+                    </button>
+                    {isExpanded && (
+                      <div className="flex flex-col gap-0.5 ml-2 border-l border-fk-border pl-2">
+                        {item.subItems.map((sub) => (
+                          <Link
+                            key={sub.href}
+                            href={sub.href}
+                            onClick={isMobile ? onCloseMobile : undefined}
+                            className={cn(
+                              'flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+                              'text-fk-muted hover:bg-fk-canvas hover:text-fk-blue-hover'
+                            )}
+                          >
+                            {sub.label}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
               return (
                 <Link
                   key={item.href}
@@ -68,9 +115,7 @@ function SidebarContent({
                   className={cn(
                     'flex items-center rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150',
                     isMobile && 'min-h-[44px] touch-manipulation',
-                    isActive
-                      ? 'bg-fk-blue/10 text-fk-blue-hover  '
-                      : 'text-fk-muted hover:bg-fk-canvas hover:text-fk-blue-hover   '
+                    isActive ? 'bg-fk-blue/10 text-fk-blue-hover  ' : 'text-fk-muted hover:bg-fk-canvas hover:text-fk-blue-hover   '
                   )}
                 >
                   {item.label}

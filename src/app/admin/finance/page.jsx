@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -108,7 +109,11 @@ export default function AdminFinancePage() {
   const { toast, showToast, clearToast } = useToastState();
 
   const [financeSection, setFinanceSection] = useState('students');
-  const [activeTab, setActiveTab] = useState('invoices');
+  const searchParams = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() => {
+    const t = searchParams.get('tab');
+    return TABS.some((tab) => tab.id === t) ? t : 'invoices';
+  });
 
   // Shared reference lists
   const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null);
@@ -574,7 +579,7 @@ export default function AdminFinancePage() {
           <div
             role="tablist"
             aria-label="Finance management sections"
-            className="flex flex-wrap gap-2 border-b border-fk-border pb-3 "
+            className="flex flex-wrap gap-2 border-b border-fk-border pb-2 "
           >
             {TABS.map((tab) => {
               const isSelected = activeTab === tab.id;
@@ -587,8 +592,8 @@ export default function AdminFinancePage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={
                     isSelected
-                      ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white transition-colors'
-                      : 'rounded-lg border border-fk-border bg-fk-surface px-3.5 py-2 text-xs font-medium text-fk-ink transition-colors hover:border-fk-blue hover:text-fk-blue-hover     '
+                      ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white'
+                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas  '
                   }
                 >
                   {tab.label}
