@@ -8,6 +8,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
   ArrowLeftIcon,
+  InstitutionIcon,
   LockIcon,
   PortalIcon,
 } from '@/components/ui/icons';
@@ -218,8 +219,8 @@ function LoginFormContent() {
     activeSession && portal ? resolveRoleForPortal(portal.key, assignedRoles) : null;
 
   return (
-    <main className="flex min-h-screen flex-col bg-fk-canvas lg:h-screen lg:overflow-hidden ">
-      <header className="border-b border-fk-border bg-fk-surface  ">
+    <main className="flex min-h-screen flex-col bg-gradient-to-b from-cream-2/50 to-fk-canvas lg:h-screen lg:overflow-hidden">
+      <header className="border-b border-fk-border bg-fk-surface/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Brand />
           <div className="flex items-center gap-4">            <Link
@@ -236,28 +237,40 @@ function LoginFormContent() {
 
       <div className="flex flex-1 items-start justify-center px-4 py-6 lg:items-center lg:overflow-y-auto">
         <div className="w-full max-w-4xl">
-          <Card className="overflow-hidden rounded-xl border-fk-border  ">
+          <Card className="overflow-hidden rounded-[16px] border-fk-border shadow-card">
             <div className="grid lg:grid-cols-[0.92fr_1.08fr]">
-              <aside className="hidden flex-col justify-between bg-fk-blue p-8 text-white lg:flex lg:p-8">
+              <aside className="hidden flex-col justify-between border-r-2 border-gold/70 bg-navy p-8 text-white lg:flex lg:p-8">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/80">
-                    Shri Ramkrishna Bhaban
-                  </p>
-
-                  <div className="mt-6 flex items-center gap-3">
+                  <div className="flex items-center gap-3">
                     <span
-                      className={cn(
-                        'flex h-12 w-12 shrink-0 items-center justify-center rounded-lg',
-                        portal?.accent?.accentIcon ?? 'bg-fk-surface/10 text-white'
-                      )}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy text-gold-2 ring-1 ring-gold/40"
+                      style={{ '--lbg': 'var(--navy)' }}
                     >
+                      <InstitutionIcon className="h-6 w-6" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-serif text-base font-bold leading-tight text-white">
+                        Shri Ramkrishna Bhaban
+                      </p>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-white/75">
+                        <span
+                          aria-hidden="true"
+                          className="h-0.5 w-4 shrink-0 rounded-full bg-gold"
+                        />
+                        <span>Coaching Centre &amp; Mess</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-8 flex items-center gap-3">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-gold-2 ring-1 ring-gold/30">
                       <PortalIcon name={portal?.icon ?? 'admin'} className="h-5 w-5" />
                     </span>
                     <div className="min-h-[40px]">
-                      <p className="text-xs text-white/80">
+                      <p className="text-xs text-white/75">
                         {portal ? `${portal.label} portal` : 'Secure portal access'}
                       </p>
-                      <h2 className="mt-1 text-lg font-semibold">
+                      <h2 className="mt-0.5 font-serif text-xl font-bold tracking-tight text-white">
                         {portal ? `${portal.title} sign in` : 'Sign in to your portal'}
                       </h2>
                     </div>
@@ -269,8 +282,8 @@ function LoginFormContent() {
                       : 'Sign in once to see attendance, fees, and results. A 6-digit code is sent to your registered WhatsApp number.'}
                   </p>
 
-                  <div className="mt-8 flex items-center gap-2 border-t border-white/20 pt-4 text-xs text-white/80">
-                    <LockIcon className="h-4 w-4" />
+                  <div className="mt-8 flex items-center gap-2 border-t border-gold/30 pt-4 text-xs text-white/80">
+                    <LockIcon className="h-4 w-4 shrink-0 text-gold-2" />
                     {isStudentPortal ? 'Roll Number & Password sign in.' : 'WhatsApp OTP. No password required.'}
                   </div>
                 </div>
@@ -283,8 +296,8 @@ function LoginFormContent() {
                       className={cn(
                         'rounded-xl border p-3.5 text-sm',
                         portal && !matchedPortalRole
-                          ? 'border-fk-gold bg-fk-gold/10 text-fk-gold   '
-                          : 'border-fk-blue bg-fk-blue/10 text-fk-ink   '
+                          ? 'border-fk-gold bg-fk-gold/15 text-gold-text'
+                          : 'border-fk-blue bg-fk-blue/10 text-fk-ink'
                       )}
                     >
                       {portal ? (
@@ -373,13 +386,13 @@ function LoginFormContent() {
 
                   <div>
                     <div className="min-h-[96px]">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-fk-blue ">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-gold-text">
                         {portal ? `${portal.label} portal` : 'Portal sign in'}
                       </p>
-                      <h1 className="mt-2 text-2xl font-bold tracking-tight text-fk-ink ">
+                      <h1 className="mt-2 font-serif text-2xl font-bold tracking-tight text-navy sm:text-[1.75rem]">
                         {portal ? `Sign in as ${portal.title}` : 'Sign in to your portal'}
                       </h1>
-                      <p className="mt-2 text-sm leading-6 text-fk-muted ">
+                      <p className="mt-2 text-sm leading-6 text-fk-muted">
                         {isStudentPortal
                           ? 'Select your class and enter your roll number and password.'
                           : portal
@@ -459,7 +472,7 @@ function LoginFormContent() {
                             {settingUp ? <p className="text-xs text-fk-muted">Use at least 12 characters.</p> : null}
                           </div>
 
-                          <Button type="submit" disabled={submitting || !classId} className="w-full">
+                          <Button type="submit" variant="cta" disabled={submitting || !classId} className="w-full">
                             {submitting ? 'Please wait…' : settingUp ? 'Set Password and Sign In' : 'Sign in as Student'}
                           </Button>
                           <Button type="button" variant="ghost" disabled={submitting} className="w-full" onClick={() => {
@@ -478,7 +491,7 @@ function LoginFormContent() {
                               WhatsApp number
                             </Label>
                             <div className="flex items-center gap-2">
-                              <span className="inline-flex h-10 shrink-0 items-center rounded-lg border border-fk-border bg-fk-canvas px-3 text-sm font-medium text-fk-muted   ">
+                              <span className="inline-flex h-10 shrink-0 items-center rounded-lg border border-input-border bg-input-bg px-3 text-sm font-medium text-fk-ink">
                                 +91
                               </span>
                               <div className="min-w-0 flex-1">
@@ -501,7 +514,7 @@ function LoginFormContent() {
                             </p>
                           </div>
 
-                          <Button type="submit" disabled={submitting} className="w-full">
+                          <Button type="submit" variant="cta" disabled={submitting} className="w-full">
                             {submitting ? 'Sending OTP...' : 'Send WhatsApp OTP'}
                           </Button>
                         </>

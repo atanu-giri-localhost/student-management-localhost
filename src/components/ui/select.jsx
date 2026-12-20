@@ -14,12 +14,12 @@ export function Select({ className, hasError = false, children, ...props }) {
     <select
       aria-invalid={hasError ? 'true' : undefined}
       className={cn(
-        'flex h-10 w-full rounded-lg border bg-fk-surface px-3 py-2 text-sm text-fk-ink transition-colors  ',
+        'flex h-10 w-full rounded-lg border bg-input-bg px-3 py-2 text-sm text-fk-ink transition-colors',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1',
-        'disabled:cursor-not-allowed disabled:bg-fk-canvas disabled:opacity-60 ',
+        'disabled:cursor-not-allowed disabled:bg-fk-canvas disabled:opacity-60',
         hasError
           ? 'border-fk-danger focus-visible:ring-fk-danger'
-          : 'border-fk-border hover:border-fk-border focus-visible:border-fk-blue focus-visible:ring-fk-blue  ',
+          : 'border-input-border hover:border-fk-gold/70 focus-visible:border-fk-gold focus-visible:ring-fk-gold/30',
         className
       )}
       {...props}

@@ -136,7 +136,7 @@ export default function AdminDashboardPage() {
     labels: ['Covered by payments', 'Outstanding'],
     datasets: [{
       data: [finance?.appliedPaise ?? 0, finance?.outstandingPaise ?? 0],
-      backgroundColor: ['#388E3C', '#FF6161'],
+      backgroundColor: ['#15803d', '#b91c1c'],
       borderWidth: 0,
     }],
   }), [finance]);
@@ -144,7 +144,7 @@ export default function AdminDashboardPage() {
     labels: ['Present', 'Absent', 'Late', 'Leave'],
     datasets: [{
       data: [attendance?.PRESENT ?? 0, attendance?.ABSENT ?? 0, attendance?.LATE ?? 0, attendance?.LEAVE ?? 0],
-      backgroundColor: ['#388E3C', '#FF6161', '#FFC200', '#2874F0'],
+      backgroundColor: ['#15803d', '#b91c1c', '#e0a31c', '#0f2547'],
       borderWidth: 0,
     }],
   }), [attendance]);
@@ -153,7 +153,7 @@ export default function AdminDashboardPage() {
     datasets: [{
       label: 'Posted payments',
       data: collection?.months.map(({ amountPaise }) => amountPaise) ?? [],
-      backgroundColor: '#2874F0',
+      backgroundColor: '#0f2547',
       borderRadius: 6,
       maxBarThickness: 28,
     }],

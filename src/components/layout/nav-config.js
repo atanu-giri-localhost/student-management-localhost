@@ -3,18 +3,72 @@
  * Note: UI navigation is never an authorization boundary; server RBAC enforces all routes.
  */
 
+const ACADEMICS_NAV_ITEM = {
+  label: 'Academics',
+  href: '/admin/academics',
+  children: [
+    { label: 'Academic Sessions', href: '/admin/academics?tab=sessions' },
+    { label: 'Classes', href: '/admin/academics?tab=classes' },
+    { label: 'Subjects', href: '/admin/academics?tab=subjects' },
+    { label: 'Class Subjects & Teachers', href: '/admin/academics?tab=curriculum' },
+  ],
+};
+
+const ATTENDANCE_NAV_ITEM = {
+  label: 'Attendance',
+  href: '/admin/attendance',
+  children: [
+    { label: 'Daily Registers', href: '/admin/attendance?tab=daily' },
+    { label: 'Period Registers', href: '/admin/attendance?tab=period' },
+    { label: 'Attendance Summary', href: '/admin/attendance?tab=summary' },
+    { label: 'Audit Corrections', href: '/admin/attendance?tab=corrections' },
+    { label: 'Teacher Attendance', href: '/admin/teacher-attendance' },
+  ],
+};
+
+const EXAMINATIONS_NAV_ITEM = {
+  label: 'Examinations',
+  href: '/admin/examinations',
+  children: [
+    { label: 'Examinations', href: '/admin/examinations?tab=exams' },
+    { label: 'Subjects & Marks', href: '/admin/examinations?tab=marks' },
+    { label: 'Results & Report Cards', href: '/admin/examinations?tab=results' },
+    { label: 'Grading & Daily Perf', href: '/admin/examinations?tab=scales' },
+  ],
+};
+
+const TIMETABLE_NAV_ITEM = {
+  label: 'Timetable',
+  href: '/admin/timetable',
+  children: [
+    { label: 'Weekly Matrix', href: '/admin/timetable?tab=matrix' },
+    { label: 'Rooms Catalog', href: '/admin/timetable?tab=rooms' },
+    { label: 'Academic Calendar', href: '/admin/timetable?tab=calendar' },
+  ],
+};
+
+const FINANCE_NAV_ITEM = {
+  label: 'Finance & Mess Fees',
+  href: '/admin/finance',
+  children: [
+    { label: 'Student Fees', href: '/admin/finance?tab=invoices' },
+    { label: 'Payments', href: '/admin/finance?tab=payments' },
+    { label: 'Fee Rates', href: '/admin/finance?tab=setup' },
+    { label: 'Teacher Salaries', href: '/admin/finance?tab=teachers' },
+  ],
+};
+
 export const ROLE_PORTAL_NAVIGATION = {
   SUPER_ADMIN: [
     { label: 'Dashboard', href: '/admin/dashboard' },
     { label: 'Students', href: '/admin/students' },
     { label: 'Parents', href: '/admin/parents' },
     { label: 'Teachers', href: '/admin/teachers' },
-    { label: 'Academics', href: '/admin/academics' },
-    { label: 'Attendance', href: '/admin/attendance' },
-    { label: 'Teacher Attendance', href: '/admin/teacher-attendance' },
-    { label: 'Examinations', href: '/admin/examinations' },
-    { label: 'Timetable', href: '/admin/timetable' },
-    { label: 'Finance & Mess Fees', href: '/admin/finance' },
+    ACADEMICS_NAV_ITEM,
+    ATTENDANCE_NAV_ITEM,
+    EXAMINATIONS_NAV_ITEM,
+    TIMETABLE_NAV_ITEM,
+    FINANCE_NAV_ITEM,
     { label: 'Reports', href: '/admin/reports' },
     { label: 'Users & Admins', href: '/admin/users' },
     { label: 'Settings', href: '/admin/settings' },
@@ -24,12 +78,11 @@ export const ROLE_PORTAL_NAVIGATION = {
     { label: 'Students', href: '/admin/students' },
     { label: 'Parents', href: '/admin/parents' },
     { label: 'Teachers', href: '/admin/teachers' },
-    { label: 'Academics', href: '/admin/academics' },
-    { label: 'Attendance', href: '/admin/attendance' },
-    { label: 'Teacher Attendance', href: '/admin/teacher-attendance' },
-    { label: 'Examinations', href: '/admin/examinations' },
-    { label: 'Timetable', href: '/admin/timetable' },
-    { label: 'Finance & Mess Fees', href: '/admin/finance' },
+    ACADEMICS_NAV_ITEM,
+    ATTENDANCE_NAV_ITEM,
+    EXAMINATIONS_NAV_ITEM,
+    TIMETABLE_NAV_ITEM,
+    FINANCE_NAV_ITEM,
     { label: 'Reports', href: '/admin/reports' },
     { label: 'Settings', href: '/admin/settings' },
   ],
@@ -66,13 +119,15 @@ export const ROLE_PORTAL_NAVIGATION = {
  * Return navigation items for a given role name.
  *
  * @param {string | null | undefined} roleName
- * @returns {{ label: string, href: string }[]}
+ * @returns {{ label: string, href: string, children?: { label: string, href: string }[] }[]}
  */
 export function getNavItemsForRole(roleName) {
   if (!roleName || typeof roleName !== 'string') {
     return [];
   }
-  return ROLE_PORTAL_NAVIGATION[roleName] ?? [];
+  return Object.hasOwn(ROLE_PORTAL_NAVIGATION, roleName)
+    ? ROLE_PORTAL_NAVIGATION[roleName]
+    : [];
 }
 
 /**
@@ -134,10 +189,34 @@ export const MOBILE_LABEL_BY_HREF = {
 };
 
 /**
+ * Collect unique non-query child base paths that differ from the parent item href.
+ *
+ * @param {{ href: string, children?: { href: string }[] }} item
+ * @returns {string[]}
+ */
+function deriveMatchHrefs(item) {
+  if (!Array.isArray(item.children) || item.children.length === 0) {
+    return [];
+  }
+  const seen = new Set();
+  const matchHrefs = [];
+  for (const child of item.children) {
+    const baseHref = String(child?.href || '').split('?')[0];
+    if (!baseHref || baseHref === item.href || seen.has(baseHref)) {
+      continue;
+    }
+    seen.add(baseHref);
+    matchHrefs.push(baseHref);
+  }
+  return matchHrefs;
+}
+
+/**
  * Return Top-5 mobile bottom navigation items for a role in strict configured order.
+ * Includes optional `matchHrefs` for grouped items whose children live on distinct base paths.
  *
  * @param {string | null | undefined} roleName
- * @returns {{ label: string, mobileLabel: string, href: string }[]}
+ * @returns {{ label: string, mobileLabel: string, href: string, matchHrefs?: string[] }[]}
  */
 export function getBottomNavItemsForRole(roleName) {
   if (!roleName || typeof roleName !== 'string') {
@@ -154,18 +233,22 @@ export function getBottomNavItemsForRole(roleName) {
   return bottomHrefs
     .map((href) => itemByHref.get(href))
     .filter(Boolean)
-    .map((item) => ({
-      label: item.label,
-      mobileLabel: MOBILE_LABEL_BY_HREF[item.href] ?? item.label,
-      href: item.href,
-    }));
+    .map((item) => {
+      const matchHrefs = deriveMatchHrefs(item);
+      return {
+        label: item.label,
+        mobileLabel: MOBILE_LABEL_BY_HREF[item.href] ?? item.label,
+        href: item.href,
+        ...(matchHrefs.length > 0 ? { matchHrefs } : {}),
+      };
+    });
 }
 
 /**
  * Return secondary mobile drawer navigation items (zero overlap with bottom nav).
  *
  * @param {string | null | undefined} roleName
- * @returns {{ label: string, href: string }[]}
+ * @returns {{ label: string, href: string, children?: { label: string, href: string }[] }[]}
  */
 export function getMobileDrawerItemsForRole(roleName) {
   const roleItems = getNavItemsForRole(roleName);
@@ -177,5 +260,11 @@ export function getMobileDrawerItemsForRole(roleName) {
     : new Set();
   return roleItems
     .filter((item) => !bottomHrefs.has(item.href))
-    .map((item) => ({ label: item.label, href: item.href }));
+    .map((item) => ({
+      label: item.label,
+      href: item.href,
+      ...(Array.isArray(item.children) && item.children.length > 0
+        ? { children: item.children.map((c) => ({ ...c })) }
+        : {}),
+    }));
 }

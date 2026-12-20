@@ -365,7 +365,7 @@ export default function TeacherPerformancePage() {
 
             {saveError ? <ErrorBanner title="Could not save remarks" message={saveError} /> : null}
             {saveSuccess ? (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900">
+              <div className="rounded-lg border border-fk-green/30 bg-fk-green/10 px-3.5 py-2.5 text-sm text-fk-green">
                 {saveSuccess}
               </div>
             ) : null}

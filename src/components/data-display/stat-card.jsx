@@ -15,7 +15,7 @@ export function StatCard({ title, value, subtitle, className }) {
   return (
     <div
       className={cn(
-        'rounded-xl border border-fk-border bg-fk-surface p-2.5 transition-colors hover:border-fk-blue sm:p-4   ',
+        'rounded-[16px] border border-fk-border bg-fk-surface p-2.5 shadow-card transition-colors hover:border-fk-blue sm:p-4',
         className
       )}
     >

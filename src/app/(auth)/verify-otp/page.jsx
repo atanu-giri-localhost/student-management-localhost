@@ -175,8 +175,8 @@ function VerifyOtpContent() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col bg-fk-canvas ">
-      <header className="border-b border-fk-border bg-fk-surface  ">
+    <main className="flex min-h-screen flex-col bg-gradient-to-b from-cream-2/50 to-fk-canvas">
+      <header className="border-b border-fk-border bg-fk-surface/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:gap-4 sm:px-6">
           <Brand className="min-w-0 flex-1" />
           <div className="flex shrink-0 items-center gap-1 sm:gap-4">
@@ -191,22 +191,22 @@ function VerifyOtpContent() {
 
       <div className="flex flex-1 items-start justify-center px-4 py-8 sm:py-12 lg:items-center">
         <div className="w-full max-w-md">
-          <Card className="rounded-xl border-fk-border  ">
+          <Card className="rounded-[16px] border-fk-border shadow-card">
             <CardHeader className="px-6 py-6 sm:px-8">
               <div className="flex items-center gap-3">
                 <span
                   className={cn(
-                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
+                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
                     portal?.accent?.icon ?? 'bg-fk-blue/10 text-fk-blue'
                   )}
                 >
                   <PortalIcon name={portal?.icon ?? 'admin'} className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-fk-muted ">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-gold-text">
                     {portal ? `${portal.label} portal` : 'Account verification'}
                   </p>
-                  <CardTitle className="mt-0.5 text-xl sm:text-2xl">Enter WhatsApp OTP</CardTitle>
+                  <CardTitle className="mt-0.5 font-serif text-xl font-bold text-navy sm:text-2xl">Enter WhatsApp OTP</CardTitle>
                 </div>
               </div>
               <CardDescription className="mt-3 text-sm">
@@ -267,13 +267,13 @@ function VerifyOtpContent() {
                         value={digit}
                         onChange={(event) => handleDigitChange(index, event.target.value)}
                         onKeyDown={(event) => handleKeyDown(index, event)}
-                        className="h-12 w-full rounded-lg border border-fk-border bg-fk-surface text-center text-lg font-semibold text-fk-ink transition-all focus-visible:border-fk-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue focus-visible:ring-offset-1 sm:h-14 sm:text-xl   "
+                        className="h-12 w-full rounded-lg border border-input-border bg-input-bg text-center text-lg font-semibold text-navy transition-all focus-visible:border-fk-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-1 sm:h-14 sm:text-xl"
                       />
                     ))}
                   </div>
                 </fieldset>
 
-                <Button type="submit" disabled={verifying} className="w-full">
+                <Button type="submit" variant="cta" disabled={verifying} className="w-full">
                   {verifying ? 'Verifying...' : 'Verify and sign in'}
                 </Button>
               </form>

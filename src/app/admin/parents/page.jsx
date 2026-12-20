@@ -107,7 +107,7 @@ function RegisterParentDialog({ open, onClose, onCreated }) {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pphone" required>Phone (login)</Label>
-              <Input id="pphone" value={form.phone} onChange={(e) => set('phone', e.target.value)} required placeholder="10-digit mobile or +91â€¦" />
+              <Input id="pphone" value={form.phone} onChange={(e) => set('phone', e.target.value)} required placeholder="10-digit mobile or +91…" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pemail">Email</Label>
@@ -122,7 +122,7 @@ function RegisterParentDialog({ open, onClose, onCreated }) {
 
         <div className={FORM_FOOTER}>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={loading}>{loading ? 'Registeringâ€¦' : 'Register Parent'}</Button>
+          <Button type="submit" disabled={loading}>{loading ? 'Registering…' : 'Register Parent'}</Button>
         </div>
       </form>
     </Dialog>
@@ -191,7 +191,7 @@ export default function AdminParentsPage() {
             <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
               <div className="min-w-0">
                 <CardTitle>Parent Directory</CardTitle>
-                <CardDescription>Guardian accounts. Inspect or manage linked students and verification status.</CardDescription>
+                <CardDescription className="text-xs sm:text-sm">Guardian accounts. Inspect or manage linked students and verification status.</CardDescription>
               </div>
               {isSuperAdmin ? (
                 <span className="hidden lg:inline-flex">
@@ -202,7 +202,7 @@ export default function AdminParentsPage() {
             <ListControls
               searchInput={list.searchInput}
               onSearchChange={list.setSearchInput}
-              searchPlaceholder="Search by name or phoneâ€¦"
+              searchPlaceholder="Search by name or phone…"
               page={list.page}
               totalPages={list.totalPages}
               total={list.total}
@@ -248,7 +248,7 @@ export default function AdminParentsPage() {
                             </Link>
                           </TableCell>
                           <TableCell className="font-mono text-xs text-fk-muted ">{p.phoneNormalized}</TableCell>
-                          <TableCell>{p.email || 'â€”'}</TableCell>
+                          <TableCell>{p.email || '—'}</TableCell>
                           <TableCell>{p.relationshipType}</TableCell>
                           <TableCell className="text-xs text-fk-muted  tabular-nums">
                             {typeof childCount === 'number' ? `${childCount} linked` : 'View'}

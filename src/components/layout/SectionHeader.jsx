@@ -16,16 +16,16 @@ export function SectionHeader({ title, description, action, className }) {
   return (
     <div
       className={cn(
-        'flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4 border-b border-fk-border  pb-4 mb-6 lg:mb-0 lg:border-b-0 lg:pb-0',
+        'hidden lg:flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4 border-b border-fk-border pb-4 mb-6 lg:mb-0 lg:border-b-0 lg:pb-0',
         className,
       )}
     >
       <div>
-        <h2 className="text-lg font-semibold text-fk-ink  tracking-tight">
+        <h2 className="font-serif text-xl font-bold tracking-tight text-navy">
           {title}
         </h2>
         {description ? (
-          <p className="mt-1 text-sm text-fk-muted  lg:max-w-2xl">{description}</p>
+          <p className="mt-1 max-w-2xl text-sm text-fk-muted">{description}</p>
         ) : null}
       </div>
       {action ? <div className="mt-4 sm:mt-0">{action}</div> : null}

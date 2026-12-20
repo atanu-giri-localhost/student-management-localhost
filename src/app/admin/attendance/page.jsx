@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { DailyRegister } from '@/components/attendance/daily-register';
 import { PeriodRegister } from '@/components/attendance/period-register';
 import { EmptyState } from '@/components/data-display/empty-state';
@@ -34,6 +36,8 @@ const TABS = [
   { id: 'corrections', label: 'Audit Corrections' },
 ];
 
+const VALID_TABS = new Set(['daily', 'period', 'summary', 'corrections']);
+
 const STATUS_BADGE_VARIANT = {
   PRESENT: 'success',
   ABSENT: 'danger',
@@ -64,7 +68,7 @@ function buildRosterStudents(enrollments, students) {
     });
 }
 
-export default function AdminAttendancePage() {
+function AdminAttendanceContent() {
   const {
     sessionData,
     loading: sessionLoading,
@@ -76,7 +80,10 @@ export default function AdminAttendancePage() {
   } = useSession({ portalKey: 'admin' });
   const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
 
-  const [activeTab, setActiveTab] = useState('daily');
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawTab = searchParams?.get('tab');
+  const activeTab = rawTab && VALID_TABS.has(rawTab) ? rawTab : 'daily';
   const { toast, showToast, clearToast } = useToastState();
 
   const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null);
@@ -87,26 +94,45 @@ export default function AdminAttendancePage() {
     sessions.data.find((s) => s.isActive)?.id || sessions.data[0]?.id || '';
 
   // Tab 1: Daily Registers state
-  const [dailySessionId, setDailySessionId] = useState('');
+  const [dailySessionId, setDailySessionId] = useState(null);
   const [dailyClassFilter, setDailyClassFilter] = useState('');
   const [dailyFromDate, setDailyFromDate] = useState('');
   const [dailyToDate, setDailyToDate] = useState('');
   const [dailyLockFilter, setDailyLockFilter] = useState('');
 
-  const effectiveDailySessionId = dailySessionId || defaultSessionId;
+  const effectiveDailySessionId = dailySessionId === null ? defaultSessionId : dailySessionId;
+  const dailyDateError =
+    dailyFromDate && dailyToDate && dailyToDate < dailyFromDate
+      ? 'To date must be on or after From date.'
+      : '';
+  const dailyActiveFilterCount =
+    (dailySessionId !== null && dailySessionId !== defaultSessionId ? 1 : 0) +
+    (dailyClassFilter ? 1 : 0) +
+    (dailyFromDate ? 1 : 0) +
+    (dailyToDate ? 1 : 0) +
+    (dailyLockFilter ? 1 : 0);
+
+  const clearDailyFilters = () => {
+    setDailySessionId(null);
+    setDailyClassFilter('');
+    setDailyFromDate('');
+    setDailyToDate('');
+    setDailyLockFilter('');
+  };
+
   const dailyFilters = useMemo(
     () => ({
       academicSessionId: effectiveDailySessionId,
       classId: dailyClassFilter,
       fromDate: dailyFromDate,
-      toDate: dailyToDate && (!dailyFromDate || dailyToDate >= dailyFromDate) ? dailyToDate : '',
+      toDate: !dailyDateError ? dailyToDate : '',
       isLocked: dailyLockFilter,
     }),
-    [effectiveDailySessionId, dailyClassFilter, dailyFromDate, dailyToDate, dailyLockFilter]
+    [effectiveDailySessionId, dailyClassFilter, dailyFromDate, dailyToDate, dailyDateError, dailyLockFilter]
   );
 
   const dailyRegisters = usePaginatedList(
-    isAuthorized ? '/api/v1/attendance/daily/registers' : null,
+    isAuthorized && !dailyDateError ? '/api/v1/attendance/daily/registers' : null,
     { pageSize: 25, filters: dailyFilters }
   );
 
@@ -117,28 +143,49 @@ export default function AdminAttendancePage() {
   const [dailyLockBusyId, setDailyLockBusyId] = useState('');
 
   // Tab 2: Period Registers state
-  const [periodSessionId, setPeriodSessionId] = useState('');
+  const [periodSessionId, setPeriodSessionId] = useState(null);
   const [periodClassFilter, setPeriodClassFilter] = useState('');
   const [periodSubjectFilter, setPeriodSubjectFilter] = useState('');
   const [periodFromDate, setPeriodFromDate] = useState('');
   const [periodToDate, setPeriodToDate] = useState('');
   const [periodLockFilter, setPeriodLockFilter] = useState('');
 
-  const effectivePeriodSessionId = periodSessionId || defaultSessionId;
+  const effectivePeriodSessionId = periodSessionId === null ? defaultSessionId : periodSessionId;
+  const periodDateError =
+    periodFromDate && periodToDate && periodToDate < periodFromDate
+      ? 'To date must be on or after From date.'
+      : '';
+  const periodActiveFilterCount =
+    (periodSessionId !== null && periodSessionId !== defaultSessionId ? 1 : 0) +
+    (periodClassFilter ? 1 : 0) +
+    (periodSubjectFilter ? 1 : 0) +
+    (periodFromDate ? 1 : 0) +
+    (periodToDate ? 1 : 0) +
+    (periodLockFilter ? 1 : 0);
+
+  const clearPeriodFilters = () => {
+    setPeriodSessionId(null);
+    setPeriodClassFilter('');
+    setPeriodSubjectFilter('');
+    setPeriodFromDate('');
+    setPeriodToDate('');
+    setPeriodLockFilter('');
+  };
+
   const periodFilters = useMemo(
     () => ({
       academicSessionId: effectivePeriodSessionId,
       classId: periodClassFilter,
       subjectId: periodSubjectFilter,
       fromDate: periodFromDate,
-      toDate: periodToDate && (!periodFromDate || periodToDate >= periodFromDate) ? periodToDate : '',
+      toDate: !periodDateError ? periodToDate : '',
       isLocked: periodLockFilter,
     }),
-    [effectivePeriodSessionId, periodClassFilter, periodSubjectFilter, periodFromDate, periodToDate, periodLockFilter]
+    [effectivePeriodSessionId, periodClassFilter, periodSubjectFilter, periodFromDate, periodToDate, periodDateError, periodLockFilter]
   );
 
   const periodRegisters = usePaginatedList(
-    isAuthorized ? '/api/v1/attendance/period/registers' : null,
+    isAuthorized && !periodDateError ? '/api/v1/attendance/period/registers' : null,
     { pageSize: 25, filters: periodFilters }
   );
 
@@ -199,6 +246,22 @@ export default function AdminAttendancePage() {
     summaryFromDate && summaryToDate && summaryToDate < summaryFromDate
       ? 'To date must be on or after From date.'
       : '';
+  const summaryActiveFilterCount =
+    (summarySessionId && summarySessionId !== defaultSessionId ? 1 : 0) +
+    (summaryRegisterType !== 'DAILY' ? 1 : 0) +
+    (summaryClassId ? 1 : 0) +
+    (summaryRegisterType === 'PERIOD' && summarySubjectId ? 1 : 0) +
+    (summaryFromDate ? 1 : 0) +
+    (summaryToDate ? 1 : 0);
+
+  const clearSummaryFilters = () => {
+    setSummarySessionId('');
+    setSummaryRegisterType('DAILY');
+    setSummaryClassId('');
+    setSummarySubjectId('');
+    setSummaryFromDate('');
+    setSummaryToDate('');
+  };
 
   const summaryFilters = useMemo(
     () => ({
@@ -470,7 +533,7 @@ export default function AdminAttendancePage() {
       roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle="Attendance"
-      activePath="/admin/attendance"
+      activePath={`/admin/attendance?tab=${activeTab}`}
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
@@ -491,27 +554,35 @@ export default function AdminAttendancePage() {
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 " role="tablist" aria-label="Attendance workspace tabs">
+          <nav
+            aria-label="Attendance workspace navigation"
+            className="flex flex-wrap gap-2 border-b border-fk-border pb-2 lg:hidden"
+          >
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTab(tab.id)}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => router.push(`/admin/attendance?tab=${tab.id}`)}
                   className={
                     active
                       ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white'
-                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas  '
+                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas'
                   }
                 >
                   {tab.label}
                 </button>
               );
             })}
-          </div>
+            <Link
+              href="/admin/teacher-attendance"
+              className="rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas"
+            >
+              Teacher Attendance
+            </Link>
+          </nav>
 
           {/* TAB 1: DAILY REGISTERS */}
           {activeTab === 'daily' ? (
@@ -520,12 +591,12 @@ export default function AdminAttendancePage() {
                 <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
                   <div className="min-w-0">
                     <CardTitle>Daily Institutional Registers</CardTitle>
-                    <CardDescription className="text-xs sm:text-sm">Official attendance registers used for student attendance percentage (`OD-08`).</CardDescription>
+                    <CardDescription className="text-xs sm:text-sm">Official attendance registers used for student attendance percentage (OD-08).</CardDescription>
                   </div>
                   <Button
                     size="sm"
                     className="shrink-0"
-                    disabled={!effectiveDailySessionId || classes.data.length === 0}
+                    disabled={!defaultSessionId || classes.data.length === 0}
                     onClick={() => setCreateDailyOpen(true)}
                   >
                     + Create Daily Register
@@ -533,11 +604,11 @@ export default function AdminAttendancePage() {
                 </CardHeader>
                 <ListControls
                   filters={
-                    <div className="flex flex-wrap items-center gap-2">
+                    <>
                       <Select
                         value={effectiveDailySessionId}
                         onChange={(e) => setDailySessionId(e.target.value)}
-                        className="h-9 w-40"
+                        className="h-9 w-full sm:w-44"
                         aria-label="Filter daily registers by session"
                       >
                         <option value="">All sessions</option>
@@ -548,7 +619,7 @@ export default function AdminAttendancePage() {
                       <Select
                         value={dailyClassFilter}
                         onChange={(e) => setDailyClassFilter(e.target.value)}
-                        className="h-9 w-44"
+                        className="h-9 w-full sm:w-44"
                         aria-label="Filter daily registers by class"
                       >
                         <option value="">All classes</option>
@@ -556,42 +627,44 @@ export default function AdminAttendancePage() {
                           <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
                         ))}
                       </Select>
-                      <Input
-                        type="date"
-                        value={dailyFromDate}
-                        onChange={(e) => setDailyFromDate(e.target.value)}
-                        aria-label="From date"
-                        className="h-9 w-36"
-                      />
-                      <Input
-                        type="date"
-                        value={dailyToDate}
-                        onChange={(e) => setDailyToDate(e.target.value)}
-                        aria-label="To date"
-                        className="h-9 w-36"
-                      />
                       <Select
                         value={dailyLockFilter}
                         onChange={(e) => setDailyLockFilter(e.target.value)}
-                        className="h-9 w-32"
+                        className="h-9 w-full sm:w-36"
                         aria-label="Filter by lock status"
                       >
                         <option value="">All locks</option>
                         <option value="false">Open</option>
                         <option value="true">Locked</option>
                       </Select>
-                    </div>
+                      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                        <Input
+                          type="date"
+                          value={dailyFromDate}
+                          onChange={(e) => setDailyFromDate(e.target.value)}
+                          placeholder="From date"
+                          aria-label="From date"
+                          className="h-9 w-full sm:w-40"
+                        />
+                        <Input
+                          type="date"
+                          value={dailyToDate}
+                          onChange={(e) => setDailyToDate(e.target.value)}
+                          placeholder="To date"
+                          aria-label="To date"
+                          className="h-9 w-full sm:w-40"
+                        />
+                      </div>
+                    </>
                   }
-                  page={dailyRegisters.page}
-                  totalPages={dailyRegisters.totalPages}
-                  total={dailyRegisters.total}
-                  pageSize={dailyRegisters.pageSize}
-                  onPageChange={dailyRegisters.setPage}
-                  loading={dailyRegisters.loading}
+                  activeFilterCount={dailyActiveFilterCount}
+                  onClearFilters={clearDailyFilters}
                   showPagination={false}
                 />
                 <CardContent className="p-0">
-                  {dailyRegisters.loading ? (
+                  {dailyDateError ? (
+                    <div className="p-4"><ErrorBanner title="Invalid date range" message={dailyDateError} /></div>
+                  ) : dailyRegisters.loading ? (
                     <div className="p-4"><LoadingSkeleton rows={4} /></div>
                   ) : dailyRegisters.errorMsg ? (
                     <div className="p-4"><ErrorBanner title="Could not load daily registers" message={dailyRegisters.errorMsg} onRetry={dailyRegisters.reload} /></div>
@@ -644,7 +717,7 @@ export default function AdminAttendancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+              <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
                 <ListPagination
                   page={dailyRegisters.page}
                   totalPages={dailyRegisters.totalPages}
@@ -688,7 +761,7 @@ export default function AdminAttendancePage() {
                   </CardHeader>
                   <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4 lg:space-y-6">
                     {activeDailyRegister.isLocked ? (
-                      <div className="rounded-lg border border-fk-gold bg-fk-gold/10 px-3 py-2 text-xs text-fk-gold lg:px-4 lg:py-3   ">
+                      <div className="rounded-lg border border-fk-gold bg-fk-gold/10 px-3 py-2 text-xs text-gold-text lg:px-4 lg:py-3   ">
                         Register is locked. Direct roll call edits are disabled — use <strong>Audit Corrections</strong> or click <strong>Unlock Register</strong>.
                       </div>
                     ) : null}
@@ -758,7 +831,7 @@ export default function AdminAttendancePage() {
                   <Button
                     size="sm"
                     className="shrink-0"
-                    disabled={!effectivePeriodSessionId || classes.data.length === 0 || subjects.data.length === 0}
+                    disabled={!defaultSessionId || classes.data.length === 0 || subjects.data.length === 0}
                     onClick={() => setCreatePeriodOpen(true)}
                   >
                     + Create Period Register
@@ -766,11 +839,11 @@ export default function AdminAttendancePage() {
                 </CardHeader>
                 <ListControls
                   filters={
-                    <div className="flex flex-wrap items-center gap-2">
+                    <>
                       <Select
                         value={effectivePeriodSessionId}
                         onChange={(e) => setPeriodSessionId(e.target.value)}
-                        className="h-9 w-40"
+                        className="h-9 w-full sm:w-44"
                         aria-label="Filter period registers by session"
                       >
                         <option value="">All sessions</option>
@@ -781,7 +854,7 @@ export default function AdminAttendancePage() {
                       <Select
                         value={periodClassFilter}
                         onChange={(e) => setPeriodClassFilter(e.target.value)}
-                        className="h-9 w-40"
+                        className="h-9 w-full sm:w-44"
                         aria-label="Filter period registers by class"
                       >
                         <option value="">All classes</option>
@@ -792,7 +865,7 @@ export default function AdminAttendancePage() {
                       <Select
                         value={periodSubjectFilter}
                         onChange={(e) => setPeriodSubjectFilter(e.target.value)}
-                        className="h-9 w-44"
+                        className="h-9 w-full sm:w-44"
                         aria-label="Filter period registers by subject"
                       >
                         <option value="">All subjects</option>
@@ -800,42 +873,44 @@ export default function AdminAttendancePage() {
                           <option key={sub.id} value={sub.id}>{sub.code} — {sub.name}</option>
                         ))}
                       </Select>
-                      <Input
-                        type="date"
-                        value={periodFromDate}
-                        onChange={(e) => setPeriodFromDate(e.target.value)}
-                        aria-label="From date"
-                        className="h-9 w-36"
-                      />
-                      <Input
-                        type="date"
-                        value={periodToDate}
-                        onChange={(e) => setPeriodToDate(e.target.value)}
-                        aria-label="To date"
-                        className="h-9 w-36"
-                      />
                       <Select
                         value={periodLockFilter}
                         onChange={(e) => setPeriodLockFilter(e.target.value)}
-                        className="h-9 w-32"
+                        className="h-9 w-full sm:w-36"
                         aria-label="Filter by lock status"
                       >
                         <option value="">All locks</option>
                         <option value="false">Open</option>
                         <option value="true">Locked</option>
                       </Select>
-                    </div>
+                      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                        <Input
+                          type="date"
+                          value={periodFromDate}
+                          onChange={(e) => setPeriodFromDate(e.target.value)}
+                          placeholder="From date"
+                          aria-label="From date"
+                          className="h-9 w-full sm:w-40"
+                        />
+                        <Input
+                          type="date"
+                          value={periodToDate}
+                          onChange={(e) => setPeriodToDate(e.target.value)}
+                          placeholder="To date"
+                          aria-label="To date"
+                          className="h-9 w-full sm:w-40"
+                        />
+                      </div>
+                    </>
                   }
-                  page={periodRegisters.page}
-                  totalPages={periodRegisters.totalPages}
-                  total={periodRegisters.total}
-                  pageSize={periodRegisters.pageSize}
-                  onPageChange={periodRegisters.setPage}
-                  loading={periodRegisters.loading}
+                  activeFilterCount={periodActiveFilterCount}
+                  onClearFilters={clearPeriodFilters}
                   showPagination={false}
                 />
                 <CardContent className="p-0">
-                  {periodRegisters.loading ? (
+                  {periodDateError ? (
+                    <div className="p-4"><ErrorBanner title="Invalid date range" message={periodDateError} /></div>
+                  ) : periodRegisters.loading ? (
                     <div className="p-4"><LoadingSkeleton rows={4} /></div>
                   ) : periodRegisters.errorMsg ? (
                     <div className="p-4"><ErrorBanner title="Could not load period registers" message={periodRegisters.errorMsg} onRetry={periodRegisters.reload} /></div>
@@ -892,7 +967,7 @@ export default function AdminAttendancePage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+                <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
                   <ListPagination
                     page={periodRegisters.page}
                     totalPages={periodRegisters.totalPages}
@@ -936,7 +1011,7 @@ export default function AdminAttendancePage() {
                   </CardHeader>
                   <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4 lg:space-y-6">
                     {activePeriodRegister.isLocked ? (
-                      <div className="rounded-lg border border-fk-gold bg-fk-gold/10 px-3 py-2 text-xs text-fk-gold lg:px-4 lg:py-3   ">
+                      <div className="rounded-lg border border-fk-gold bg-fk-gold/10 px-3 py-2 text-xs text-gold-text lg:px-4 lg:py-3   ">
                         Period register is locked. Use Audit Corrections or Unlock Register to modify marks.
                       </div>
                     ) : null}
@@ -968,17 +1043,17 @@ export default function AdminAttendancePage() {
                 <div className="min-w-0">
                   <CardTitle>Attendance Summary</CardTitle>
                   <CardDescription className="text-xs sm:text-sm">
-                    Session-scoped attendance breakdown (`(Present + Late) / Total` per `OD-08`).
+                    Session-scoped attendance breakdown — (Present + Late) / Total per OD-08.
                   </CardDescription>
                 </div>
               </CardHeader>
               <ListControls
                 filters={
-                  <div className="flex flex-wrap items-center gap-2">
+                  <>
                     <Select
                       value={effectiveSummarySessionId}
                       onChange={(e) => setSummarySessionId(e.target.value)}
-                      className="h-9 w-40"
+                      className="h-9 w-full sm:w-44"
                       aria-label="Academic session"
                     >
                       {sessions.data.length === 0 ? <option value="">No sessions</option> : null}
@@ -989,7 +1064,7 @@ export default function AdminAttendancePage() {
                     <Select
                       value={summaryRegisterType}
                       onChange={(e) => setSummaryRegisterType(e.target.value)}
-                      className="h-9 w-32"
+                      className="h-9 w-full sm:w-36"
                       aria-label="Register type"
                     >
                       <option value="DAILY">DAILY</option>
@@ -998,7 +1073,7 @@ export default function AdminAttendancePage() {
                     <Select
                       value={summaryClassId}
                       onChange={(e) => setSummaryClassId(e.target.value)}
-                      className="h-9 w-44"
+                      className="h-9 w-full sm:w-44"
                       aria-label="Filter by class"
                     >
                       <option value="">All classes</option>
@@ -1006,41 +1081,41 @@ export default function AdminAttendancePage() {
                         <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
                       ))}
                     </Select>
-                    {summaryRegisterType === 'PERIOD' ? (
-                      <Select
-                        value={summarySubjectId}
-                        onChange={(e) => setSummarySubjectId(e.target.value)}
-                        className="h-9 w-44"
-                        aria-label="Filter by subject"
-                      >
-                        <option value="">All subjects</option>
-                        {subjects.data.map((sub) => (
-                          <option key={sub.id} value={sub.id}>{sub.code} — {sub.name}</option>
-                        ))}
-                      </Select>
-                    ) : null}
-                    <Input
-                      type="date"
-                      value={summaryFromDate}
-                      onChange={(e) => setSummaryFromDate(e.target.value)}
-                      aria-label="Summary from date"
-                      className="h-9 w-36"
-                    />
-                    <Input
-                      type="date"
-                      value={summaryToDate}
-                      onChange={(e) => setSummaryToDate(e.target.value)}
-                      aria-label="Summary to date"
-                      className="h-9 w-36"
-                    />
-                  </div>
+                    <Select
+                      value={summaryRegisterType === 'PERIOD' ? summarySubjectId : ''}
+                      onChange={(e) => setSummarySubjectId(e.target.value)}
+                      disabled={summaryRegisterType !== 'PERIOD'}
+                      className="h-9 w-full sm:w-44"
+                      aria-label="Filter by subject"
+                      title={summaryRegisterType !== 'PERIOD' ? 'Select PERIOD register type to filter by subject' : undefined}
+                    >
+                      <option value="">All subjects</option>
+                      {subjects.data.map((sub) => (
+                        <option key={sub.id} value={sub.id}>{sub.code} — {sub.name}</option>
+                      ))}
+                    </Select>
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                      <Input
+                        type="date"
+                        value={summaryFromDate}
+                        onChange={(e) => setSummaryFromDate(e.target.value)}
+                        placeholder="From date"
+                        aria-label="From date"
+                        className="h-9 w-full sm:w-40"
+                      />
+                      <Input
+                        type="date"
+                        value={summaryToDate}
+                        onChange={(e) => setSummaryToDate(e.target.value)}
+                        placeholder="To date"
+                        aria-label="To date"
+                        className="h-9 w-full sm:w-40"
+                      />
+                    </div>
+                  </>
                 }
-                page={summary.page}
-                totalPages={summary.totalPages}
-                total={summary.total}
-                pageSize={summary.pageSize}
-                onPageChange={summary.setPage}
-                loading={summary.loading}
+                activeFilterCount={summaryActiveFilterCount}
+                onClearFilters={clearSummaryFilters}
                 showPagination={false}
               />
               <CardContent className="p-0">
@@ -1079,7 +1154,7 @@ export default function AdminAttendancePage() {
                           </TableCell>
                           <TableCell className="tabular-nums text-fk-green ">{r.presentCount}</TableCell>
                           <TableCell className="tabular-nums text-fk-danger ">{r.absentCount}</TableCell>
-                          <TableCell className="tabular-nums text-fk-gold ">{r.lateCount}</TableCell>
+                          <TableCell className="tabular-nums text-gold-text ">{r.lateCount}</TableCell>
                           <TableCell className="tabular-nums text-fk-blue ">{r.leaveCount ?? 0}</TableCell>
                           <TableCell className="tabular-nums">{r.totalRecords ?? 0}</TableCell>
                           <TableCell>
@@ -1093,7 +1168,7 @@ export default function AdminAttendancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+              <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
                 <ListPagination
                   page={summary.page}
                   totalPages={summary.totalPages}
@@ -1187,7 +1262,7 @@ export default function AdminAttendancePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+              <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
                 <ListPagination
                   page={corrections.page}
                   totalPages={corrections.totalPages}
@@ -1205,7 +1280,7 @@ export default function AdminAttendancePage() {
           <CreateDailyRegisterDialog
             sessions={sessions.data}
             classes={classes.data}
-            defaultSessionId={effectiveDailySessionId}
+            defaultSessionId={effectiveDailySessionId || defaultSessionId}
             onClose={() => setCreateDailyOpen(false)}
             onCreated={(reg) => {
               dailyRegisters.reload();
@@ -1224,7 +1299,7 @@ export default function AdminAttendancePage() {
             sessions={sessions.data}
             classes={classes.data}
             subjects={subjects.data}
-            defaultSessionId={effectivePeriodSessionId}
+            defaultSessionId={effectivePeriodSessionId || defaultSessionId}
             onClose={() => setCreatePeriodOpen(false)}
             onCreated={(reg) => {
               periodRegisters.reload();
@@ -1267,6 +1342,20 @@ export default function AdminAttendancePage() {
         ) : null}
       </PortalRoleGuard>
     </PortalShell>
+  );
+}
+
+export default function AdminAttendancePage() {
+  return (
+    <Suspense
+      fallback={
+        <PageContainer size="wide" padding="default">
+          <LoadingSkeleton rows={4} />
+        </PageContainer>
+      }
+    >
+      <AdminAttendanceContent />
+    </Suspense>
   );
 }
 

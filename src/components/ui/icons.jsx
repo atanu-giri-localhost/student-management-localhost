@@ -23,16 +23,41 @@ function Icon({ className = 'h-5 w-5', children, ...props }) {
   );
 }
 
-export function InstitutionIcon(props) {
+export function InstitutionIcon({ className = 'h-5 w-5', ...props }) {
   return (
-    <Icon {...props}>
-      <path d="M10 18v-7" />
-      <path d="M11.12 2.198a2 2 0 0 1 1.76.006l7.866 3.847c.476.233.31.949-.22.949H3.474c-.53 0-.695-.716-.22-.949z" />
-      <path d="M14 18v-7" />
-      <path d="M18 18v-7" />
-      <path d="M3 22h18" />
-      <path d="M6 18v-7" />
-    </Icon>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 52 60"
+      aria-hidden="true"
+      focusable="false"
+      className={className}
+      {...props}
+    >
+      <path
+        d="M26 3 L48 10 V30 C48 44 38 53 26 57 C14 53 4 44 4 30 V10 Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3.2"
+      />
+      <path
+        d="M17 14 V30 M22 11 V30 M26 9 V30 M30 11 V30 M35 14 V30"
+        stroke="currentColor"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+      />
+      <path d="M15 30 H37 L26 50 Z" fill="currentColor" />
+      <path
+        d="M26 36 V46"
+        style={{ stroke: 'var(--lbg, #fbf6ec)' }}
+        strokeWidth="1.8"
+      />
+      <circle
+        cx="26"
+        cy="36"
+        r="2"
+        style={{ fill: 'var(--lbg, #fbf6ec)' }}
+      />
+    </svg>
   );
 }
 

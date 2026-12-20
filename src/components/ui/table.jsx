@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 
 const TABLE_WRAPPER_VARIANTS = {
-  default: 'w-full overflow-x-auto rounded-lg border border-fk-border bg-fk-surface  ',
+  default: 'w-full overflow-x-auto rounded-[16px] border border-fk-border bg-fk-surface',
   plain: 'w-full overflow-x-auto',
 };
 
@@ -26,7 +26,7 @@ export function Table({ className, variant = 'default', children, ...props }) {
 
 export function TableHeader({ className, children, ...props }) {
   return (
-    <thead className={cn('border-b border-fk-border bg-fk-canvas text-xs font-semibold text-fk-muted   ', className)} {...props}>
+    <thead className={cn('border-b border-fk-border bg-fk-canvas text-xs font-semibold text-fk-muted', className)} {...props}>
       {children}
     </thead>
   );
@@ -34,7 +34,7 @@ export function TableHeader({ className, children, ...props }) {
 
 export function TableBody({ className, children, ...props }) {
   return (
-    <tbody className={cn('divide-y divide-fk-border ', className)} {...props}>
+    <tbody className={cn('divide-y divide-fk-border', className)} {...props}>
       {children}
     </tbody>
   );
@@ -42,7 +42,7 @@ export function TableBody({ className, children, ...props }) {
 
 export function TableRow({ className, children, ...props }) {
   return (
-    <tr className={cn('transition hover:bg-fk-tint ', className)} {...props}>
+    <tr className={cn('transition hover:bg-fk-tint', className)} {...props}>
       {children}
     </tr>
   );
@@ -58,7 +58,7 @@ export function TableHead({ className, children, ...props }) {
 
 export function TableCell({ className, children, ...props }) {
   return (
-    <td className={cn('whitespace-nowrap px-2 py-2.5 text-fk-ink ', className)} {...props}>
+    <td className={cn('whitespace-nowrap px-2 py-2.5 text-fk-ink', className)} {...props}>
       {children}
     </td>
   );

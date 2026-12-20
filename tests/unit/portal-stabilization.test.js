@@ -10,7 +10,12 @@ import {
 } from '@/components/layout/nav-config';
 import { BottomNav } from '@/components/layout/bottom-nav';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { Sidebar } from '@/components/layout/sidebar';
+import {
+  Sidebar,
+  isChildHrefActive,
+  isNavGroupActive,
+} from '@/components/layout/sidebar';
+import { Topbar } from '@/components/layout/topbar';
 import { requireRole } from '@/lib/auth/session';
 
 vi.mock('next/link', async () => {
@@ -302,6 +307,69 @@ const APPROVED_TOP5_BOTTOM_HREFS = {
   ],
 };
 
+const APPROVED_ADMIN_NAV_GROUPS = [
+  {
+    label: 'Academics',
+    href: '/admin/academics',
+    children: [
+      { label: 'Academic Sessions', href: '/admin/academics?tab=sessions' },
+      { label: 'Classes', href: '/admin/academics?tab=classes' },
+      { label: 'Subjects', href: '/admin/academics?tab=subjects' },
+      { label: 'Class Subjects & Teachers', href: '/admin/academics?tab=curriculum' },
+    ],
+  },
+  {
+    label: 'Attendance',
+    href: '/admin/attendance',
+    children: [
+      { label: 'Daily Registers', href: '/admin/attendance?tab=daily' },
+      { label: 'Period Registers', href: '/admin/attendance?tab=period' },
+      { label: 'Attendance Summary', href: '/admin/attendance?tab=summary' },
+      { label: 'Audit Corrections', href: '/admin/attendance?tab=corrections' },
+      { label: 'Teacher Attendance', href: '/admin/teacher-attendance' },
+    ],
+  },
+  {
+    label: 'Examinations',
+    href: '/admin/examinations',
+    children: [
+      { label: 'Examinations', href: '/admin/examinations?tab=exams' },
+      { label: 'Subjects & Marks', href: '/admin/examinations?tab=marks' },
+      { label: 'Results & Report Cards', href: '/admin/examinations?tab=results' },
+      { label: 'Grading & Daily Perf', href: '/admin/examinations?tab=scales' },
+    ],
+  },
+  {
+    label: 'Timetable',
+    href: '/admin/timetable',
+    children: [
+      { label: 'Weekly Matrix', href: '/admin/timetable?tab=matrix' },
+      { label: 'Rooms Catalog', href: '/admin/timetable?tab=rooms' },
+      { label: 'Academic Calendar', href: '/admin/timetable?tab=calendar' },
+    ],
+  },
+  {
+    label: 'Finance & Mess Fees',
+    href: '/admin/finance',
+    children: [
+      { label: 'Student Fees', href: '/admin/finance?tab=invoices' },
+      { label: 'Payments', href: '/admin/finance?tab=payments' },
+      { label: 'Fee Rates', href: '/admin/finance?tab=setup' },
+      { label: 'Teacher Salaries', href: '/admin/finance?tab=teachers' },
+    ],
+  },
+];
+
+function escapeHtml(text) {
+  return String(text).replaceAll('&', '&amp;');
+}
+
+function findButtonByLabel(containerHtml, label) {
+  const buttons = containerHtml.match(/<button\b[\s\S]*?<\/button>/g) ?? [];
+  const escapedLabel = escapeHtml(label);
+  return buttons.find((buttonHtml) => buttonHtml.includes(`>${escapedLabel}<`)) ?? null;
+}
+
 describe('Mobile Navigation & Shell Stabilization', () => {
   it('partitions each role into strictly 5 approved bottom nav items and disjoint mobile drawer items equal to full nav', () => {
     for (const [role, expectedTop5] of Object.entries(APPROVED_TOP5_BOTTOM_HREFS)) {
@@ -352,6 +420,12 @@ describe('Mobile Navigation & Shell Stabilization', () => {
         expect(forbiddenPattern.test(item.label)).toBe(false);
         if (item.mobileLabel) {
           expect(forbiddenPattern.test(item.mobileLabel)).toBe(false);
+        }
+        if (Array.isArray(item.children)) {
+          for (const child of item.children) {
+            expect(forbiddenPattern.test(child.href)).toBe(false);
+            expect(forbiddenPattern.test(child.label)).toBe(false);
+          }
         }
       }
     }
@@ -445,11 +519,27 @@ describe('Mobile Navigation & Shell Stabilization', () => {
         (match) => match[1]
       );
 
-      expect(asideHrefs).toEqual(fullItems.map((item) => item.href));
+      const expectedFlatHrefs = (navList) =>
+        navList.filter((item) => !item.children?.length).map((item) => item.href);
+      const getGroupItems = (navList) =>
+        navList.filter((item) => Array.isArray(item.children) && item.children.length > 0);
+
+      expect(asideHrefs).toEqual(expectedFlatHrefs(fullItems));
       expect(bottomNavHrefs).toEqual(bottomItems.map((item) => item.href));
       expect(shellHtml).toContain('aria-label="Open navigation menu"');
       expect(bottomNavMatch[0]).not.toContain('<button');
       expect(bottomNavMatch[0]).not.toMatch(/>\s*More\s*</i);
+
+      for (const groupItem of getGroupItems(fullItems)) {
+        const buttonHtml = findButtonByLabel(asideMatch[0], groupItem.label);
+        expect(buttonHtml, `${role} shell aside button for ${groupItem.label}`).not.toBeNull();
+        expect(buttonHtml).toContain('aria-expanded="false"');
+        expect(buttonHtml).toMatch(/aria-controls="[^"]+"/);
+        expect(buttonHtml).not.toContain('aria-current="page"');
+        for (const child of groupItem.children) {
+          expect(asideMatch[0]).not.toContain(`href="${child.href}"`);
+        }
+      }
 
       const sidebarDrawerHtml = renderToStaticMarkup(
         createElement(Sidebar, {
@@ -474,8 +564,24 @@ describe('Mobile Navigation & Shell Stabilization', () => {
         (match) => match[1]
       );
 
-      expect(desktopHrefs).toEqual(fullItems.map((item) => item.href));
-      expect(mobileDialogHrefs).toEqual(drawerItems.map((item) => item.href));
+      expect(desktopHrefs).toEqual(expectedFlatHrefs(fullItems));
+      expect(mobileDialogHrefs).toEqual(expectedFlatHrefs(drawerItems));
+
+      for (const [containerName, containerHtml, navList] of [
+        ['desktop', desktopNavMatch[0], fullItems],
+        ['mobile', mobileDialogMatch[0], drawerItems],
+      ]) {
+        for (const groupItem of getGroupItems(navList)) {
+          const buttonHtml = findButtonByLabel(containerHtml, groupItem.label);
+          expect(buttonHtml, `${role} ${containerName} button for ${groupItem.label}`).not.toBeNull();
+          expect(buttonHtml).toContain('aria-expanded="false"');
+          expect(buttonHtml).toMatch(/aria-controls="[^"]+"/);
+          expect(buttonHtml).not.toContain('aria-current="page"');
+          for (const child of groupItem.children) {
+            expect(containerHtml).not.toContain(`href="${child.href}"`);
+          }
+        }
+      }
 
       const bottomHrefSet = new Set(bottomItems.map((item) => item.href));
       expect(mobileDialogHrefs.some((href) => bottomHrefSet.has(href))).toBe(false);
@@ -496,6 +602,335 @@ describe('Mobile Navigation & Shell Stabilization', () => {
     expect(emptyShellHtml).not.toContain('aria-label="Mobile bottom navigation"');
   });
 
+  it('forwards cloned sub-navigation children for admin drawer groups without changing Top-5 BottomNav', () => {
+    const expectedDrawerGroupHrefs = {
+      SUPER_ADMIN: ['/admin/academics', '/admin/examinations', '/admin/timetable'],
+      COACHING_ADMIN: ['/admin/academics', '/admin/examinations'],
+    };
+
+    for (const role of ['SUPER_ADMIN', 'COACHING_ADMIN']) {
+      const fullItems = getNavItemsForRole(role);
+      const drawerItems = getMobileDrawerItemsForRole(role);
+      const bottomHrefs = getBottomNavItemsForRole(role).map((item) => item.href);
+
+      expect(bottomHrefs).toEqual(APPROVED_TOP5_BOTTOM_HREFS[role]);
+      const drawerGroups = drawerItems.filter(
+        (item) => Array.isArray(item.children) && item.children.length > 0
+      );
+      expect(drawerGroups.map((item) => item.href)).toEqual(expectedDrawerGroupHrefs[role]);
+
+      for (const group of APPROVED_ADMIN_NAV_GROUPS) {
+        const navGroup = fullItems.find((item) => item.href === group.href);
+        expect(navGroup?.children).toEqual(group.children);
+
+        const drawerGroup = drawerItems.find((item) => item.href === group.href);
+        if (expectedDrawerGroupHrefs[role].includes(group.href)) {
+          expect(drawerGroup?.children).toEqual(group.children);
+          expect(bottomHrefs).not.toContain(group.href);
+
+          // Returned drawer children must be cloned so caller mutations cannot affect shared nav config.
+          const originalLabel = group.children[0].label;
+          drawerGroup.children[0].label = 'Mutated';
+          expect(
+            getNavItemsForRole(role).find((item) => item.href === group.href)?.children[0].label
+          ).toBe(originalLabel);
+        } else {
+          expect(drawerGroup).toBeUndefined();
+          expect(bottomHrefs).toContain(group.href);
+        }
+      }
+    }
+  });
+
+  it('evaluates query-aware group and child active helpers cleanly and keeps Sidebar SSR prop-driven', () => {
+    const sidebarSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/layout/sidebar.jsx'),
+      'utf8'
+    );
+    expect(sidebarSource).not.toContain('next/navigation');
+    expect(sidebarSource).not.toMatch(/useState\([^)]*(?:window|sessionStorage|localStorage)/);
+
+    // 2-arg backward compatibility for /admin/academics
+    expect(isChildHrefActive('/admin/academics?tab=sessions', '/admin/academics')).toBe(true);
+    expect(isChildHrefActive('/admin/academics?tab=classes', '/admin/academics')).toBe(false);
+    expect(isChildHrefActive('/admin/academics?tab=classes', '/admin/academics?tab=classes')).toBe(true);
+    expect(isChildHrefActive('/admin/academics?tab=sessions', '/admin/academics?tab=classes')).toBe(false);
+    expect(isChildHrefActive('/admin/academics?tab=sessions', '/admin/dashboard')).toBe(false);
+    expect(isChildHrefActive('/admin/academics?tab=sessions', '')).toBe(false);
+
+    // 3-arg defaultChildHref compatibility across all 5 admin groups
+    for (const group of APPROVED_ADMIN_NAV_GROUPS) {
+      const navGroup = getNavItemsForRole('SUPER_ADMIN').find((item) => item.href === group.href);
+      const defaultChildHref = group.children[0].href;
+      const alternateChildHref = group.children[1].href;
+
+      expect(isChildHrefActive(defaultChildHref, group.href, defaultChildHref)).toBe(true);
+      expect(isChildHrefActive(alternateChildHref, group.href, defaultChildHref)).toBe(false);
+      expect(isChildHrefActive(alternateChildHref, alternateChildHref, defaultChildHref)).toBe(true);
+      expect(isChildHrefActive(defaultChildHref, alternateChildHref, defaultChildHref)).toBe(false);
+      expect(isChildHrefActive(defaultChildHref, '/admin/dashboard', defaultChildHref)).toBe(false);
+      expect(isChildHrefActive(defaultChildHref, '', defaultChildHref)).toBe(false);
+
+      expect(isNavGroupActive(navGroup, group.href)).toBe(true);
+      expect(isNavGroupActive(navGroup, alternateChildHref)).toBe(true);
+      expect(isNavGroupActive(navGroup, `${group.href}/details`)).toBe(true);
+      expect(isNavGroupActive(navGroup, `${group.href}-extra`)).toBe(false);
+      expect(isNavGroupActive(navGroup, '/admin/dashboard')).toBe(false);
+      expect(isNavGroupActive(navGroup, '')).toBe(false);
+    }
+  });
+
+  it('expands all 5 admin collapsible groups with strict single child aria-current and unique panel IDs', () => {
+    for (const role of ['SUPER_ADMIN', 'COACHING_ADMIN']) {
+      const fullItems = getNavItemsForRole(role);
+      const drawerItems = getMobileDrawerItemsForRole(role);
+      const drawerGroupHrefs = new Set(drawerItems.map((item) => item.href));
+
+      for (const group of APPROVED_ADMIN_NAV_GROUPS) {
+        const expectedSubHrefs = group.children.map((child) => child.href);
+        const cases = [
+          { activePath: group.href, expectedActiveChild: expectedSubHrefs[0] },
+          ...expectedSubHrefs.map((subHref) => ({
+            activePath: subHref,
+            expectedActiveChild: subHref,
+          })),
+        ];
+
+        for (const { activePath, expectedActiveChild } of cases) {
+          const html = renderToStaticMarkup(
+            createElement(Sidebar, {
+              items: fullItems,
+              mobileItems: drawerItems,
+              activePath,
+              roleLabel: role,
+              openMobile: true,
+              onCloseMobile: () => {},
+            })
+          );
+
+          const desktopAside = html.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+          const mobileDialog = html.match(/role="dialog"[\s\S]*$/)?.[0] ?? '';
+          expect(desktopAside).not.toBe('');
+          expect(mobileDialog).not.toBe('');
+
+          const containers = [['desktop', desktopAside]];
+          if (drawerGroupHrefs.has(group.href)) {
+            containers.push(['mobile', mobileDialog]);
+          } else {
+            expect(findButtonByLabel(mobileDialog, group.label)).toBeNull();
+          }
+
+          const panelIds = {};
+          for (const [containerName, containerHtml] of containers) {
+            const buttonHtml = findButtonByLabel(containerHtml, group.label);
+            expect(buttonHtml, `${role} ${activePath} ${containerName}`).not.toBeNull();
+            expect(buttonHtml).toContain('aria-expanded="true"');
+            expect(buttonHtml).not.toContain('aria-current="page"');
+
+            // All other collapsible groups present in this container stay collapsed.
+            for (const otherGroup of APPROVED_ADMIN_NAV_GROUPS) {
+              if (otherGroup.href === group.href) continue;
+              if (containerName === 'mobile' && !drawerGroupHrefs.has(otherGroup.href)) continue;
+              const otherButtonHtml = findButtonByLabel(containerHtml, otherGroup.label);
+              expect(
+                otherButtonHtml,
+                `${role} ${activePath} ${containerName} collapsed ${otherGroup.label}`
+              ).not.toBeNull();
+              expect(otherButtonHtml).toContain('aria-expanded="false"');
+            }
+
+            const controlsMatch = buttonHtml.match(/aria-controls="([^"]+)"/);
+            expect(controlsMatch).not.toBeNull();
+            const panelId = controlsMatch[1];
+            panelIds[containerName] = panelId;
+
+            const escapedPanelId = panelId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const subNavMatch = containerHtml.match(
+              new RegExp(`<ul[^>]*id="${escapedPanelId}"[^>]*>[\\s\\S]*?<\\/ul>`)
+            );
+            expect(subNavMatch).not.toBeNull();
+
+            const subLinks = [...subNavMatch[0].matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+            expect(subLinks).toEqual(expectedSubHrefs);
+
+            const activeLinks = [...containerHtml.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].map(
+              (m) => m[0]
+            );
+            expect(activeLinks).toHaveLength(1);
+            expect(activeLinks[0]).toContain(`href="${expectedActiveChild}"`);
+
+            if (containerName === 'mobile') {
+              expect(buttonHtml).toContain('min-h-[44px]');
+              expect(buttonHtml).toContain('touch-manipulation');
+              expect(activeLinks[0]).toContain('min-h-[44px]');
+              expect(activeLinks[0]).toContain('touch-manipulation');
+            }
+          }
+
+          if (drawerGroupHrefs.has(group.href)) {
+            expect(panelIds.desktop).not.toBe(panelIds.mobile);
+          }
+        }
+      }
+
+      // PortalShell integration check with activePath=/admin/finance?tab=teachers
+      const shellHtml = renderToStaticMarkup(
+        createElement(
+          PortalShell,
+          {
+            roleName: role,
+            roleLabel: role,
+            pageTitle: 'Finance & Mess Fees',
+            activePath: '/admin/finance?tab=teachers',
+            userLabel: '+919876543210',
+          },
+          createElement('div', null, 'Finance content')
+        )
+      );
+      const shellAside = shellHtml.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+      const financeButtonHtml = findButtonByLabel(shellAside, 'Finance & Mess Fees');
+      expect(financeButtonHtml).not.toBeNull();
+      expect(financeButtonHtml).toContain('aria-expanded="true"');
+      for (const otherGroup of APPROVED_ADMIN_NAV_GROUPS) {
+        if (otherGroup.href === '/admin/finance') continue;
+        expect(findButtonByLabel(shellAside, otherGroup.label)).toContain('aria-expanded="false"');
+      }
+      const financeGroup = APPROVED_ADMIN_NAV_GROUPS.find((g) => g.href === '/admin/finance');
+      for (const child of financeGroup.children) {
+        expect(shellAside).toContain(`href="${child.href}"`);
+      }
+      const shellActiveLinks = [...shellAside.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].map(
+        (m) => m[0]
+      );
+      expect(shellActiveLinks).toHaveLength(1);
+      expect(shellActiveLinks[0]).toContain('href="/admin/finance?tab=teachers"');
+    }
+  });
+
+  it('preserves BottomNav aria-current="page" when activePath includes query parameters', () => {
+    const queryCases = [
+      { role: 'SUPER_ADMIN', activePath: '/admin/attendance?tab=period', expectedHref: '/admin/attendance' },
+      { role: 'SUPER_ADMIN', activePath: '/admin/finance?tab=teachers', expectedHref: '/admin/finance' },
+      { role: 'COACHING_ADMIN', activePath: '/admin/attendance?tab=period', expectedHref: '/admin/attendance' },
+      { role: 'COACHING_ADMIN', activePath: '/admin/finance?tab=teachers', expectedHref: '/admin/finance' },
+      { role: 'COACHING_ADMIN', activePath: '/admin/timetable?tab=rooms', expectedHref: '/admin/timetable' },
+    ];
+
+    for (const { role, activePath, expectedHref } of queryCases) {
+      const html = renderToStaticMarkup(
+        createElement(BottomNav, {
+          items: getBottomNavItemsForRole(role),
+          activePath,
+        })
+      );
+      const activeLinks = [...html.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].map((m) => m[0]);
+      expect(activeLinks, `${role} ${activePath}`).toHaveLength(1);
+      expect(activeLinks[0]).toContain(`href="${expectedHref}"`);
+    }
+  });
+
+  it('nests Teacher Attendance under Attendance with matchHrefs BottomNav and Sidebar highlighting', () => {
+    for (const role of ['SUPER_ADMIN', 'COACHING_ADMIN']) {
+      const fullItems = getNavItemsForRole(role);
+      expect(fullItems.some((item) => item.href === '/admin/teacher-attendance')).toBe(false);
+
+      const attendanceGroup = fullItems.find((item) => item.href === '/admin/attendance');
+      expect(attendanceGroup?.children).toHaveLength(5);
+      expect(attendanceGroup?.children[4]).toEqual({
+        label: 'Teacher Attendance',
+        href: '/admin/teacher-attendance',
+      });
+      expect(isNavGroupActive(attendanceGroup, '/admin/teacher-attendance')).toBe(true);
+
+      const bottomItems = getBottomNavItemsForRole(role);
+      const attendanceBottomItem = bottomItems.find((item) => item.href === '/admin/attendance');
+      expect(attendanceBottomItem?.matchHrefs).toEqual(['/admin/teacher-attendance']);
+      for (const item of bottomItems) {
+        if (item.href !== '/admin/attendance') {
+          expect(item.matchHrefs).toBeUndefined();
+        }
+      }
+
+      for (const activePath of ['/admin/teacher-attendance', '/admin/teacher-attendance/details']) {
+        const bottomHtml = renderToStaticMarkup(
+          createElement(BottomNav, {
+            items: bottomItems,
+            activePath,
+          })
+        );
+        const bottomActiveLinks = [
+          ...bottomHtml.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g),
+        ].map((m) => m[0]);
+        expect(bottomActiveLinks, `${role} BottomNav ${activePath}`).toHaveLength(1);
+        expect(bottomActiveLinks[0]).toContain('href="/admin/attendance"');
+      }
+
+      const sidebarHtml = renderToStaticMarkup(
+        createElement(Sidebar, {
+          items: fullItems,
+          mobileItems: getMobileDrawerItemsForRole(role),
+          activePath: '/admin/teacher-attendance',
+          roleLabel: role,
+          openMobile: true,
+          onCloseMobile: () => {},
+        })
+      );
+      const desktopAside = sidebarHtml.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+      const attendanceButton = findButtonByLabel(desktopAside, 'Attendance');
+      expect(attendanceButton).not.toBeNull();
+      expect(attendanceButton).toContain('aria-expanded="true"');
+
+      const activeLinks = [...desktopAside.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].map(
+        (m) => m[0]
+      );
+      expect(activeLinks).toHaveLength(1);
+      expect(activeLinks[0]).toContain('href="/admin/teacher-attendance"');
+    }
+  });
+
+  it('pins Sidebar header and footer with a scrollable nav region and z-50 mobile drawer overlay', () => {
+    const html = renderToStaticMarkup(
+      createElement(Sidebar, {
+        items: getNavItemsForRole('SUPER_ADMIN'),
+        mobileItems: getMobileDrawerItemsForRole('SUPER_ADMIN'),
+        activePath: '/admin/dashboard',
+        roleLabel: 'Super Administrator',
+        openMobile: true,
+        onCloseMobile: () => {},
+        onLogout: () => {},
+      })
+    );
+
+    const asideMatch = html.match(/<aside[^>]*>/);
+    expect(asideMatch).not.toBeNull();
+    expect(asideMatch[0]).toContain('overflow-hidden');
+    expect(asideMatch[0]).not.toContain('overflow-y-auto');
+
+    expect(html).toMatch(/<div[^>]*class="[^"]*fixed inset-0 z-50 flex lg:hidden[^"]*"/);
+
+    const dialogMatch = html.match(/<div[^>]*role="dialog"[^>]*>/);
+    expect(dialogMatch).not.toBeNull();
+    expect(dialogMatch[0]).toContain('overflow-hidden');
+    expect(dialogMatch[0]).not.toContain('overflow-y-auto');
+
+    for (const container of [
+      html.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '',
+      html.match(/<div[^>]*role="dialog"[\s\S]*$/)?.[0] ?? '',
+    ]) {
+      expect(container).toContain('flex h-full min-h-0 flex-col overflow-hidden');
+      const headerMatch = container.match(/<div[^>]*class="[^"]*shrink-0[^"]*border-b border-fk-border[^"]*"/);
+      expect(headerMatch).not.toBeNull();
+      const navMatch = container.match(/<nav[^>]*>/);
+      expect(navMatch).not.toBeNull();
+      expect(navMatch[0]).toContain('min-h-0');
+      expect(navMatch[0]).toContain('flex-1');
+      expect(navMatch[0]).toContain('overflow-y-auto');
+      expect(navMatch[0]).toContain('sms-sidebar-scroll');
+      const footerMatch = container.match(/<div[^>]*class="[^"]*shrink-0[^"]*border-t border-fk-border[^"]*"/);
+      expect(footerMatch).not.toBeNull();
+    }
+  });
+
   it('confirms teacher and parent dashboards contain no QUICK_LINKS duplicate navigation cards', () => {
     const teacherDashboardPath = path.resolve(
       process.cwd(),
@@ -513,6 +948,72 @@ describe('Mobile Navigation & Shell Stabilization', () => {
       expect(source).not.toMatch(/QUICK_LINKS/);
       expect(source).not.toMatch(/Quick Links/);
       expect(source).not.toContain('lg:hidden');
+    }
+  });
+
+  it('removes Sign out from Topbar and PortalShell header while keeping it in Sidebar desktop and mobile drawer', () => {
+    const topbarHtml = renderToStaticMarkup(
+      createElement(Topbar, {
+        title: 'Admin Dashboard',
+        userLabel: '+919876543210',
+        roleLabel: 'Super Administrator',
+        onOpenMobileMenu: () => {},
+        onLogout: () => {},
+      })
+    );
+    const topbarHeader = topbarHtml.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
+    expect(topbarHeader).not.toBe('');
+    expect(topbarHeader).not.toContain('aria-label="Sign out"');
+    expect(topbarHeader).not.toContain('Sign out');
+    expect(topbarHeader).toContain('aria-label="Open navigation menu"');
+
+    const topbarSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/layout/topbar.jsx'),
+      'utf8'
+    );
+    expect(topbarSource).not.toContain('onLogout');
+    expect(topbarSource).not.toContain('LogoutIcon');
+    expect(/\r(?!\n)/.test(topbarSource)).toBe(false);
+
+    for (const role of Object.keys(APPROVED_TOP5_BOTTOM_HREFS)) {
+      const shellHtml = renderToStaticMarkup(
+        createElement(
+          PortalShell,
+          {
+            roleName: role,
+            roleLabel: role,
+            pageTitle: `${role} Dashboard`,
+            activePath: APPROVED_TOP5_BOTTOM_HREFS[role][0],
+            userLabel: '+919876543210',
+            onLogout: () => {},
+          },
+          createElement('div', null, 'Portal body')
+        )
+      );
+
+      const headerHtml = shellHtml.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
+      const asideHtml = shellHtml.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+      expect(headerHtml).not.toBe('');
+      expect(asideHtml).not.toBe('');
+      expect(headerHtml).not.toContain('aria-label="Sign out"');
+      expect(headerHtml).not.toContain('Sign out');
+      expect(asideHtml).toContain('Sign out');
+
+      const sidebarHtml = renderToStaticMarkup(
+        createElement(Sidebar, {
+          items: getNavItemsForRole(role),
+          mobileItems: getMobileDrawerItemsForRole(role),
+          activePath: APPROVED_TOP5_BOTTOM_HREFS[role][0],
+          roleLabel: role,
+          openMobile: true,
+          onCloseMobile: () => {},
+          onLogout: () => {},
+        })
+      );
+      const desktopAside = sidebarHtml.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+      const mobileDialog = sidebarHtml.match(/role="dialog"[\s\S]*$/)?.[0] ?? '';
+      expect(desktopAside).toContain('Sign out');
+      expect(mobileDialog).toContain('Sign out');
     }
   });
 });

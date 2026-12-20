@@ -1,0 +1,275 @@
+'use client';
+
+import { EmptyState } from '@/components/data-display/empty-state';
+import { ErrorBanner } from '@/components/data-display/error-banner';
+import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import {
+  ADJUSTMENT_TYPE_LABELS,
+  formatDateShort,
+  formatEnumLabel,
+  formatFinanceLabel,
+  lookupInvoiceNumber,
+  lookupStudentLabel,
+} from '@/components/finance/finance-helpers';
+import { ListControls, ListPagination } from '@/components/layout/list-controls';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { formatINR } from '@/lib/money/format';
+
+const ADJUSTMENT_STATUS_OPTIONS = ['POSTED', 'VOIDED'];
+
+function signedAmountClass(amountPaise, status) {
+  if (status === 'VOIDED') return 'text-fk-muted';
+  if (amountPaise < 0) return 'text-fk-green';
+  if (amountPaise > 0) return 'text-fk-danger';
+  return 'text-fk-ink';
+}
+
+/**
+ * Fee Adjustments tab showing invoice-scoped waivers, discounts, late fines,
+ * and signed corrections with filtering, pagination, and void actions.
+ *
+ * @param {{
+ *   adjustments: {
+ *     data: Array<{
+ *       id: string,
+ *       studentId?: string | null,
+ *       invoiceId?: string | null,
+ *       adjustmentType: string,
+ *       amountPaise: number,
+ *       reason?: string | null,
+ *       status: string,
+ *       createdAt?: string | null,
+ *     }>,
+ *     loading: boolean,
+ *     errorMsg: string,
+ *     page: number,
+ *     totalPages: number,
+ *     total: number,
+ *     pageSize: number,
+ *     setPage: (nextPage: number) => void,
+ *     reload: () => void,
+ *   },
+ *   filter: { status: string, studentId: string },
+ *   onFilterChange: (nextFilter: { status: string, studentId: string }) => void,
+ *   students?: Array<{ id: string, fullName: string, admissionNumber?: string | null }>,
+ *   studentMap?: Map<string, { fullName?: string, admissionNumber?: string }> | Record<string, { fullName?: string, admissionNumber?: string }>,
+ *   invoiceMap?: Map<string, { invoiceNumber?: string }> | Record<string, { invoiceNumber?: string }>,
+ *   onAddAdjustment: () => void,
+ *   onOpenInvoice: (invoiceId: string) => void,
+ *   onVoidAdjustment: (adjustment: object) => void,
+ * }} props
+ */
+export function AdjustmentsTab({
+  adjustments,
+  filter,
+  onFilterChange,
+  students = [],
+  studentMap,
+  invoiceMap,
+  onAddAdjustment,
+  onOpenInvoice,
+  onVoidAdjustment,
+}) {
+  const statusValue = filter?.status || '';
+  const studentIdValue = filter?.studentId || '';
+  const activeFilterCount = Number(Boolean(statusValue)) + Number(Boolean(studentIdValue));
+
+  function handleClearFilters() {
+    onFilterChange({ status: '', studentId: '' });
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+        <div className="min-w-0">
+          <CardTitle>Discounts &amp; Fines</CardTitle>
+          <CardDescription className="text-xs sm:text-sm">
+            Waivers, discounts, late fines, and corrections applied to monthly bills.
+          </CardDescription>
+        </div>
+        <Button
+          size="sm"
+          className="shrink-0 self-start sm:self-auto"
+          onClick={() => onAddAdjustment?.()}
+        >
+          + Add Discount or Fine
+        </Button>
+      </CardHeader>
+
+      <ListControls
+        filters={
+          <>
+            <Select
+              value={statusValue}
+              onChange={(e) => onFilterChange({ ...filter, status: e.target.value })}
+              className="h-9 w-full sm:w-40"
+              aria-label="Filter adjustments by status"
+            >
+              <option value="">All statuses</option>
+              {ADJUSTMENT_STATUS_OPTIONS.map((status) => (
+                <option key={status} value={status}>
+                  {formatEnumLabel(status)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={studentIdValue}
+              onChange={(e) => onFilterChange({ ...filter, studentId: e.target.value })}
+              className="h-9 w-full sm:w-52"
+              aria-label="Filter adjustments by student"
+            >
+              <option value="">All students</option>
+              {students.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.fullName}
+                  {st.admissionNumber ? ` (${st.admissionNumber})` : ''}
+                </option>
+              ))}
+            </Select>
+          </>
+        }
+        activeFilterCount={activeFilterCount}
+        onClearFilters={handleClearFilters}
+        showPagination={false}
+        loading={adjustments.loading}
+      />
+
+      <CardContent className="p-0">
+        {adjustments.loading ? (
+          <div className="p-4">
+            <LoadingSkeleton rows={4} />
+          </div>
+        ) : adjustments.errorMsg ? (
+          <div className="p-4">
+            <ErrorBanner
+              title="Could not load discounts or fines"
+              message={adjustments.errorMsg}
+              onRetry={adjustments.reload}
+            />
+          </div>
+        ) : adjustments.data.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              variant="plain"
+              title={activeFilterCount > 0 ? 'No matching discounts or fines' : 'No discounts or fines'}
+              description={
+                activeFilterCount > 0
+                  ? 'Try clearing or changing your filters to see more entries.'
+                  : 'Waivers, discounts, late fines, and corrections appear here.'
+              }
+              action={
+                activeFilterCount > 0 ? (
+                  <Button size="sm" variant="outline" onClick={handleClearFilters}>
+                    Clear filters
+                  </Button>
+                ) : null
+              }
+            />
+          </div>
+        ) : (
+          <Table variant="plain">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Sl No</TableHead>
+                <TableHead>Student</TableHead>
+                <TableHead>Bill #</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead className="text-right tabular-nums">Effect on Bill</TableHead>
+                <TableHead>Reason</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead className="text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {adjustments.data.map((adj, index) => {
+                const invoiceNumber = lookupInvoiceNumber(invoiceMap, adj.invoiceId);
+                const hasInvoiceNumber = Boolean(invoiceNumber && invoiceNumber !== '—');
+                return (
+                  <TableRow key={adj.id}>
+                    <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                      {(adjustments.page - 1) * adjustments.pageSize + index + 1}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-fk-ink">
+                      {lookupStudentLabel(studentMap, adj.studentId)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {adj.invoiceId ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenInvoice?.(adj.invoiceId)}
+                          className={
+                            hasInvoiceNumber
+                              ? 'font-mono text-xs text-fk-blue hover:underline'
+                              : 'text-xs font-medium text-fk-blue hover:underline'
+                          }
+                        >
+                          {hasInvoiceNumber ? invoiceNumber : 'View Bill'}
+                        </button>
+                      ) : (
+                        <span className="text-fk-muted">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <span
+                        className={
+                          adj.status === 'VOIDED'
+                            ? 'text-xs text-fk-muted'
+                            : 'text-xs font-medium text-fk-ink'
+                        }
+                      >
+                        {formatFinanceLabel(adj.adjustmentType, ADJUSTMENT_TYPE_LABELS)}
+                      </span>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">
+                      <span className={signedAmountClass(adj.amountPaise, adj.status)}>
+                        {formatINR(adj.amountPaise)}
+                      </span>
+                    </TableCell>
+                    <TableCell className="min-w-[160px] text-fk-ink">
+                      {adj.reason || '—'}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <Badge variant={adj.status === 'POSTED' ? 'success' : 'default'}>
+                        {formatEnumLabel(adj.status)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-fk-muted tabular-nums">
+                      {formatDateShort(adj.createdAt)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      {adj.status === 'POSTED' ? (
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => onVoidAdjustment?.(adj)}
+                        >
+                          Cancel
+                        </Button>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+
+      <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
+        <ListPagination
+          page={adjustments.page}
+          totalPages={adjustments.totalPages}
+          total={adjustments.total}
+          pageSize={adjustments.pageSize}
+          onPageChange={adjustments.setPage}
+          loading={adjustments.loading}
+        />
+      </div>
+    </Card>
+  );
+}

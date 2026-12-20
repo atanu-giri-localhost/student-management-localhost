@@ -1,11 +1,12 @@
 import { cn } from '@/lib/utils';
 
 const VARIANT_CLASSES = {
-  default: 'bg-fk-cta text-white hover:opacity-90 active:scale-[0.98] focus-visible:ring-fk-cta',
-  secondary: 'bg-fk-canvas text-fk-ink hover:bg-fk-border active:scale-[0.98] focus-visible:ring-fk-border',
+  default: 'bg-fk-blue text-white hover:bg-fk-blue-hover active:scale-[0.98] focus-visible:ring-fk-gold/60',
+  cta: 'bg-gradient-to-b from-gold-2 to-gold text-navy border border-gold-dk hover:brightness-95 shadow-sm active:scale-[0.98] focus-visible:ring-fk-gold/60',
+  secondary: 'bg-fk-canvas text-fk-ink hover:bg-fk-border active:scale-[0.98] focus-visible:ring-fk-gold/60',
   outline:
-    'border border-fk-border bg-fk-surface text-fk-ink hover:border-fk-blue hover:text-fk-blue-hover active:scale-[0.98] focus-visible:ring-fk-blue',
-  ghost: 'text-fk-ink hover:bg-fk-canvas hover:text-fk-blue-hover active:scale-[0.98] focus-visible:ring-fk-blue',
+    'border border-fk-border bg-fk-surface text-fk-ink hover:border-fk-blue hover:text-fk-blue-hover active:scale-[0.98] focus-visible:ring-fk-gold/60',
+  ghost: 'text-fk-ink hover:bg-fk-canvas hover:text-fk-blue-hover active:scale-[0.98] focus-visible:ring-fk-gold/60',
   destructive: 'bg-fk-danger text-white hover:opacity-90 active:scale-[0.98] focus-visible:ring-fk-danger',
 };
 
@@ -20,7 +21,7 @@ const SIZE_CLASSES = {
  * nesting interactive elements.
  *
  * @param {{
- *   variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive',
+ *   variant?: 'default' | 'cta' | 'secondary' | 'outline' | 'ghost' | 'destructive',
  *   size?: 'sm' | 'md' | 'lg',
  *   className?: string,
  * }} [options]
@@ -41,7 +42,7 @@ export function buttonVariants({ variant = 'default', size = 'md', className } =
  * Accessible button component following Tailwind CSS v4 + shadcn/ui style tokens.
  *
  * @param {{
- *   variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive',
+ *   variant?: 'default' | 'cta' | 'secondary' | 'outline' | 'ghost' | 'destructive',
  *   size?: 'sm' | 'md' | 'lg',
  *   className?: string,
  *   type?: 'button' | 'submit' | 'reset',

@@ -4,7 +4,6 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CalendarIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
 } from '@/components/ui/icons';
@@ -12,12 +11,12 @@ import { formatDisplayDate, isValidCalendarDate, todayIsoDate } from '@/lib/date
 import { cn } from '@/lib/utils';
 
 const BASE_CLASSES =
-  'flex h-10 w-full rounded-lg border bg-fk-surface px-3 py-2 text-sm text-fk-ink placeholder:text-fk-muted transition-colors   ';
+  'flex h-10 w-full rounded-lg border bg-input-bg px-3 py-2 text-sm text-fk-ink placeholder:text-fk-muted transition-colors';
 const STATE_CLASSES =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-fk-canvas disabled:opacity-60 ';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-fk-canvas disabled:opacity-60';
 const ERROR_CLASSES = 'border-fk-danger focus-visible:ring-fk-danger';
 const NORMAL_CLASSES =
-  'border-fk-border hover:border-fk-border focus-visible:border-fk-blue focus-visible:ring-fk-blue  ';
+  'border-input-border hover:border-fk-gold/70 focus-visible:border-fk-gold focus-visible:ring-fk-gold/30';
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const MONTHS = [
   'January',
@@ -91,6 +90,9 @@ function DateCalendar({
   hasError = false,
   min,
   max,
+  placeholder,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
   className,
 }) {
   const selected = parseIsoDate(value);
@@ -271,6 +273,8 @@ function DateCalendar({
         id={id}
         type="button"
         disabled={disabled}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
@@ -307,15 +311,14 @@ function DateCalendar({
           BASE_CLASSES,
           STATE_CLASSES,
           hasError ? ERROR_CLASSES : NORMAL_CLASSES,
-          'justify-between pr-10 text-left',
+          'justify-between pr-9 text-left',
           className
         )}
       >
         <span className={cn('truncate', !displayValue && 'text-fk-muted')}>
-          {displayValue || 'Select date'}
+          {displayValue || placeholder || 'Select date'}
         </span>
         <CalendarIcon className="pointer-events-none absolute right-3 h-4 w-4 text-fk-muted" />
-        <ChevronDownIcon className="pointer-events-none absolute right-9 h-3 w-3 text-fk-muted" />
       </button>
 
       {open
@@ -325,7 +328,7 @@ function DateCalendar({
               role="dialog"
               aria-label="Choose date"
               style={{ left: coords.left, top: coords.top, width: coords.width, maxWidth: '100%', maxHeight: coords.maxHeight, overflowY: 'auto', overflowX: 'hidden' }}
-              className="fixed z-[60] rounded-xl border border-fk-border bg-fk-surface p-3 shadow-xl shadow-slate-900/10"
+              className="fixed z-[60] rounded-[16px] border border-fk-border bg-fk-surface p-3 shadow-card"
             >
             <div className="mb-2 grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] gap-2">
             <div>
@@ -339,7 +342,7 @@ function DateCalendar({
                   const month = Number.parseInt(event.target.value, 10);
                   setViewMonth(new Date(viewMonth.getFullYear(), month, 1));
                 }}
-                className="h-9 w-full rounded-lg border border-fk-border bg-fk-surface px-2 text-sm text-fk-ink outline-none focus:border-fk-blue focus:ring-2 focus:ring-fk-blue"
+                className="h-9 w-full rounded-lg border border-input-border bg-input-bg px-2 text-sm text-fk-ink outline-none focus:border-fk-gold focus:ring-2 focus:ring-fk-gold/30"
               >
                 {MONTHS.map((month, index) => (
                   <option key={month} value={index}>
@@ -359,7 +362,7 @@ function DateCalendar({
                   const year = Number.parseInt(event.target.value, 10);
                   setViewMonth(new Date(year, viewMonth.getMonth(), 1));
                 }}
-                className="h-9 w-full rounded-lg border border-fk-border bg-fk-surface px-2 text-sm text-fk-ink outline-none focus:border-fk-blue focus:ring-2 focus:ring-fk-blue"
+                className="h-9 w-full rounded-lg border border-input-border bg-input-bg px-2 text-sm text-fk-ink outline-none focus:border-fk-gold focus:ring-2 focus:ring-fk-gold/30"
               >
                 {years.map((year) => (
                   <option key={year} value={year}>
@@ -373,7 +376,7 @@ function DateCalendar({
                 type="button"
                 aria-label="Previous month"
                 onClick={() => setViewMonth((date) => addMonths(date, -1))}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-fk-muted hover:bg-fk-canvas hover:text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-fk-muted hover:bg-fk-canvas hover:text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60"
               >
                 <ChevronLeftIcon className="h-4 w-4" />
               </button>
@@ -381,7 +384,7 @@ function DateCalendar({
                 type="button"
                 aria-label="Next month"
                 onClick={() => setViewMonth((date) => addMonths(date, 1))}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-fk-muted hover:bg-fk-canvas hover:text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-fk-muted hover:bg-fk-canvas hover:text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60"
               >
                 <ChevronRightIcon className="h-4 w-4" />
               </button>
@@ -413,11 +416,14 @@ function DateCalendar({
                   onKeyDown={handleGridKeyDown}
                   onClick={() => chooseDate(day.iso)}
                   className={cn(
-                    'flex h-9 items-center justify-center rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue',
-                    day.outside && 'text-fk-muted/60',
-                    !day.outside && !isSelected && 'text-fk-ink hover:bg-fk-tint',
-                    isToday && !isSelected && 'font-bold text-fk-blue',
-                    isSelected && 'bg-fk-blue font-semibold text-white hover:bg-fk-blue-hover',
+                    'flex h-9 items-center justify-center rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60',
+                    isSelected
+                      ? 'bg-fk-blue font-semibold text-white hover:bg-fk-blue-hover'
+                      : day.outside
+                        ? 'text-fk-muted/60 hover:bg-fk-tint'
+                        : isToday
+                          ? 'font-bold text-fk-blue hover:bg-fk-tint'
+                          : 'text-fk-ink hover:bg-fk-tint',
                     disabledDay && 'cursor-not-allowed opacity-35 hover:bg-transparent'
                   )}
                 >
@@ -431,7 +437,7 @@ function DateCalendar({
             <button
               type="button"
               onClick={() => chooseDate(today)}
-              className="rounded-lg px-2 py-1 text-xs font-semibold text-fk-blue hover:bg-fk-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-lg px-2 py-1 text-xs font-semibold text-fk-blue hover:bg-fk-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60 disabled:cursor-not-allowed disabled:opacity-40"
               disabled={isDisabledIso(today)}
             >
               Today
@@ -442,7 +448,7 @@ function DateCalendar({
                 setOpen(false);
                 triggerRef.current?.focus();
               }}
-              className="rounded-lg px-2 py-1 text-xs font-medium text-fk-muted hover:bg-fk-canvas hover:text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue"
+              className="rounded-lg px-2 py-1 text-xs font-medium text-fk-muted hover:bg-fk-canvas hover:text-fk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60"
             >
               Close
             </button>

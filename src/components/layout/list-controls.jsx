@@ -4,13 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 /**
- * Search box + filters + pagination footer for paginated list pages.
+ * Pagination footer for paginated list pages.
  *
  * @param {{
- *   filters?: import('react').ReactNode,
- *   searchInput?: string,
- *   onSearchChange?: (value: string) => void,
- *   searchPlaceholder?: string,
  *   page: number,
  *   totalPages: number,
  *   total: number,
@@ -25,7 +21,7 @@ export function ListPagination({ page, totalPages, total, pageSize, onPageChange
 
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <span className="text-center text-xs text-fk-muted sm:text-left ">
+      <span className="text-center text-xs text-fk-muted sm:text-left">
         {total === 0 ? 'No results' : `${from}–${to} of ${total}`}
       </span>
       <div className="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
@@ -39,7 +35,7 @@ export function ListPagination({ page, totalPages, total, pageSize, onPageChange
         >
           Prev
         </Button>
-        <span className="whitespace-nowrap px-1 text-xs font-medium text-fk-ink ">
+        <span className="whitespace-nowrap px-1 text-xs font-medium text-fk-ink">
           {page} / {totalPages}
         </span>
         <Button
@@ -57,11 +53,32 @@ export function ListPagination({ page, totalPages, total, pageSize, onPageChange
   );
 }
 
+/**
+ * Search box + filters + optional clear action and pagination bar for list pages.
+ *
+ * @param {{
+ *   filters?: import('react').ReactNode,
+ *   searchInput?: string,
+ *   onSearchChange?: (value: string) => void,
+ *   searchPlaceholder?: string,
+ *   activeFilterCount?: number,
+ *   onClearFilters?: () => void,
+ *   page?: number,
+ *   totalPages?: number,
+ *   total?: number,
+ *   pageSize?: number,
+ *   onPageChange?: (page: number) => void,
+ *   loading?: boolean,
+ *   showPagination?: boolean,
+ * }} props
+ */
 export function ListControls({
   filters,
   searchInput,
   onSearchChange,
   searchPlaceholder = 'Search…',
+  activeFilterCount = 0,
+  onClearFilters,
   page,
   totalPages,
   total,
@@ -71,10 +88,11 @@ export function ListControls({
   showPagination = true,
 }) {
   const showSearch = typeof onSearchChange === 'function';
+  const showClear = activeFilterCount > 0 && typeof onClearFilters === 'function';
 
   return (
-    <div className="flex flex-col gap-3 border-b border-fk-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-5 ">
-      <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+    <div className="flex flex-col gap-3 border-b border-fk-border px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-1 sm:flex-wrap sm:items-center">
         {filters}
         {showSearch ? (
           <Input
@@ -82,9 +100,20 @@ export function ListControls({
             value={searchInput ?? ''}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="h-9 w-full min-w-48 border-fk-blue/30 bg-fk-tint sm:flex-1"
+            className="h-9 w-full min-w-48 border-fk-border bg-fk-tint sm:flex-1"
             aria-label="Search"
           />
+        ) : null}
+        {showClear ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onClearFilters}
+            className="shrink-0 justify-self-start whitespace-nowrap text-fk-muted hover:text-fk-ink sm:ml-auto"
+          >
+            Clear ({activeFilterCount})
+          </Button>
         ) : null}
       </div>
 

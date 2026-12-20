@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "gsd": {
+      "commit": "39c8e2d117c94cb7e86a4199666c0cb5ed88f32e",
+      "computedHash": "ffb995985b57f8116249eaaeea1a7ce50bbf94d02b9936aa48d9554b9a1cc021",
+      "skillPath": ".kilocode/skills/gsd/SKILL.md",
+      "source": "ctsstc/get-shit-done-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

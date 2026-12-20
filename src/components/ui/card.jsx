@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 export function Card({ className, children, ...props }) {
   return (
     <div
-      className={cn('rounded-xl border border-fk-border bg-fk-surface  ', className)}
+      className={cn('rounded-[16px] border border-fk-border bg-fk-surface shadow-card', className)}
       {...props}
     >
       {children}
@@ -21,7 +21,7 @@ export function CardHeader({ className, children, ...props }) {
 
 export function CardTitle({ className, children, ...props }) {
   return (
-    <h3 className={cn('text-base font-semibold text-fk-ink ', className)} {...props}>
+    <h3 className={cn('font-serif text-base font-semibold text-fk-ink', className)} {...props}>
       {children}
     </h3>
   );

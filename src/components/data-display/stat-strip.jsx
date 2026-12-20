@@ -6,7 +6,7 @@ const COLOR_CLASSES = {
   green: 'text-fk-green',
   ink: 'text-fk-ink',
   danger: 'text-fk-danger',
-  gold: 'text-fk-gold',
+  gold: 'text-gold-text',
   orange: 'text-fk-orange',
 };
 
@@ -17,38 +17,55 @@ const COLOR_CLASSES = {
  *
  * @param {{
  *   items: { label: string, value: import('react').ReactNode, color?: keyof typeof COLOR_CLASSES, mobileHidden?: boolean }[],
+ *   variant?: 'card' | 'plain',
  *   className?: string,
  * }} props
  */
-export function StatStrip({ items = [], className }) {
+export function StatStrip({ items = [], variant = 'card', className }) {
   const mobileVisible = items.filter((item) => !item.mobileHidden);
   const mobileOddLastLabel =
     mobileVisible.length % 2 === 1 ? mobileVisible[mobileVisible.length - 1]?.label : null;
+  const gridStyle = { '--stat-cols': Math.max(items.length, 1) };
+  const cells = items.map((item) => {
+    const isMobileOddLast = item.label === mobileOddLastLabel;
+    return (
+      <div
+        key={item.label}
+        className={cn(
+          'flex flex-col items-center gap-0.5 bg-fk-surface px-2 py-3 text-center',
+          isMobileOddLast && 'col-span-2 sm:col-span-1',
+          item.mobileHidden && 'hidden sm:flex'
+        )}
+      >
+        <p className="text-[10px] font-medium uppercase tracking-wide text-fk-muted sm:text-xs">{item.label}</p>
+        <p className={cn('break-words text-sm font-bold leading-tight sm:text-2xl', COLOR_CLASSES[item.color] || COLOR_CLASSES.ink)}>
+          {item.value}
+        </p>
+      </div>
+    );
+  });
+
+  if (variant === 'plain') {
+    return (
+      <div
+        className={cn(
+          'grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-fk-border bg-fk-border p-0 sm:grid-cols-[repeat(var(--stat-cols),minmax(0,1fr))]',
+          className
+        )}
+        style={gridStyle}
+      >
+        {cells}
+      </div>
+    );
+  }
 
   return (
     <Card className={className}>
       <CardContent
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-b-xl bg-fk-border p-0 sm:grid-cols-[repeat(var(--stat-cols),minmax(0,1fr))]"
-        style={{ '--stat-cols': Math.max(items.length, 1) }}
+        className="grid grid-cols-2 gap-px overflow-hidden rounded-b-[16px] bg-fk-border p-0 sm:grid-cols-[repeat(var(--stat-cols),minmax(0,1fr))]"
+        style={gridStyle}
       >
-        {items.map((item) => {
-          const isMobileOddLast = item.label === mobileOddLastLabel;
-          return (
-            <div
-              key={item.label}
-              className={cn(
-                'flex flex-col items-center gap-0.5 bg-fk-surface px-2 py-3 text-center',
-                isMobileOddLast && 'col-span-2 sm:col-span-1',
-                item.mobileHidden && 'hidden sm:flex'
-              )}
-            >
-              <p className="text-[10px] font-medium uppercase tracking-wide text-fk-muted sm:text-xs">{item.label}</p>
-              <p className={cn('break-words text-sm font-bold leading-tight sm:text-2xl', COLOR_CLASSES[item.color] || COLOR_CLASSES.ink)}>
-                {item.value}
-              </p>
-            </div>
-          );
-        })}
+        {cells}
       </CardContent>
     </Card>
   );

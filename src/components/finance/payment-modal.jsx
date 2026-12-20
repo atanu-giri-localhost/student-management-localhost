@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
+import { FORM_FOOTER, formatEnumLabel } from '@/components/finance/finance-helpers';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -12,8 +13,6 @@ import { apiFetch } from '@/lib/http/api-client';
 import { formatINR, paiseToRupeesString, rupeesToPaise } from '@/lib/money/format';
 
 export const PAYMENT_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER'];
-
-const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
 function buildInitialAllocations(initialInvoiceId, outstandingPaise) {
   if (initialInvoiceId && typeof outstandingPaise === 'number' && outstandingPaise > 0) {
@@ -50,7 +49,9 @@ function PaymentModalForm({
     buildInitialAllocations(initialInvoiceId, outstandingPaise)
   );
   const [fetchedInvoices, setFetchedInvoices] = useState([]);
-  const [loadingInvoices, setLoadingInvoices] = useState(false);
+  const [loadingInvoices, setLoadingInvoices] = useState(
+    () => Boolean(initialStudentId) && !Array.isArray(providedInvoices)
+  );
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -287,7 +288,7 @@ function PaymentModalForm({
               required
             >
               {PAYMENT_METHODS.map((m) => (
-                <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>
+                <option key={m} value={m}>{formatEnumLabel(m)}</option>
               ))}
             </Select>
           </div>

@@ -322,9 +322,9 @@ export default function AdminTeachersPage() {
                             {t.fullName}
                           </Link>
                         </TableCell>
-                        <TableCell>{t.qualification || 'â€”'}</TableCell>
-                        <TableCell>{t.specialization || 'â€”'}</TableCell>
-                        <TableCell className="font-mono text-xs text-fk-muted ">{t.joiningDate || 'â€”'}</TableCell>
+                        <TableCell>{t.qualification || '—'}</TableCell>
+                        <TableCell>{t.specialization || '—'}</TableCell>
+                        <TableCell className="font-mono text-xs text-fk-muted ">{t.joiningDate || '—'}</TableCell>
                         <TableCell><Badge variant={statusVariant(t.employmentStatus)}>{t.employmentStatus}</Badge></TableCell>
                       </TableRow>
                     ))}

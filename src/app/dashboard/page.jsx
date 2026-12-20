@@ -6,7 +6,7 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatStrip } from '@/components/data-display/stat-strip';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PortalIcon } from '@/components/ui/icons';
 import { useSession } from '@/lib/auth/use-session';
@@ -80,8 +80,17 @@ export default function AuthenticatedDashboardPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Available Portals</CardTitle>
-            <CardDescription>Open any portal assigned to your account.</CardDescription>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <CardTitle className="font-serif text-lg font-bold text-navy">Available Portals</CardTitle>
+                <CardDescription>Open any portal assigned to your account.</CardDescription>
+              </div>
+              {!activeRole ? (
+                <Button variant="outline" size="sm" onClick={handleLogout} className="shrink-0">
+                  Sign out
+                </Button>
+              ) : null}
+            </div>
           </CardHeader>
           <CardContent className="space-y-5 text-sm text-fk-muted ">
             <div className="grid gap-4 sm:grid-cols-3 text-xs">
@@ -114,18 +123,18 @@ export default function AuthenticatedDashboardPage() {
                   return (
                     <div
                       key={portal.key}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-fk-border bg-fk-surface p-4  "
+                      className="flex flex-col justify-between gap-3 rounded-[16px] border border-fk-border bg-fk-surface p-4 shadow-sm transition-colors hover:border-gold/70"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-fk-blue/10 text-fk-blue  ">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-fk-blue/10 text-fk-blue">
                             <PortalIcon name={portal.icon} className="h-4 w-4" />
                           </span>
                           <div>
-                            <p className="text-sm font-semibold text-fk-ink ">
+                            <p className="font-serif text-base font-semibold text-navy">
                               {portal.label}
                             </p>
-                            <p className="text-xs text-fk-muted ">
+                            <p className="text-xs text-fk-muted">
                               {portal.description}
                             </p>
                           </div>

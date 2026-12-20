@@ -16,7 +16,7 @@ const SUNDAY = { dayOfWeek: 7, label: 'Sun' };
 const COLOR_PALETTE = [
   'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
   'border-fk-green bg-fk-green/10 text-fk-green   ',
-  'border-fk-gold bg-fk-gold/10 text-fk-gold   ',
+  'border-fk-gold bg-fk-gold/10 text-gold-text   ',
   'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
   'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
   'border-fk-danger bg-fk-danger/10 text-fk-danger   ',
@@ -314,7 +314,7 @@ export function WeeklyMatrix({
                             </div>
                           ) : null}
                           {warnings.length > 0 ? (
-                            <div className="mt-1 inline-flex items-center rounded border border-fk-gold bg-fk-gold/10 px-1.5 py-0.5 text-[10px] font-semibold text-fk-gold   ">
+                            <div className="mt-1 inline-flex items-center rounded border border-fk-gold bg-fk-gold/10 px-1.5 py-0.5 text-[10px] font-semibold text-gold-text   ">
                               ⚠ {warnings.join(' · ')}
                             </div>
                           ) : null}

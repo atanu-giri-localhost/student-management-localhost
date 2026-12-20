@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -33,11 +34,38 @@ const TABS = [
   { id: 'scales', label: 'Grading Scales & Daily Performance' },
 ];
 
+const VALID_TABS = new Set(['exams', 'marks', 'results', 'scales']);
+
 const EXAM_TYPES = ['UNIT_TEST', 'MONTHLY_TEST', 'HALF_YEARLY', 'FINAL'];
 const PERFORMANCE_CATEGORIES = ['CLASS_TEST', 'HOMEWORK', 'CLASSWORK', 'GENERAL'];
 const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
+function formatLabel(value) {
+  if (!value) return '—';
+  return String(value)
+    .toLowerCase()
+    .split('_')
+    .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : ''))
+    .join(' ');
+}
+
 export default function AdminExaminationsPage() {
+  return (
+    <Suspense
+      fallback={
+        <PageContainer size="wide" padding="default">
+          <LoadingSkeleton rows={4} />
+        </PageContainer>
+      }
+    >
+      <AdminExaminationsContent />
+    </Suspense>
+  );
+}
+
+function AdminExaminationsContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const {
     sessionData,
     loading: sessionLoading,
@@ -49,7 +77,8 @@ export default function AdminExaminationsPage() {
   } = useSession({ portalKey: 'admin' });
   const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
 
-  const [activeTab, setActiveTab] = useState('exams');
+  const rawTab = searchParams?.get('tab');
+  const activeTab = rawTab && VALID_TABS.has(rawTab) ? rawTab : 'exams';
   const { toast, showToast, clearToast } = useToastState();
 
   const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null);
@@ -280,6 +309,13 @@ export default function AdminExaminationsPage() {
 
   const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
   const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
+  const activeExamFilterCount = [
+    examFilters.academicSessionId,
+    examFilters.examType,
+    examFilters.isPublished,
+  ].filter(Boolean).length;
+  const activeScaleFilterCount = [scaleFilters.academicSessionId, scaleFilters.isActive].filter(Boolean).length;
+  const activePerfFilterCount = [perfFilters.category, perfFilters.subjectId].filter(Boolean).length;
   const totalExams = totalExamsLookup.total;
   const publishedTotal = publishedExamsLookup.total;
   const draftTotal = Math.max(0, totalExams - publishedTotal);
@@ -290,7 +326,7 @@ export default function AdminExaminationsPage() {
       roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle="Examinations"
-      activePath="/admin/examinations"
+      activePath={`/admin/examinations?tab=${activeTab}`}
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
@@ -311,7 +347,7 @@ export default function AdminExaminationsPage() {
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2  print:hidden" role="tablist" aria-label="Examinations console tabs">
+          <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 lg:hidden print:hidden" role="tablist" aria-label="Examinations console tabs">
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -320,7 +356,7 @@ export default function AdminExaminationsPage() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => router.push(`/admin/examinations?tab=${tab.id}`)}
                   className={
                     active
                       ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white'
@@ -352,11 +388,11 @@ export default function AdminExaminationsPage() {
               </CardHeader>
               <ListControls
                 filters={
-                  <div className="flex flex-wrap items-center gap-2">
+                  <>
                     <Select
                       value={examFilters.academicSessionId}
                       onChange={(e) => setExamFilters((f) => ({ ...f, academicSessionId: e.target.value }))}
-                      className="h-9 w-40"
+                      className="h-9 w-full sm:w-44"
                       aria-label="Filter by academic session"
                     >
                       <option value="">All sessions</option>
@@ -367,32 +403,28 @@ export default function AdminExaminationsPage() {
                     <Select
                       value={examFilters.examType}
                       onChange={(e) => setExamFilters((f) => ({ ...f, examType: e.target.value }))}
-                      className="h-9 w-40"
+                      className="h-9 w-full sm:w-40"
                       aria-label="Filter by exam type"
                     >
                       <option value="">All types</option>
                       {EXAM_TYPES.map((t) => (
-                        <option key={t} value={t}>{t}</option>
+                        <option key={t} value={t}>{formatLabel(t)}</option>
                       ))}
                     </Select>
                     <Select
                       value={examFilters.isPublished}
                       onChange={(e) => setExamFilters((f) => ({ ...f, isPublished: e.target.value }))}
-                      className="h-9 w-36"
+                      className="h-9 w-full sm:w-40"
                       aria-label="Filter by publication"
                     >
                       <option value="">All statuses</option>
                       <option value="true">Published</option>
                       <option value="false">Draft</option>
                     </Select>
-                  </div>
+                  </>
                 }
-                page={list.page}
-                totalPages={list.totalPages}
-                total={list.total}
-                pageSize={list.pageSize}
-                onPageChange={list.setPage}
-                loading={list.loading}
+                activeFilterCount={activeExamFilterCount}
+                onClearFilters={() => setExamFilters({ academicSessionId: '', examType: '', isPublished: '' })}
                 showPagination={false}
               />
               <CardContent className="p-0">
@@ -442,7 +474,7 @@ export default function AdminExaminationsPage() {
                                 onClick={() => {
                                   setMarksExamId(e.id);
                                   setSelectedExamSubject(null);
-                                  setActiveTab('marks');
+                                  router.push('/admin/examinations?tab=marks');
                                 }}
                               >
                                 Papers &amp; Marks
@@ -453,7 +485,8 @@ export default function AdminExaminationsPage() {
                                 onClick={() => {
                                   setResultsExamId(e.id);
                                   setResultsPage(1);
-                                  setActiveTab('results');
+                                  setReportCardTarget(null);
+                                  router.push('/admin/examinations?tab=results');
                                 }}
                               >
                                 Results
@@ -485,7 +518,7 @@ export default function AdminExaminationsPage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+              <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
                 <ListPagination
                   page={list.page}
                   totalPages={list.totalPages}
@@ -829,12 +862,12 @@ export default function AdminExaminationsPage() {
                 </CardHeader>
                 <ListControls
                   filters={
-                    <div className="flex flex-wrap items-center gap-2">
+                    <>
                       <Select
                         value={scaleFilters.academicSessionId}
                         onChange={(e) => setScaleFilters((f) => ({ ...f, academicSessionId: e.target.value }))}
-                        className="h-9 w-44"
-                        aria-label="Filter grading scales by session"
+                        className="h-9 w-full sm:w-44"
+                        aria-label="Filter grading scales by scope or session"
                       >
                         <option value="">All scopes</option>
                         {sessions.data.map((s) => (
@@ -844,21 +877,17 @@ export default function AdminExaminationsPage() {
                       <Select
                         value={scaleFilters.isActive}
                         onChange={(e) => setScaleFilters((f) => ({ ...f, isActive: e.target.value }))}
-                        className="h-9 w-36"
+                        className="h-9 w-full sm:w-36"
                         aria-label="Filter grading scales by active status"
                       >
                         <option value="">All states</option>
                         <option value="true">Active</option>
                         <option value="false">Inactive</option>
                       </Select>
-                    </div>
+                    </>
                   }
-                  page={gradingScales.page}
-                  totalPages={gradingScales.totalPages}
-                  total={gradingScales.total}
-                  pageSize={gradingScales.pageSize}
-                  onPageChange={gradingScales.setPage}
-                  loading={gradingScales.loading}
+                  activeFilterCount={activeScaleFilterCount}
+                  onClearFilters={() => setScaleFilters({ academicSessionId: '', isActive: '' })}
                   showPagination={false}
                 />
                 <CardContent className="p-0">
@@ -933,7 +962,7 @@ export default function AdminExaminationsPage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+                <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
                   <ListPagination
                     page={gradingScales.page}
                     totalPages={gradingScales.totalPages}
@@ -951,36 +980,33 @@ export default function AdminExaminationsPage() {
                     <CardTitle>Daily Performance &amp; Remarks</CardTitle>
                     <CardDescription className="text-xs sm:text-sm">
                       Class tests, homework, classwork, and faculty remarks.
+                      {!hasTeacherProfile ? ' Teacher profile required to record evaluations.' : ''}
                     </CardDescription>
                   </div>
                   {hasTeacherProfile ? (
                     <Button size="sm" className="shrink-0" onClick={() => setPerfDialogOpen(true)}>
                       + Record Evaluation
                     </Button>
-                  ) : (
-                    <p className="shrink-0 text-xs text-fk-muted">
-                      Teacher profile required to record evaluations
-                    </p>
-                  )}
+                  ) : null}
                 </CardHeader>
                 <ListControls
                   filters={
-                    <div className="flex flex-wrap items-center gap-2">
+                    <>
                       <Select
                         value={perfFilters.category}
                         onChange={(e) => setPerfFilters((f) => ({ ...f, category: e.target.value }))}
-                        className="h-9 w-40"
+                        className="h-9 w-full sm:w-40"
                         aria-label="Filter performance records by category"
                       >
                         <option value="">All categories</option>
                         {PERFORMANCE_CATEGORIES.map((c) => (
-                          <option key={c} value={c}>{c}</option>
+                          <option key={c} value={c}>{formatLabel(c)}</option>
                         ))}
                       </Select>
                       <Select
                         value={perfFilters.subjectId}
                         onChange={(e) => setPerfFilters((f) => ({ ...f, subjectId: e.target.value }))}
-                        className="h-9 w-44"
+                        className="h-9 w-full sm:w-44"
                         aria-label="Filter performance records by subject"
                       >
                         <option value="">All subjects</option>
@@ -988,14 +1014,10 @@ export default function AdminExaminationsPage() {
                           <option key={sub.id} value={sub.id}>{sub.code} — {sub.name}</option>
                         ))}
                       </Select>
-                    </div>
+                    </>
                   }
-                  page={performanceRecords.page}
-                  totalPages={performanceRecords.totalPages}
-                  total={performanceRecords.total}
-                  pageSize={performanceRecords.pageSize}
-                  onPageChange={performanceRecords.setPage}
-                  loading={performanceRecords.loading}
+                  activeFilterCount={activePerfFilterCount}
+                  onClearFilters={() => setPerfFilters({ category: '', subjectId: '' })}
                   showPagination={false}
                 />
                 <CardContent className="p-0">
@@ -1066,7 +1088,7 @@ export default function AdminExaminationsPage() {
                     </Table>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+                <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
                   <ListPagination
                     page={performanceRecords.page}
                     totalPages={performanceRecords.totalPages}

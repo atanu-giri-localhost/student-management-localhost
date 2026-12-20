@@ -28,7 +28,7 @@ function statusBadgeVariant(status) {
 const CALENDAR_STATUS_STYLES = {
   PRESENT: 'bg-fk-green/10 text-fk-green  ',
   ABSENT: 'bg-fk-danger/10 text-fk-danger  ',
-  LEAVE: 'bg-fk-gold/10 text-fk-gold  ',
+  LEAVE: 'bg-fk-gold/10 text-gold-text  ',
   LATE: 'bg-fk-blue/10 text-fk-blue  ',
 };
 

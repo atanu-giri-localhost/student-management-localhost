@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 
 const EMPTY_STATE_VARIANTS = {
-  card: 'flex flex-col items-center justify-center rounded-xl border border-dashed border-fk-border bg-fk-surface px-6 py-10 text-center  ',
+  card: 'flex flex-col items-center justify-center rounded-[16px] border border-dashed border-fk-border bg-fk-surface px-6 py-10 text-center',
   plain: 'flex flex-col items-center justify-center px-4 py-8 text-center',
 };
 

@@ -1,12 +1,12 @@
 import { cn } from '@/lib/utils';
 
 const BADGE_VARIANTS = {
-  default: 'border-fk-border bg-fk-canvas text-fk-ink   ',
-  success: 'border-fk-green bg-fk-green/10 text-fk-green   ',
-  danger: 'border-fk-danger bg-fk-danger/10 text-fk-danger   ',
-  warning: 'border-fk-gold bg-fk-gold/10 text-fk-gold   ',
-  info: 'border-fk-blue bg-fk-blue/10 text-fk-blue-hover   ',
-  primary: 'border-fk-blue bg-fk-blue/10 text-fk-blue-hover   ',
+  default: 'border-fk-border bg-fk-canvas text-fk-ink',
+  success: 'border-fk-green bg-fk-green/10 text-fk-green',
+  danger: 'border-fk-danger bg-fk-danger/10 text-fk-danger',
+  warning: 'border-fk-gold/50 bg-fk-gold/15 text-gold-text',
+  info: 'border-fk-blue bg-fk-blue/10 text-fk-blue-hover',
+  primary: 'border-fk-blue bg-fk-blue/10 text-fk-blue-hover',
 };
 
 /**

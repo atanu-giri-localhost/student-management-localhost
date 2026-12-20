@@ -307,7 +307,7 @@ function EditUserDialog({ user, open, onClose, onSaved }) {
               idPrefix="edit-role"
             />
           </div>
-          <p className="text-xs text-fk-gold">
+          <p className="text-xs text-gold-text">
             {willRevokeSessions
               ? 'Phone or role changes will immediately revoke all active sessions for this user.'
               : 'Email-only updates preserve existing active sessions.'}
@@ -454,7 +454,7 @@ function RevokeSessionsDialog({ user, isSelf, open, onClose, onRevoked }) {
           </p>
         ) : null}
         {isSelf ? (
-          <p className="rounded-lg border border-fk-gold bg-fk-gold/10 p-3 text-xs text-fk-gold">
+          <p className="rounded-lg border border-fk-gold bg-fk-gold/10 p-3 text-xs text-gold-text">
             Warning: this is your own account. Revoking your sessions will sign you out immediately.
           </p>
         ) : null}

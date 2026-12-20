@@ -157,7 +157,7 @@ export function ReportCardView({
             <div className="mt-1 flex items-center gap-2">
               <Badge variant={outcomeVariant}>{outcome}</Badge>
               {typeof result.absentCount === 'number' && result.absentCount > 0 ? (
-                <span className="text-xs text-fk-gold ">
+                <span className="text-xs text-gold-text ">
                   {result.absentCount} absent
                 </span>
               ) : null}

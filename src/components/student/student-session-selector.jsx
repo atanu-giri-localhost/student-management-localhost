@@ -97,9 +97,9 @@ export function StudentSessionSelector({
   if (!enrollments || enrollments.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-        <span className="font-semibold text-slate-800 dark:text-slate-100">Academic Session:</span>
+    <div className="flex flex-col gap-2 rounded-xl border border-fk-border bg-fk-surface px-3.5 py-2.5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-fk-muted">
+        <span className="font-semibold text-fk-ink">Academic Session:</span>
         {selectedEnrollment ? (
           <>
             <span>{selectedEnrollment.classLabel}</span>

@@ -1,4 +1,20 @@
+import { Crimson_Pro, Source_Sans_3 } from 'next/font/google';
 import './globals.css';
+
+const crimsonPro = Crimson_Pro({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  style: ['normal', 'italic'],
+  variable: '--font-crimson-pro',
+  display: 'swap',
+});
+
+const sourceSans3 = Source_Sans_3({
+  subsets: ['latin'],
+  weight: ['400', '600', '700'],
+  variable: '--font-source-sans-3',
+  display: 'swap',
+});
 
 export const metadata = {
   title: 'Shri Ramkrishna Bhaban — Student Management System',
@@ -19,8 +35,11 @@ export const viewport = {
  */
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-fk-canvas text-fk-ink antialiased">
+    <html
+      lang="en"
+      className={`${crimsonPro.variable} ${sourceSans3.variable}`}
+    >
+      <body className="min-h-screen bg-fk-canvas text-fk-ink antialiased font-sans">
         {children}
       </body>
     </html>

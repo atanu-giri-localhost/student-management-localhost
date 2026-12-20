@@ -337,7 +337,7 @@ function StudentChangePasswordCard({
         <form onSubmit={handleSubmit} className="space-y-3">
           {pwError ? <ErrorBanner title="Password update failed" message={pwError} /> : null}
           {pwSuccess ? (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900">
+            <div className="rounded-lg border border-fk-green/30 bg-fk-green/10 px-3.5 py-2.5 text-sm text-fk-green">
               {pwSuccess}
             </div>
           ) : null}

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -32,9 +33,20 @@ const TABS = [
   { id: 'calendar', label: 'Academic Calendar & Holidays' },
 ];
 
+const VALID_TABS = new Set(['matrix', 'rooms', 'calendar']);
+
 
 const CALENDAR_DAY_TYPES = ['WORKING', 'HOLIDAY', 'EXAM_DAY', 'SPECIAL_EVENT'];
 const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
+
+function formatDayType(dayType) {
+  if (!dayType) return '';
+  return String(dayType)
+    .toLowerCase()
+    .split('_')
+    .map((part) => (part ? `${part[0].toUpperCase()}${part.slice(1)}` : ''))
+    .join(' ');
+}
 
 function slotsTimeOverlap(a, b) {
   if (a.dayOfWeek !== b.dayOfWeek) return false;
@@ -45,7 +57,7 @@ function slotsTimeOverlap(a, b) {
   return false;
 }
 
-export default function AdminTimetablePage() {
+function AdminTimetableContent() {
   const {
     sessionData,
     loading: sessionLoading,
@@ -57,7 +69,10 @@ export default function AdminTimetablePage() {
   } = useSession({ portalKey: 'admin' });
   const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
 
-  const [activeTab, setActiveTab] = useState('matrix');
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawTab = searchParams?.get('tab');
+  const activeTab = rawTab && VALID_TABS.has(rawTab) ? rawTab : 'matrix';
   const { toast, showToast, clearToast } = useToastState();
 
   const sessions = useApiList(isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null);
@@ -244,6 +259,21 @@ export default function AdminTimetablePage() {
     calendarFilters.toDate < calendarFilters.fromDate
       ? 'To date must be on or after From date.'
       : '';
+  const activeCalendarFilterCount = [
+    calendarFilters.academicSessionId,
+    calendarFilters.dayType,
+    calendarFilters.fromDate,
+    calendarFilters.toDate,
+  ].filter(Boolean).length;
+
+  function clearCalendarFilters() {
+    setCalendarFilters({
+      academicSessionId: '',
+      dayType: '',
+      fromDate: '',
+      toDate: '',
+    });
+  }
   const effectiveCalendarFilters = useMemo(
     () => ({
       ...calendarFilters,
@@ -321,7 +351,7 @@ export default function AdminTimetablePage() {
       roleName={adminRole}
       roleLabel={isSuperAdmin ? 'Super Administrator' : 'Administrator'}
       pageTitle="Timetable"
-      activePath="/admin/timetable"
+      activePath={`/admin/timetable?tab=${activeTab}`}
       userLabel={sessionData.user.phoneNormalized}
       onLogout={handleLogout}
       assignedRoles={sessionData.assignedRoles}
@@ -342,7 +372,7 @@ export default function AdminTimetablePage() {
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 " role="tablist" aria-label="Timetable sections">
+          <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 lg:hidden" role="tablist" aria-label="Timetable sections">
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -351,7 +381,7 @@ export default function AdminTimetablePage() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => router.push(`/admin/timetable?tab=${tab.id}`)}
                   className={
                     active
                       ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white'
@@ -589,7 +619,7 @@ export default function AdminTimetablePage() {
               <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
                 <div className="min-w-0">
                   <CardTitle>Academic Calendar &amp; Holidays</CardTitle>
-                  <CardDescription className="text-xs sm:text-sm">Manage working days, holidays, exam days, and special events (`OD-06`).</CardDescription>
+                  <CardDescription className="text-xs sm:text-sm">Manage working days, holidays, exam days, and special events (OD-06).</CardDescription>
                 </div>
                 <Button
                   size="sm"
@@ -602,11 +632,11 @@ export default function AdminTimetablePage() {
               </CardHeader>
               <ListControls
                 filters={
-                  <div className="flex flex-wrap items-center gap-2">
+                  <>
                     <Select
                       value={calendarFilters.academicSessionId}
                       onChange={(e) => setCalendarFilters((f) => ({ ...f, academicSessionId: e.target.value }))}
-                      className="h-9 w-40"
+                      className="h-9 w-full sm:w-44"
                       aria-label="Filter calendar by academic session"
                     >
                       <option value="">All sessions</option>
@@ -617,36 +647,36 @@ export default function AdminTimetablePage() {
                     <Select
                       value={calendarFilters.dayType}
                       onChange={(e) => setCalendarFilters((f) => ({ ...f, dayType: e.target.value }))}
-                      className="h-9 w-40"
+                      className="h-9 w-full sm:w-40"
                       aria-label="Filter by day type"
                     >
                       <option value="">All day types</option>
                       {CALENDAR_DAY_TYPES.map((dt) => (
-                        <option key={dt} value={dt}>{dt}</option>
+                        <option key={dt} value={dt}>{formatDayType(dt)}</option>
                       ))}
                     </Select>
-                    <Input
-                      type="date"
-                      value={calendarFilters.fromDate}
-                      onChange={(e) => setCalendarFilters((f) => ({ ...f, fromDate: e.target.value }))}
-                      aria-label="Calendar from date"
-                      className="h-9 w-36"
-                    />
-                    <Input
-                      type="date"
-                      value={calendarFilters.toDate}
-                      onChange={(e) => setCalendarFilters((f) => ({ ...f, toDate: e.target.value }))}
-                      aria-label="Calendar to date"
-                      className="h-9 w-36"
-                    />
-                  </div>
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                      <Input
+                        type="date"
+                        value={calendarFilters.fromDate}
+                        onChange={(e) => setCalendarFilters((f) => ({ ...f, fromDate: e.target.value }))}
+                        placeholder="From date"
+                        aria-label="From date"
+                        className="h-9 w-full sm:w-40"
+                      />
+                      <Input
+                        type="date"
+                        value={calendarFilters.toDate}
+                        onChange={(e) => setCalendarFilters((f) => ({ ...f, toDate: e.target.value }))}
+                        placeholder="To date"
+                        aria-label="To date"
+                        className="h-9 w-full sm:w-40"
+                      />
+                    </div>
+                  </>
                 }
-                page={calendar.page}
-                totalPages={calendar.totalPages}
-                total={calendar.total}
-                pageSize={calendar.pageSize}
-                onPageChange={calendar.setPage}
-                loading={calendar.loading}
+                activeFilterCount={activeCalendarFilterCount}
+                onClearFilters={clearCalendarFilters}
                 showPagination={false}
               />
               <CardContent className="p-0">
@@ -684,11 +714,11 @@ export default function AdminTimetablePage() {
                           <TableCell>
                             {c.dayType === 'HOLIDAY' || c.dayType === 'EXAM_DAY' ? (
                               <Badge variant={c.dayType === 'HOLIDAY' ? 'warning' : 'danger'}>
-                                {c.dayType}
+                                {formatDayType(c.dayType)}
                               </Badge>
                             ) : (
                               <span className="text-xs text-fk-muted ">
-                                {c.dayType}
+                                {formatDayType(c.dayType)}
                               </span>
                             )}
                           </TableCell>
@@ -715,7 +745,7 @@ export default function AdminTimetablePage() {
                   </Table>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+              <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
                 <ListPagination
                   page={calendar.page}
                   totalPages={calendar.totalPages}
@@ -803,6 +833,20 @@ export default function AdminTimetablePage() {
         ) : null}
       </PortalRoleGuard>
     </PortalShell>
+  );
+}
+
+export default function AdminTimetablePage() {
+  return (
+    <Suspense
+      fallback={
+        <PageContainer size="wide" padding="default">
+          <LoadingSkeleton rows={4} />
+        </PageContainer>
+      }
+    >
+      <AdminTimetableContent />
+    </Suspense>
   );
 }
 

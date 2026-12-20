@@ -21,7 +21,7 @@ const BUTTON_VARIANTS = {
     idle: 'border-fk-border text-fk-muted hover:border-fk-danger hover:bg-fk-danger/10   ',
   },
   warning: {
-    active: 'border-fk-gold bg-fk-gold/100 text-white shadow-xs',
+    active: 'border-fk-gold bg-fk-gold/100 text-fk-ink shadow-xs',
     idle: 'border-fk-border text-fk-muted hover:border-fk-gold hover:bg-fk-gold/10   ',
   },
   purple: {
