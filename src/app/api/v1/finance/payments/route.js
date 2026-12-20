@@ -61,11 +61,11 @@ export async function GET(request) {
     const dbRes = resolveFinanceDb(auth.workerEnv, requestId);
     if (!dbRes.ok) return dbRes.response;
 
-    const result = await listPaymentsService(dbRes.db, query.data);
+    const result = await listPaymentsService(dbRes.db, query.data, auth.workerEnv);
     return jsonPaginated(
       result.payments.map((p) => toPaymentDto(p, auth.session)),
       { page: query.data.page, pageSize: query.data.pageSize, total: result.total },
-      { requestId }
+      { requestId, meta: { totalCollectedPaise: result.totalCollectedPaise } }
     );
   } catch (err) {
     return handleFinanceError(err, requestId);

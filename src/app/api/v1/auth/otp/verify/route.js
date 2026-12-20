@@ -36,6 +36,7 @@ export const POST = withApiHandler(
       portal: parsed.data.portal ?? null,
       userAgent,
       clientIp,
+      requestId,
     });
 
     const cookieHeader = buildSessionCookieHeader(rawSessionToken, {

@@ -15,7 +15,7 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
     }
   });
 
-  it('initializes all 8 D1 databases with exact table counts (50 tables total) and enforces PRAGMA foreign_keys', async () => {
+  it('initializes all 8 D1 databases with exact table counts (51 tables total) and enforces PRAGMA foreign_keys', async () => {
     let totalTables = 0;
     for (const spec of DOMAIN_D1_SPECS) {
       const db = ctx.dbs[spec.binding];
@@ -30,15 +30,25 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
           "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('_cf_KV', 'd1_migrations')"
         )
         .first();
-      expect(row?.count).toBe(spec.tables);
+      // 0007_otp_rate_limits.sql adds otp_rate_limits to DB_IDENTITY (9 tables; multi-d1-proxy.js DOMAIN_D1_SPECS still lists 8).
+      const expectedTables = spec.binding === D1_BINDINGS.IDENTITY ? 9 : spec.tables;
+      expect(row?.count).toBe(expectedTables);
       totalTables += row?.count ?? 0;
     }
-    expect(totalTables).toBe(50);
+    expect(totalTables).toBe(51);
 
     const idMigrations = await ctx.dbs[D1_BINDINGS.IDENTITY]
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
       .all();
-    expect((idMigrations.results || []).map((r) => r.name)).toContain('0006_security_and_indexes.sql');
+    const idMigrationNames = (idMigrations.results || []).map((r) => r.name);
+    expect(idMigrationNames).toContain('0006_security_and_indexes.sql');
+    expect(idMigrationNames).toContain('0007_otp_rate_limits.sql');
+
+    const otpRateLimitsTable = await ctx.dbs[D1_BINDINGS.IDENTITY]
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .bind('otp_rate_limits')
+      .first();
+    expect(otpRateLimitsTable?.name).toBe('otp_rate_limits');
 
     const auditMigrations = await ctx.dbs[D1_BINDINGS.AUDIT]
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')

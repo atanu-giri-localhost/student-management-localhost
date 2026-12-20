@@ -16,6 +16,17 @@ function maskPhone(phone) {
   return `${phone.slice(0, 3)} **** ${phone.slice(-3)}`;
 }
 
+function parseCooldownSeconds(rawValue, fallback = 60) {
+  if (rawValue === null || rawValue === undefined || rawValue === '') {
+    return fallback;
+  }
+  const parsed = Number(rawValue);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return fallback;
+  }
+  return Math.min(Math.ceil(parsed), 3600);
+}
+
 function VerifyOtpContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -23,13 +34,15 @@ function VerifyOtpContent() {
   const portal = getPortalByKey(searchParams.get('portal'));
 
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
-  const [cooldown, setCooldown] = useState(60);
+  const [cooldown, setCooldown] = useState(() =>
+    parseCooldownSeconds(searchParams.get('cooldown'), 60)
+  );
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [portalForbidden, setPortalForbidden] = useState(false);
   const [statusMsg, setStatusMsg] = useState(
-    'If your number is registered, a 6-digit OTP was sent to your WhatsApp.'
+    'If your number is registered and enabled for this portal, check WhatsApp for your verification code.'
   );
 
   const inputRefs = useRef([]);
@@ -151,7 +164,10 @@ function VerifyOtpContent() {
       const response = await fetch('/api/v1/auth/otp/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({
+          phone,
+          portal: portal?.key ?? null,
+        }),
       });
       const payload = await response.json().catch(() => ({}));
 
@@ -165,7 +181,7 @@ function VerifyOtpContent() {
         return;
       }
 
-      setCooldown(payload?.data?.cooldownSeconds ?? 60);
+      setCooldown(parseCooldownSeconds(payload?.data?.cooldownSeconds, 60));
       setStatusMsg(payload?.data?.message || 'OTP request processed.');
     } catch {
       setErrorMsg('Network error while resending OTP.');
@@ -211,8 +227,8 @@ function VerifyOtpContent() {
               </div>
               <CardDescription className="mt-3 text-sm">
                 {phone
-                  ? `We sent a 6-digit code to ${maskPhone(phone)} on WhatsApp.`
-                  : 'Enter the 6-digit code sent to your WhatsApp.'}
+                  ? `If this number is registered and enabled for this portal, we sent a 6-digit code to ${maskPhone(phone)} on WhatsApp.`
+                  : 'If this number is registered and enabled for this portal, we sent a 6-digit code.'}
               </CardDescription>
             </CardHeader>
 

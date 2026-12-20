@@ -10,16 +10,20 @@ import { Select } from '@/components/ui/select';
 import { todayIsoDate } from '@/lib/dates/format';
 import { apiFetch } from '@/lib/http/api-client';
 import { rupeesToPaise } from '@/lib/money/format';
+import { StudentPicker } from './StudentPicker';
 import {
   FINANCE_MODAL_INPUT_CLASS,
   FORM_FOOTER,
   INVOICE_TYPES,
+  INVOICE_TYPE_LABELS,
   MONTHS,
   defaultDueDateForPeriod,
   formatEnumLabel,
+  formatFinanceLabel,
   lookupClassLabel,
   lookupSessionLabel,
   lookupStudentLabel,
+  resolveStudentDisplay,
 } from './finance-helpers';
 
 let customItemSeq = 0;
@@ -41,54 +45,77 @@ function buildLookupMap(items) {
   return map;
 }
 
-/**
- * Dialog for bulk class invoice generation and single-student invoice creation
- * (including optional custom line items priced in integer paise via `rupeesToPaise`).
- *
- * @param {{
- *   open: boolean,
- *   onClose: () => void,
- *   initialContext?: { studentId?: string, academicSessionId?: string } | null,
- *   sessions?: Array<{ id: string, name: string, isActive?: boolean }>,
- *   defaultSessionId?: string,
- *   classes?: Array<{ id: string, name: string, section?: string | null }>,
- *   students?: Array<{ id: string, fullName: string, admissionNumber?: string }>,
- *   components?: Array<{ id: string, name: string, code?: string }>,
- *   sessionLabel?: (id: string) => string,
- *   classLabel?: (id: string) => string,
- *   onGenerated?: (summaryText: string) => void,
- * }} props
- */
-export function GenerateInvoicesDialog({
-  open,
+function formatBulkGenerateSummary(data, studentMap) {
+  const generatedCount = data?.generatedCount ?? 0;
+  const skippedCount = data?.skippedCount ?? 0;
+  const parts = [`Created ${generatedCount} monthly bill(s); skipped ${skippedCount}.`];
+
+  const skippedList = Array.isArray(data?.skipped) ? data.skipped : [];
+  if (skippedList.length > 0) {
+    const reasonCounts = new Map();
+    for (const entry of skippedList) {
+      const reasonText = entry?.reason ? formatEnumLabel(entry.reason) : 'Skipped';
+      const existingTypes = Array.isArray(entry?.existingTypes)
+        ? entry.existingTypes
+            .map((t) => formatFinanceLabel(t, INVOICE_TYPE_LABELS))
+            .filter((label) => label && label !== '—')
+        : [];
+      const key =
+        existingTypes.length > 0 ? `${reasonText} (${existingTypes.join(', ')})` : reasonText;
+      reasonCounts.set(key, (reasonCounts.get(key) || 0) + 1);
+    }
+    const reasonParts = Array.from(reasonCounts.entries()).map(
+      ([label, count]) => `${label}: ${count}`
+    );
+    parts.push(`Skipped reasons: ${reasonParts.join('; ')}.`);
+  }
+
+  const unmatchedIds = Array.isArray(data?.unmatchedStudentIds) ? data.unmatchedStudentIds : [];
+  if (unmatchedIds.length > 0) {
+    const resolvedLabels = unmatchedIds
+      .map((id) => lookupStudentLabel(studentMap, id))
+      .filter((label) => label && label !== '—');
+    if (resolvedLabels.length > 0 && resolvedLabels.length <= 3 && resolvedLabels.length === unmatchedIds.length) {
+      parts.push(`Unmatched students (not active in class/session): ${resolvedLabels.join(', ')}.`);
+    } else {
+      parts.push(`Unmatched students (not active in class/session): ${unmatchedIds.length}.`);
+    }
+  }
+
+  return parts.join(' ');
+}
+
+function GenerateInvoicesForm({
   onClose,
-  initialContext = null,
-  sessions = [],
-  defaultSessionId = '',
-  classes = [],
-  students = [],
-  components = [],
+  initialStudentId,
+  initialStudentName,
+  initialSessionId,
+  sessions,
+  defaultSessionId,
+  classes,
+  students,
+  components,
   sessionLabel,
   classLabel,
   onGenerated,
 }) {
-  const [mode, setMode] = useState('bulk');
-  const today = todayIsoDate();
-  const currentYear = Number.parseInt(today.slice(0, 4), 10);
-  const currentMonth = Number.parseInt(today.slice(5, 7), 10);
+  const initialDate = todayIsoDate();
+  const initialYear = Number.parseInt(initialDate.slice(0, 4), 10);
+  const initialMonth = Number.parseInt(initialDate.slice(5, 7), 10);
 
-  const [sessionId, setSessionId] = useState(defaultSessionId);
+  const [mode, setMode] = useState(() => (initialStudentId ? 'single' : 'bulk'));
+  const [sessionId, setSessionId] = useState(() => initialSessionId || defaultSessionId || '');
   const [classId, setClassId] = useState('');
-  const [billingMonth, setBillingMonth] = useState(currentMonth);
-  const [billingYear, setBillingYear] = useState(currentYear);
+  const [billingMonth, setBillingMonth] = useState(initialMonth);
+  const [billingYear, setBillingYear] = useState(initialYear);
   const [invoiceType, setInvoiceType] = useState('COMBINED');
-  const [dueDate, setDueDate] = useState(() => defaultDueDateForPeriod(currentYear, currentMonth));
+  const [dueDate, setDueDate] = useState(() => defaultDueDateForPeriod(initialYear, initialMonth));
   const [classEnrollments, setClassEnrollments] = useState([]);
   const [loadingEnrollments, setLoadingEnrollments] = useState(false);
   const [selectedStudentIds, setSelectedStudentIds] = useState([]);
 
   // Single student fields
-  const [studentId, setStudentId] = useState('');
+  const [studentId, setStudentId] = useState(() => initialStudentId || '');
   const [studentEnrollments, setStudentEnrollments] = useState([]);
   const [enrollmentId, setEnrollmentId] = useState('');
   const [useCustomItems, setUseCustomItems] = useState(false);
@@ -96,36 +123,20 @@ export function GenerateInvoicesDialog({
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [prevOpen, setPrevOpen] = useState(false);
   const enrollmentReqRef = useRef(0);
-
-  const initialStudentId = initialContext?.studentId || '';
-  const initialSessionId = initialContext?.academicSessionId || '';
-
-  if (open !== prevOpen) {
-    setPrevOpen(open);
-    if (open) {
-      setErrorMsg('');
-      setSessionId(initialSessionId || defaultSessionId || '');
-      if (initialStudentId) {
-        setMode('single');
-        setStudentId(initialStudentId);
-        setEnrollmentId('');
-        setStudentEnrollments([]);
-      } else {
-        setMode('bulk');
-        setStudentId('');
-        setEnrollmentId('');
-        setStudentEnrollments([]);
-      }
-    }
-  }
 
   const resolvedSessionId = sessionId || defaultSessionId;
 
   const sessionMap = useMemo(() => buildLookupMap(sessions), [sessions]);
   const classMap = useMemo(() => buildLookupMap(classes), [classes]);
   const studentMap = useMemo(() => buildLookupMap(students), [students]);
+
+  const initialSelectedLabel = useMemo(() => {
+    if (!studentId) return '';
+    if (studentId === initialStudentId && initialStudentName) return initialStudentName;
+    const label = lookupStudentLabel(studentMap, studentId);
+    return label !== '—' ? label : '';
+  }, [studentId, initialStudentId, initialStudentName, studentMap]);
 
   function resolveSessionName(id) {
     if (sessionLabel) return sessionLabel(id);
@@ -182,10 +193,6 @@ export function GenerateInvoicesDialog({
   }, []);
 
   useEffect(() => {
-    if (!open) {
-      enrollmentReqRef.current += 1;
-      return undefined;
-    }
     if (!initialStudentId) return undefined;
 
     let cancelled = false;
@@ -213,7 +220,7 @@ export function GenerateInvoicesDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, initialStudentId, initialSessionId]);
+  }, [initialStudentId, initialSessionId]);
 
   function handleSingleStudentChange(nextStudentId) {
     loadStudentEnrollments(nextStudentId);
@@ -266,9 +273,7 @@ export function GenerateInvoicesDialog({
           body: payload,
         });
         const data = res?.data ?? {};
-        onGenerated?.(
-          `Created ${data.generatedCount ?? 0} monthly bill(s); skipped ${data.skippedCount ?? 0} already billed.`
-        );
+        onGenerated?.(formatBulkGenerateSummary(data, studentMap));
         onClose();
       } else {
         if (!studentId || !enrollmentId) {
@@ -324,6 +329,411 @@ export function GenerateInvoicesDialog({
   }
 
   return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      {errorMsg ? <ErrorBanner title="Could not create monthly bills" message={errorMsg} /> : null}
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-fk-ink">
+              {mode === 'bulk' ? 'Class billing scope' : 'Student billing scope'}
+            </h3>
+            <p className="text-xs text-fk-muted">
+              Fields marked <span className="text-fk-danger">*</span> are required.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={mode === 'bulk' ? 'default' : 'outline'}
+              onClick={() => {
+                setMode('bulk');
+                setErrorMsg('');
+              }}
+            >
+              Whole Class
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={mode === 'single' ? 'default' : 'outline'}
+              onClick={() => {
+                setMode('single');
+                setErrorMsg('');
+              }}
+            >
+              Single Student
+            </Button>
+          </div>
+        </div>
+
+        {mode === 'bulk' ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="gen-session" required>
+                Academic Session
+              </Label>
+              <Select
+                id="gen-session"
+                className={FINANCE_MODAL_INPUT_CLASS}
+                value={resolvedSessionId}
+                onChange={(e) => {
+                  setSessionId(e.target.value);
+                  loadClassEnrollments(e.target.value, classId);
+                }}
+                required
+              >
+                <option value="">Select session…</option>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                    {s.isActive ? ' (Active)' : ''}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gen-class" required>
+                Class
+              </Label>
+              <Select
+                id="gen-class"
+                className={FINANCE_MODAL_INPUT_CLASS}
+                value={classId}
+                onChange={(e) => {
+                  setClassId(e.target.value);
+                  loadClassEnrollments(resolvedSessionId, e.target.value);
+                }}
+                required
+              >
+                <option value="">Select class…</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.section ? ` - ${c.section}` : ''}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="gen-student" required>
+                Student
+              </Label>
+              <StudentPicker
+                id="gen-student"
+                value={studentId}
+                selectedLabel={initialSelectedLabel}
+                onChange={(nextId) => handleSingleStudentChange(nextId)}
+                placeholder="Search student…"
+                aria-label="Select student for monthly bill"
+                inputClassName={FINANCE_MODAL_INPUT_CLASS}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gen-enrollment" required>
+                Active Enrollment
+              </Label>
+              <Select
+                id="gen-enrollment"
+                className={FINANCE_MODAL_INPUT_CLASS}
+                value={enrollmentId}
+                onChange={(e) => setEnrollmentId(e.target.value)}
+                required
+              >
+                <option value="">Select enrollment…</option>
+                {studentEnrollments.map((enr) => {
+                  const sName = enr.academicSessionId
+                    ? resolveSessionName(enr.academicSessionId)
+                    : '—';
+                  const cName = enr.classId ? resolveClassName(enr.classId) : '—';
+                  const parts = [
+                    sName !== '—' ? sName : null,
+                    cName !== '—' ? cName : null,
+                    enr.rollNumber ? `Roll ${enr.rollNumber}` : null,
+                  ].filter(Boolean);
+                  return (
+                    <option key={enr.id} value={enr.id}>
+                      {parts.length > 0 ? parts.join(' · ') : 'Active enrollment'}
+                    </option>
+                  );
+                })}
+              </Select>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <div className="border-t border-fk-border" />
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-fk-ink">Billing period &amp; schedule</h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="gen-month" required>
+              Billing Month
+            </Label>
+            <Select
+              id="gen-month"
+              className={FINANCE_MODAL_INPUT_CLASS}
+              value={String(billingMonth)}
+              onChange={(e) => {
+                const nextMonth = Number(e.target.value);
+                setBillingMonth(nextMonth);
+                setDueDate(defaultDueDateForPeriod(billingYear, nextMonth));
+              }}
+              required
+            >
+              {MONTHS.map((m) => (
+                <option key={m.value} value={String(m.value)}>
+                  {m.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="gen-year" required>
+              Billing Year
+            </Label>
+            <Input
+              id="gen-year"
+              type="number"
+              min="2000"
+              max="2100"
+              className={FINANCE_MODAL_INPUT_CLASS}
+              value={billingYear}
+              onChange={(e) => {
+                const nextYear = Number(e.target.value);
+                setBillingYear(nextYear);
+                if (nextYear >= 2000 && nextYear <= 2100) {
+                  setDueDate(defaultDueDateForPeriod(nextYear, billingMonth));
+                }
+              }}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="gen-type" required>
+              Bill Type
+            </Label>
+            <Select
+              id="gen-type"
+              className={FINANCE_MODAL_INPUT_CLASS}
+              value={invoiceType}
+              onChange={(e) => setInvoiceType(e.target.value)}
+              required
+            >
+              {INVOICE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {formatFinanceLabel(t, INVOICE_TYPE_LABELS)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="gen-due" required>
+              Due Date
+            </Label>
+            <Input
+              id="gen-due"
+              type="date"
+              className={FINANCE_MODAL_INPUT_CLASS}
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              required
+            />
+          </div>
+        </div>
+      </section>
+
+      {mode === 'bulk' && classId ? (
+        <>
+          <div className="border-t border-fk-border" />
+
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-fk-ink">Target students (optional)</h3>
+              <span className="text-xs text-fk-muted">
+                {loadingEnrollments
+                  ? 'Loading…'
+                  : selectedStudentIds.length > 0
+                    ? `${selectedStudentIds.length} selected`
+                    : 'All active in class'}
+              </span>
+            </div>
+            <div className="space-y-2 rounded-lg border border-fk-border p-3">
+              {classEnrollments.length === 0 ? (
+                <p className="text-xs text-fk-muted">
+                  No active students found for this class and session.
+                </p>
+              ) : (
+                <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
+                  {classEnrollments.map((enr) => {
+                    const label = resolveStudentDisplay(enr, studentMap);
+                    return (
+                      <label key={enr.id} className="flex items-center gap-2 text-xs text-fk-ink">
+                        <input
+                          type="checkbox"
+                          checked={selectedStudentIds.includes(enr.studentId)}
+                          onChange={() => toggleBulkStudent(enr.studentId)}
+                          className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue"
+                        />
+                        <span>
+                          {label !== '—' ? label : 'Student'}
+                          {enr.rollNumber ? ` · Roll ${enr.rollNumber}` : ''}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </>
+      ) : null}
+
+      {mode === 'single' ? (
+        <>
+          <div className="border-t border-fk-border" />
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold text-fk-ink">Custom line items (optional)</h3>
+            <div className="space-y-3 rounded-lg border border-fk-border p-3">
+              <label className="flex items-center gap-2 text-sm text-fk-ink">
+                <input
+                  type="checkbox"
+                  checked={useCustomItems}
+                  onChange={(e) => setUseCustomItems(e.target.checked)}
+                  className="h-4 w-4 rounded border-fk-border text-fk-blue"
+                />
+                Specify custom line items (instead of default class rates)
+              </label>
+              {useCustomItems ? (
+                <div className="space-y-2">
+                  {customItems.map((row, idx) => (
+                    <div key={row.id} className="grid gap-2 sm:grid-cols-12">
+                      <Select
+                        aria-label={`Item ${idx + 1} fee type`}
+                        value={row.feeComponentId}
+                        onChange={(e) =>
+                          updateCustomItem(row.id, { feeComponentId: e.target.value })
+                        }
+                        required={useCustomItems}
+                        className="h-9 sm:col-span-4"
+                      >
+                        <option value="">Fee type…</option>
+                        {components.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </Select>
+                      <Input
+                        aria-label={`Item ${idx + 1} description`}
+                        value={row.description}
+                        onChange={(e) =>
+                          updateCustomItem(row.id, { description: e.target.value })
+                        }
+                        required={useCustomItems}
+                        placeholder="Description"
+                        className="h-9 sm:col-span-5"
+                      />
+                      <div className="flex gap-1 sm:col-span-3">
+                        <Input
+                          aria-label={`Item ${idx + 1} INR amount`}
+                          inputMode="decimal"
+                          value={row.amountRupees}
+                          onChange={(e) =>
+                            updateCustomItem(row.id, { amountRupees: e.target.value })
+                          }
+                          required={useCustomItems}
+                          placeholder="₹0.00"
+                          className="h-9 tabular-nums"
+                        />
+                        {customItems.length > 1 ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label="Remove custom item"
+                            title="Remove custom item"
+                            className="h-9 px-2 text-fk-muted hover:text-fk-danger"
+                            onClick={() => removeCustomItem(row.id)}
+                          >
+                            <span aria-hidden="true">×</span>
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCustomItems((prev) => [...prev, createCustomItem()])}
+                  >
+                    + Add Line Item
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </section>
+        </>
+      ) : null}
+
+      <div className={FORM_FOOTER}>
+        <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={submitting}>
+          {submitting ? 'Creating…' : mode === 'single' ? 'Make Bill' : 'Make Bills'}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Dialog for bulk class invoice generation and single-student invoice creation
+ * (including optional custom line items priced in integer paise via `rupeesToPaise`).
+ *
+ * @param {{
+ *   open: boolean,
+ *   onClose: () => void,
+ *   initialContext?: { studentId?: string, studentName?: string, academicSessionId?: string } | null,
+ *   sessions?: Array<{ id: string, name: string, isActive?: boolean }>,
+ *   defaultSessionId?: string,
+ *   classes?: Array<{ id: string, name: string, section?: string | null }>,
+ *   students?: Array<{ id: string, fullName: string, admissionNumber?: string }>,
+ *   components?: Array<{ id: string, name: string, code?: string }>,
+ *   sessionLabel?: (id: string) => string,
+ *   classLabel?: (id: string) => string,
+ *   onGenerated?: (summaryText: string) => void,
+ * }} props
+ */
+export function GenerateInvoicesDialog({
+  open,
+  onClose,
+  initialContext = null,
+  sessions = [],
+  defaultSessionId = '',
+  classes = [],
+  students = [],
+  components = [],
+  sessionLabel,
+  classLabel,
+  onGenerated,
+}) {
+  const initialStudentId = initialContext?.studentId || '';
+  const initialStudentName = initialContext?.studentName || '';
+  const initialSessionId = initialContext?.academicSessionId || '';
+  const formKey = `${initialStudentId}-${initialSessionId}-${defaultSessionId}`;
+
+  return (
     <Dialog
       open={open}
       onClose={onClose}
@@ -332,376 +742,23 @@ export function GenerateInvoicesDialog({
       description="Create Combined, Coaching-only, or Mess-only bills using class rates and any custom student rates."
       className="max-w-xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {errorMsg ? <ErrorBanner title="Could not create monthly bills" message={errorMsg} /> : null}
-
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-fk-ink">
-                {mode === 'bulk' ? 'Class billing scope' : 'Student billing scope'}
-              </h3>
-              <p className="text-xs text-fk-muted">
-                Fields marked <span className="text-fk-danger">*</span> are required.
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant={mode === 'bulk' ? 'default' : 'outline'}
-                onClick={() => {
-                  setMode('bulk');
-                  setErrorMsg('');
-                }}
-              >
-                Whole Class
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={mode === 'single' ? 'default' : 'outline'}
-                onClick={() => {
-                  setMode('single');
-                  setErrorMsg('');
-                }}
-              >
-                Single Student
-              </Button>
-            </div>
-          </div>
-
-          {mode === 'bulk' ? (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="gen-session" required>
-                  Academic Session
-                </Label>
-                <Select
-                  id="gen-session"
-                  className={FINANCE_MODAL_INPUT_CLASS}
-                  value={resolvedSessionId}
-                  onChange={(e) => {
-                    setSessionId(e.target.value);
-                    loadClassEnrollments(e.target.value, classId);
-                  }}
-                  required
-                >
-                  <option value="">Select session…</option>
-                  {sessions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                      {s.isActive ? ' (Active)' : ''}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="gen-class" required>
-                  Class
-                </Label>
-                <Select
-                  id="gen-class"
-                  className={FINANCE_MODAL_INPUT_CLASS}
-                  value={classId}
-                  onChange={(e) => {
-                    setClassId(e.target.value);
-                    loadClassEnrollments(resolvedSessionId, e.target.value);
-                  }}
-                  required
-                >
-                  <option value="">Select class…</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.section ? ` - ${c.section}` : ''}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="gen-student" required>
-                  Student
-                </Label>
-                <Select
-                  id="gen-student"
-                  className={FINANCE_MODAL_INPUT_CLASS}
-                  value={studentId}
-                  onChange={(e) => handleSingleStudentChange(e.target.value)}
-                  required
-                >
-                  <option value="">Select student…</option>
-                  {students.map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.fullName}
-                      {st.admissionNumber ? ` (${st.admissionNumber})` : ''}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="gen-enrollment" required>
-                  Active Enrollment
-                </Label>
-                <Select
-                  id="gen-enrollment"
-                  className={FINANCE_MODAL_INPUT_CLASS}
-                  value={enrollmentId}
-                  onChange={(e) => setEnrollmentId(e.target.value)}
-                  required
-                >
-                  <option value="">Select enrollment…</option>
-                  {studentEnrollments.map((enr) => {
-                    const sName = enr.academicSessionId
-                      ? resolveSessionName(enr.academicSessionId)
-                      : '—';
-                    const cName = enr.classId ? resolveClassName(enr.classId) : '—';
-                    const parts = [
-                      sName !== '—' ? sName : null,
-                      cName !== '—' ? cName : null,
-                      enr.rollNumber ? `Roll ${enr.rollNumber}` : null,
-                    ].filter(Boolean);
-                    return (
-                      <option key={enr.id} value={enr.id}>
-                        {parts.length > 0 ? parts.join(' · ') : 'Active enrollment'}
-                      </option>
-                    );
-                  })}
-                </Select>
-              </div>
-            </div>
-          )}
-        </section>
-
-        <div className="border-t border-fk-border" />
-
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-fk-ink">Billing period &amp; schedule</h3>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="gen-month" required>
-                Billing Month
-              </Label>
-              <Select
-                id="gen-month"
-                className={FINANCE_MODAL_INPUT_CLASS}
-                value={String(billingMonth)}
-                onChange={(e) => {
-                  const nextMonth = Number(e.target.value);
-                  setBillingMonth(nextMonth);
-                  setDueDate(defaultDueDateForPeriod(billingYear, nextMonth));
-                }}
-                required
-              >
-                {MONTHS.map((m) => (
-                  <option key={m.value} value={String(m.value)}>
-                    {m.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="gen-year" required>
-                Billing Year
-              </Label>
-              <Input
-                id="gen-year"
-                type="number"
-                min="2000"
-                max="2100"
-                className={FINANCE_MODAL_INPUT_CLASS}
-                value={billingYear}
-                onChange={(e) => {
-                  const nextYear = Number(e.target.value);
-                  setBillingYear(nextYear);
-                  if (nextYear >= 2000 && nextYear <= 2100) {
-                    setDueDate(defaultDueDateForPeriod(nextYear, billingMonth));
-                  }
-                }}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="gen-type" required>
-                Bill Type
-              </Label>
-              <Select
-                id="gen-type"
-                className={FINANCE_MODAL_INPUT_CLASS}
-                value={invoiceType}
-                onChange={(e) => setInvoiceType(e.target.value)}
-                required
-              >
-                {INVOICE_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {formatEnumLabel(t)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="gen-due" required>
-                Due Date
-              </Label>
-              <Input
-                id="gen-due"
-                type="date"
-                className={FINANCE_MODAL_INPUT_CLASS}
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-        </section>
-
-        {mode === 'bulk' && classId ? (
-          <>
-            <div className="border-t border-fk-border" />
-
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-fk-ink">Target students (optional)</h3>
-                <span className="text-xs text-fk-muted">
-                  {loadingEnrollments
-                    ? 'Loading…'
-                    : selectedStudentIds.length > 0
-                      ? `${selectedStudentIds.length} selected`
-                      : 'All active in class'}
-                </span>
-              </div>
-              <div className="space-y-2 rounded-lg border border-fk-border p-3">
-                {classEnrollments.length === 0 ? (
-                  <p className="text-xs text-fk-muted">
-                    No active students found for this class and session.
-                  </p>
-                ) : (
-                  <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
-                    {classEnrollments.map((enr) => {
-                      const label = lookupStudentLabel(studentMap, enr.studentId);
-                      return (
-                        <label key={enr.id} className="flex items-center gap-2 text-xs text-fk-ink">
-                          <input
-                            type="checkbox"
-                            checked={selectedStudentIds.includes(enr.studentId)}
-                            onChange={() => toggleBulkStudent(enr.studentId)}
-                            className="h-3.5 w-3.5 rounded border-fk-border text-fk-blue"
-                          />
-                          <span>
-                            {label !== '—' ? label : 'Student'}
-                            {enr.rollNumber ? ` · Roll ${enr.rollNumber}` : ''}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </section>
-          </>
-        ) : null}
-
-        {mode === 'single' ? (
-          <>
-            <div className="border-t border-fk-border" />
-
-            <section className="space-y-3">
-              <h3 className="text-sm font-semibold text-fk-ink">Custom line items (optional)</h3>
-              <div className="space-y-3 rounded-lg border border-fk-border p-3">
-                <label className="flex items-center gap-2 text-sm text-fk-ink">
-                  <input
-                    type="checkbox"
-                    checked={useCustomItems}
-                    onChange={(e) => setUseCustomItems(e.target.checked)}
-                    className="h-4 w-4 rounded border-fk-border text-fk-blue"
-                  />
-                  Specify custom line items (instead of default class rates)
-                </label>
-                {useCustomItems ? (
-                  <div className="space-y-2">
-                    {customItems.map((row, idx) => (
-                      <div key={row.id} className="grid gap-2 sm:grid-cols-12">
-                        <Select
-                          aria-label={`Item ${idx + 1} fee type`}
-                          value={row.feeComponentId}
-                          onChange={(e) =>
-                            updateCustomItem(row.id, { feeComponentId: e.target.value })
-                          }
-                          required={useCustomItems}
-                          className="h-9 sm:col-span-4"
-                        >
-                          <option value="">Fee type…</option>
-                          {components.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </Select>
-                        <Input
-                          aria-label={`Item ${idx + 1} description`}
-                          value={row.description}
-                          onChange={(e) =>
-                            updateCustomItem(row.id, { description: e.target.value })
-                          }
-                          required={useCustomItems}
-                          placeholder="Description"
-                          className="h-9 sm:col-span-5"
-                        />
-                        <div className="flex gap-1 sm:col-span-3">
-                          <Input
-                            aria-label={`Item ${idx + 1} INR amount`}
-                            inputMode="decimal"
-                            value={row.amountRupees}
-                            onChange={(e) =>
-                              updateCustomItem(row.id, { amountRupees: e.target.value })
-                            }
-                            required={useCustomItems}
-                            placeholder="₹0.00"
-                            className="h-9 tabular-nums"
-                          />
-                          {customItems.length > 1 ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              aria-label="Remove custom item"
-                              title="Remove custom item"
-                              className="h-9 px-2 text-fk-muted hover:text-fk-danger"
-                              onClick={() => removeCustomItem(row.id)}
-                            >
-                              <span aria-hidden="true">×</span>
-                            </Button>
-                          ) : null}
-                        </div>
-                      </div>
-                    ))}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setCustomItems((prev) => [...prev, createCustomItem()])}
-                    >
-                      + Add Line Item
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-            </section>
-          </>
-        ) : null}
-
-        <div className={FORM_FOOTER}>
-          <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={submitting}>
-            {submitting ? 'Creating…' : mode === 'single' ? 'Make Bill' : 'Make Bills'}
-          </Button>
-        </div>
-      </form>
+      {open ? (
+        <GenerateInvoicesForm
+          key={formKey}
+          onClose={onClose}
+          initialStudentId={initialStudentId}
+          initialStudentName={initialStudentName}
+          initialSessionId={initialSessionId}
+          sessions={sessions}
+          defaultSessionId={defaultSessionId}
+          classes={classes}
+          students={students}
+          components={components}
+          sessionLabel={sessionLabel}
+          classLabel={classLabel}
+          onGenerated={onGenerated}
+        />
+      ) : null}
     </Dialog>
   );
 }

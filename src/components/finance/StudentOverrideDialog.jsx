@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
+import { StudentPicker } from '@/components/finance/StudentPicker';
 import {
   FINANCE_MODAL_INPUT_CLASS,
   FORM_FOOTER,
@@ -75,6 +76,15 @@ export function StudentOverrideDialog({
   const effectiveFieldId = useId();
   const reasonFieldId = useId();
 
+  const selectedStudentLabel = useMemo(() => {
+    if (!studentId || students.length === 0) return '';
+    const matched = students.find((st) => st.id === studentId);
+    if (!matched) return '';
+    return matched.admissionNumber
+      ? `${matched.fullName} (${matched.admissionNumber})`
+      : matched.fullName || '';
+  }, [studentId, students]);
+
   async function handleStudentChange(nextStudentId) {
     const reqId = enrollmentReqRef.current + 1;
     enrollmentReqRef.current = reqId;
@@ -141,8 +151,8 @@ export function StudentOverrideDialog({
           },
         });
       } else {
-        if (!enrollmentId || !feeComponentId || !effectiveFrom) {
-          setErrorMsg('Enrollment, fee type, and effective date are required.');
+        if (!studentId || !enrollmentId || !feeComponentId || !effectiveFrom) {
+          setErrorMsg('Student, enrollment, fee type, and effective date are required.');
           return;
         }
         await apiFetch('/api/v1/finance/student-fee-assignments', {
@@ -194,20 +204,16 @@ export function StudentOverrideDialog({
                   <Label htmlFor={studentFieldId} required>
                     Student
                   </Label>
-                  <Select
+                  <StudentPicker
                     id={studentFieldId}
                     value={studentId}
-                    onChange={(e) => handleStudentChange(e.target.value)}
-                    className={FINANCE_MODAL_INPUT_CLASS}
+                    selectedLabel={selectedStudentLabel}
+                    onChange={(nextId) => handleStudentChange(nextId)}
+                    placeholder="Search student…"
+                    aria-label="Select student for custom rate"
+                    inputClassName={FINANCE_MODAL_INPUT_CLASS}
                     required
-                  >
-                    <option value="">Select student…</option>
-                    {students.map((st) => (
-                      <option key={st.id} value={st.id}>
-                        {st.fullName} ({st.admissionNumber})
-                      </option>
-                    ))}
-                  </Select>
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor={enrollmentFieldId} required>

@@ -853,4 +853,243 @@ describe('Portal Active Role Isolation, Migration 0002, Switching, and Multi-Rol
       envSpy.mockRestore();
     }
   });
+
+  it('idempotently grants TEACHER and PARENT roles on profile creation and avoids stray grants on 409 duplicates', async () => {
+    const phone = '+919899900055';
+    const otherAdminPhone = '+919899900056';
+    const baseTime = new Date('2026-11-28T10:00:00.000Z');
+
+    const countUserRole = async (userId, roleName) => {
+      const row = await identityDb
+        .prepare(
+          `SELECT COUNT(*) AS cnt
+           FROM user_roles ur
+           INNER JOIN roles r ON r.id = ur.role_id
+           WHERE ur.user_id = ? AND r.name = ?`
+        )
+        .bind(userId, roleName)
+        .first();
+      return Number(row?.cnt ?? 0);
+    };
+
+    // multiUser already held TEACHER and PARENT before profile creation in beforeAll -> still exactly 1 row each.
+    expect(await countUserRole(multiUser.id, 'TEACHER')).toBe(1);
+    expect(await countUserRole(multiUser.id, 'PARENT')).toBe(1);
+
+    const adminOnlyUser = await createUserService(
+      identityDb,
+      superAdminActor,
+      {
+        phone,
+        email: 'admin-auto-roles@apex.test',
+        roles: ['COACHING_ADMIN'],
+        isActive: true,
+      },
+      { clientIp: '10.1.0.50', requestId: 'req_auto_role_user', workerEnv: testEnv }
+    );
+    const otherAdminUser = await createUserService(
+      identityDb,
+      superAdminActor,
+      {
+        phone: otherAdminPhone,
+        email: 'other-admin-auto-roles@apex.test',
+        roles: ['COACHING_ADMIN'],
+        isActive: true,
+      },
+      { clientIp: '10.1.0.50', requestId: 'req_other_admin_user', workerEnv: testEnv }
+    );
+    expect(adminOnlyUser.roles).toEqual(['COACHING_ADMIN']);
+    expect(otherAdminUser.roles).toEqual(['COACHING_ADMIN']);
+
+    // Before teacher profile creation, teacher-portal OTP request is suppressed.
+    await requestOtpService(identityDb, testEnv, {
+      phoneNormalized: phone,
+      portal: 'teacher',
+      clientIp: '10.1.0.50',
+      nowDate: baseTime,
+    });
+    const challengesBeforeTeacher = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE phone_normalized = ?')
+      .bind(phone)
+      .first();
+    expect(Number(challengesBeforeTeacher?.cnt ?? 0)).toBe(0);
+
+    // 1. Creating teacher profile grants TEACHER idempotently in DB_IDENTITY.user_roles.
+    const createdTeacher = await createTeacherService(
+      dbAcademics,
+      testEnv,
+      superAdminActor,
+      {
+        loginPhone: phone,
+        employeeCode: 'TCH-AUTO-01',
+        fullName: 'Admin Turned Teacher',
+        joiningDate: '2026-04-01',
+      },
+      { clientIp: '10.1.0.50', requestId: 'req_auto_teacher' }
+    );
+    const afterTeacherUser = await getUserByIdService(identityDb, adminOnlyUser.id, testEnv);
+    expect(afterTeacherUser.roles).toEqual(['COACHING_ADMIN', 'TEACHER']);
+    expect(await countUserRole(adminOnlyUser.id, 'TEACHER')).toBe(1);
+    expect(await countUserRole(adminOnlyUser.id, 'PARENT')).toBe(0);
+
+    // Duplicate teacher for same user (409) does not break or grant any stray role.
+    await expect(
+      createTeacherService(
+        dbAcademics,
+        testEnv,
+        superAdminActor,
+        {
+          loginPhone: phone,
+          employeeCode: 'TCH-AUTO-DUP',
+          fullName: 'Duplicate Teacher User',
+          joiningDate: '2026-04-01',
+        },
+        { clientIp: '10.1.0.50', requestId: 'req_auto_teacher_dup_user' }
+      )
+    ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+    expect((await getUserByIdService(identityDb, adminOnlyUser.id, testEnv)).roles).toEqual([
+      'COACHING_ADMIN',
+      'TEACHER',
+    ]);
+    expect(await countUserRole(adminOnlyUser.id, 'TEACHER')).toBe(1);
+
+    // Duplicate teacher employeeCode (409) on a different COACHING_ADMIN does NOT grant TEACHER.
+    await expect(
+      createTeacherService(
+        dbAcademics,
+        testEnv,
+        superAdminActor,
+        {
+          loginPhone: otherAdminPhone,
+          employeeCode: 'TCH-AUTO-01',
+          fullName: 'Conflicting Employee Code',
+          joiningDate: '2026-04-01',
+        },
+        { clientIp: '10.1.0.50', requestId: 'req_auto_teacher_dup_code' }
+      )
+    ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+    expect((await getUserByIdService(identityDb, otherAdminUser.id, testEnv)).roles).toEqual([
+      'COACHING_ADMIN',
+    ]);
+    expect(await countUserRole(otherAdminUser.id, 'TEACHER')).toBe(0);
+
+    // OTP request and verify for portal: 'teacher' now succeed.
+    await requestOtpService(identityDb, testEnv, {
+      phoneNormalized: phone,
+      portal: 'teacher',
+      clientIp: '10.1.0.50',
+      nowDate: new Date(baseTime.getTime() + 61_000),
+    });
+    const challengesAfterTeacher = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE phone_normalized = ?')
+      .bind(phone)
+      .first();
+    expect(Number(challengesAfterTeacher?.cnt ?? 0)).toBe(1);
+
+    await insertPendingOtpChallenge({
+      phoneNormalized: phone,
+      otp: '135791',
+      createdAt: new Date(baseTime.getTime() + 65_000),
+      clientIp: '10.1.0.51',
+    });
+    const teacherLogin = await verifyOtpService(identityDb, testEnv, {
+      phoneNormalized: phone,
+      otp: '135791',
+      portal: 'teacher',
+      userAgent: 'Vitest',
+      clientIp: '10.1.0.51',
+      nowDate: new Date(baseTime.getTime() + 70_000),
+    });
+    expect(teacherLogin.session.activeRole).toBe('TEACHER');
+    expect(teacherLogin.session.roles).toEqual(['TEACHER']);
+    expect(teacherLogin.session.assignedRoles).toEqual(['COACHING_ADMIN', 'TEACHER']);
+    expect(teacherLogin.session.profiles.teacherProfileId).toBe(createdTeacher.id);
+
+    // Before parent profile creation, parent-portal OTP request is suppressed.
+    await requestOtpService(identityDb, testEnv, {
+      phoneNormalized: phone,
+      portal: 'parent',
+      clientIp: '10.1.0.52',
+      nowDate: new Date(baseTime.getTime() + 122_000),
+    });
+    const challengesBeforeParent = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE phone_normalized = ?')
+      .bind(phone)
+      .first();
+    expect(Number(challengesBeforeParent?.cnt ?? 0)).toBe(2);
+
+    // 2. Creating parent profile grants PARENT idempotently in DB_IDENTITY.user_roles.
+    const createdParent = await createParentProfileService(
+      dbStudents,
+      testEnv,
+      superAdminActor,
+      {
+        loginPhone: phone,
+        fullName: 'Admin Turned Parent',
+        phoneNormalized: phone,
+        relationshipType: 'Guardian',
+      },
+      { clientIp: '10.1.0.52', requestId: 'req_auto_parent' }
+    );
+    const afterParentUser = await getUserByIdService(identityDb, adminOnlyUser.id, testEnv);
+    expect(afterParentUser.roles).toEqual(['COACHING_ADMIN', 'TEACHER', 'PARENT']);
+    expect(await countUserRole(adminOnlyUser.id, 'PARENT')).toBe(1);
+    expect(await countUserRole(adminOnlyUser.id, 'TEACHER')).toBe(1);
+    expect(await countUserRole(adminOnlyUser.id, 'STUDENT')).toBe(0);
+
+    // Duplicate parent profile (409) does not break or grant any stray role.
+    await expect(
+      createParentProfileService(
+        dbStudents,
+        testEnv,
+        superAdminActor,
+        {
+          loginPhone: phone,
+          fullName: 'Duplicate Parent User',
+          phoneNormalized: phone,
+          relationshipType: 'Guardian',
+        },
+        { clientIp: '10.1.0.52', requestId: 'req_auto_parent_dup' }
+      )
+    ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+    expect((await getUserByIdService(identityDb, adminOnlyUser.id, testEnv)).roles).toEqual([
+      'COACHING_ADMIN',
+      'TEACHER',
+      'PARENT',
+    ]);
+    expect(await countUserRole(adminOnlyUser.id, 'PARENT')).toBe(1);
+    expect(await countUserRole(adminOnlyUser.id, 'STUDENT')).toBe(0);
+
+    // OTP request and verify for portal: 'parent' now succeed.
+    await requestOtpService(identityDb, testEnv, {
+      phoneNormalized: phone,
+      portal: 'parent',
+      clientIp: '10.1.0.52',
+      nowDate: new Date(baseTime.getTime() + 183_000),
+    });
+    const challengesAfterParent = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE phone_normalized = ?')
+      .bind(phone)
+      .first();
+    expect(Number(challengesAfterParent?.cnt ?? 0)).toBe(3);
+
+    await insertPendingOtpChallenge({
+      phoneNormalized: phone,
+      otp: '246802',
+      createdAt: new Date(baseTime.getTime() + 187_000),
+      clientIp: '10.1.0.53',
+    });
+    const parentLogin = await verifyOtpService(identityDb, testEnv, {
+      phoneNormalized: phone,
+      otp: '246802',
+      portal: 'parent',
+      userAgent: 'Vitest',
+      clientIp: '10.1.0.53',
+      nowDate: new Date(baseTime.getTime() + 192_000),
+    });
+    expect(parentLogin.session.activeRole).toBe('PARENT');
+    expect(parentLogin.session.roles).toEqual(['PARENT']);
+    expect(parentLogin.session.assignedRoles).toEqual(['COACHING_ADMIN', 'TEACHER', 'PARENT']);
+    expect(parentLogin.session.profiles.parentProfileId).toBe(createdParent.id);
+  });
 });

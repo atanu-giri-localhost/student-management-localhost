@@ -27,6 +27,7 @@ import {
   POST as generateInvoiceRoute,
 } from '@/app/api/v1/finance/invoices/route';
 import { GET as getPaymentRoute } from '@/app/api/v1/finance/payments/[id]/route';
+import { POST as issuePaymentReceiptRoute } from '@/app/api/v1/finance/payments/[id]/receipt/route';
 import {
   GET as listPaymentsRoute,
   POST as createPaymentRoute,
@@ -42,6 +43,8 @@ import {
   POST as createAssignmentRoute,
 } from '@/app/api/v1/finance/student-fee-assignments/route';
 import { GET as getStudentBalanceRoute } from '@/app/api/v1/finance/students/[studentId]/balance/route';
+import { GET as getStudentLedgerRoute } from '@/app/api/v1/finance/students/[studentId]/ledger/route';
+import { listInvoicesPaginated } from '@/modules/finance/finance.repository';
 import { hashSessionToken } from '@/lib/auth/crypto';
 import * as bindings from '@/lib/cloudflare/bindings';
 import { D1_BINDINGS } from '@/lib/cloudflare/bindings';
@@ -1125,5 +1128,280 @@ describe('Phase B8 Finance Multi-D1 Integration', () => {
     );
     expect(bulk2Res.status).toBe(200);
     expect((await bulk2Res.json()).data).toMatchObject({ generatedCount: 0, skippedCount: 70 });
+  });
+
+  it('covers Phase 1+2 fixes: allocation DTO, idempotency replay after later allocation, double-billing guard, feeComponentId check, enrichments, unified ledger, late receipt, and >80 json_each pagination', async () => {
+    const dbFinance = ctx.dbs[D1_BINDINGS.FINANCE];
+    const ts = '2026-12-06T00:00:00.000Z';
+
+    // 1. Create two invoices for Diya (2029-01 and 2029-02) with COACHING item only
+    const inv1Res = await generateInvoiceRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/invoices', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          enrollmentId: SEED_ENROLLMENT_DIYA_09,
+          billingMonth: 1,
+          billingYear: 2029,
+          invoiceType: 'SEPARATE_COACHING',
+          dueDate: '2029-01-10',
+          items: [{ feeComponentId: SEED_COMP_COACHING, description: 'Tuition', amountPaise: 10000 }],
+        },
+      })
+    );
+    expect(inv1Res.status).toBe(201);
+    const inv1 = (await inv1Res.json()).data;
+
+    // Double-billing COMBINED in same month/year as SEPARATE_COACHING -> 409 CONFLICT
+    const dupCombinedRes = await generateInvoiceRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/invoices', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          enrollmentId: SEED_ENROLLMENT_DIYA_09,
+          billingMonth: 1,
+          billingYear: 2029,
+          invoiceType: 'COMBINED',
+          dueDate: '2029-01-10',
+          items: [{ feeComponentId: SEED_COMP_COACHING, description: 'Tuition', amountPaise: 10000 }],
+        },
+      })
+    );
+    expect(dupCombinedRes.status).toBe(409);
+
+    const inv2Res = await generateInvoiceRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/invoices', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          enrollmentId: SEED_ENROLLMENT_DIYA_09,
+          billingMonth: 2,
+          billingYear: 2029,
+          invoiceType: 'COMBINED',
+          dueDate: '2029-02-10',
+          items: [{ feeComponentId: SEED_COMP_COACHING, description: 'Tuition', amountPaise: 10000 }],
+        },
+      })
+    );
+    expect(inv2Res.status).toBe(201);
+    const inv2 = (await inv2Res.json()).data;
+
+    // 2. Bulk generation reports unmatchedStudentIds and skipped conflicting invoice types
+    const bulkMixedRes = await generateBulkInvoicesRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/invoices/generate', {
+        method: 'POST',
+        body: {
+          academicSessionId: SEED_SESSION_2026,
+          classId: SEED_CLASS_11,
+          billingMonth: 4,
+          billingYear: 2028,
+          invoiceType: 'SEPARATE_COACHING',
+          dueDate: '2028-04-10',
+          studentIds: ['14990000-0000-4000-8000-000000000001', SEED_STUDENT_DIYA],
+        },
+      })
+    );
+    expect(bulkMixedRes.status).toBe(200);
+    const bulkMixed = (await bulkMixedRes.json()).data;
+    expect(bulkMixed.generatedCount).toBe(0);
+    expect(bulkMixed.skippedCount).toBe(1);
+    expect(bulkMixed.unmatchedStudentIds).toContain(SEED_STUDENT_DIYA);
+    expect(bulkMixed.skipped[0]?.reason).toBe('CONFLICTING_INVOICE_TYPE');
+
+    // 3. Invalid feeComponentId not on target invoice -> 400 VALIDATION_ERROR
+    const badCompAdjRes = await createAdjustmentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/adjustments', {
+        method: 'POST',
+        body: {
+          studentId: SEED_STUDENT_DIYA,
+          enrollmentId: SEED_ENROLLMENT_DIYA_09,
+          invoiceId: inv1.id,
+          feeComponentId: SEED_COMP_MESS,
+          adjustmentType: 'WAIVER',
+          amountPaise: -500,
+          reason: 'Wrong component on coaching invoice',
+        },
+      })
+    );
+    expect(badCompAdjRes.status).toBe(400);
+
+    // 4. Payment without receipt + partial allocation, then manual allocation, then replay original key (no false 409)
+    const payIdem = `pay-replay-${crypto.randomUUID()}`;
+    const payBody = {
+      studentId: SEED_STUDENT_DIYA,
+      amountPaidPaise: 9000,
+      paymentMethod: 'CASH',
+      paymentDate: '2029-01-05',
+      issueReceipt: false,
+      allocations: [{ invoiceId: inv1.id, allocatedAmountPaise: 5000 }],
+      idempotencyKey: payIdem,
+    };
+    const payRes = await createPaymentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/payments', { method: 'POST', body: payBody })
+    );
+    expect(payRes.status).toBe(201);
+    const payment = (await payRes.json()).data.payment;
+    expect(payment.receipt).toBeNull();
+
+    // Manual allocation returns Allocation DTO (not bare Invoice)
+    const allocRes = await createAllocationRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/allocations', {
+        method: 'POST',
+        body: { paymentId: payment.id, invoiceId: inv2.id, allocatedAmountPaise: 4000 },
+      })
+    );
+    expect(allocRes.status).toBe(201);
+    const alloc = (await allocRes.json()).data;
+    expect(alloc.paymentId).toBe(payment.id);
+    expect(alloc.invoiceId).toBe(inv2.id);
+    expect(alloc.allocatedAmountPaise).toBe(4000);
+    expect(alloc.invoice?.id).toBe(inv2.id);
+
+    // Replay original payment idempotencyKey -> 200 idempotentReplay: true (NO false 409!)
+    const replayRes = await createPaymentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/payments', { method: 'POST', body: payBody })
+    );
+    expect(replayRes.status).toBe(200);
+    const replayData = (await replayRes.json()).data;
+    expect(replayData.idempotentReplay).toBe(true);
+    expect(replayData.payment.id).toBe(payment.id);
+
+    // 5. Late receipt issuance endpoint (201 create, 200 replay, 403 for non-admin)
+    const deniedRec = await issuePaymentReceiptRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/payments/${payment.id}/receipt`, {
+        method: 'POST',
+        token: PARENT_TOKEN,
+      }),
+      { params: Promise.resolve({ id: payment.id }) }
+    );
+    expect(deniedRec.status).toBe(403);
+
+    const rec1 = await issuePaymentReceiptRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/payments/${payment.id}/receipt`, {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+      }),
+      { params: Promise.resolve({ id: payment.id }) }
+    );
+    expect(rec1.status).toBe(201);
+    const rec1Data = (await rec1.json()).data;
+    expect(rec1Data.receiptNumber).toBeTruthy();
+
+    const rec2 = await issuePaymentReceiptRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/payments/${payment.id}/receipt`, {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+      }),
+      { params: Promise.resolve({ id: payment.id }) }
+    );
+    expect(rec2.status).toBe(200);
+    expect((await rec2.json()).data.id).toBe(rec1Data.id);
+
+    // 6. List enrichments & meta totals
+    const invListRes = await listInvoicesRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/invoices?studentId=${SEED_STUDENT_DIYA}`, {
+        token: ADMIN_TOKEN,
+      })
+    );
+    expect(invListRes.status).toBe(200);
+    const invListJson = await invListRes.json();
+    expect(typeof invListJson.meta.totalOutstandingPaise).toBe('number');
+    expect(invListJson.data[0].studentName).toBeTruthy();
+    expect(invListJson.data[0].admissionNumber).toBeTruthy();
+    expect(typeof invListJson.data[0].adjustmentsPaise).toBe('number');
+    expect(typeof invListJson.data[0].isOverdue).toBe('boolean');
+
+    const payListRes = await listPaymentsRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/payments?studentId=${SEED_STUDENT_DIYA}`, {
+        token: ADMIN_TOKEN,
+      })
+    );
+    expect(payListRes.status).toBe(200);
+    const payListJson = await payListRes.json();
+    expect(typeof payListJson.meta.totalCollectedPaise).toBe('number');
+    const matchedPay = payListJson.data.find((p) => p.id === payment.id);
+    expect(matchedPay.studentName).toBeTruthy();
+    expect(matchedPay.allocatedTotalPaise).toBe(9000);
+    expect(matchedPay.unallocatedPaise).toBe(0);
+
+    // 7. Single-call invoice detail returns items, allocations, adjustments; parent-safe DTO strips internals
+    const invDetailAdmin = await getInvoiceRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/invoices/${inv1.id}`, { token: ADMIN_TOKEN }),
+      { params: Promise.resolve({ id: inv1.id }) }
+    );
+    expect(invDetailAdmin.status).toBe(200);
+    const invDetailData = (await invDetailAdmin.json()).data;
+    expect(Array.isArray(invDetailData.items)).toBe(true);
+    expect(Array.isArray(invDetailData.allocations)).toBe(true);
+    expect(Array.isArray(invDetailData.adjustments)).toBe(true);
+    expect(invDetailData.allocations.some((a) => a.paymentId === payment.id)).toBe(true);
+
+    // Parent can read unified ledger for Aarav (linked) and receives stripped DTOs; Student/Teacher get 403
+    const aaravDetailParent = await getInvoiceRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/invoices/${SEED_INVOICE_AARAV}`, { token: PARENT_TOKEN }),
+      { params: Promise.resolve({ id: SEED_INVOICE_AARAV }) }
+    );
+    expect(aaravDetailParent.status).toBe(200);
+    const aaravDetail = (await aaravDetailParent.json()).data;
+    for (const adj of aaravDetail.adjustments || []) {
+      expect(adj.approvedByUserId).toBeUndefined();
+      expect(adj.requestId).toBeUndefined();
+    }
+
+    const ledgerParentRes = await getStudentLedgerRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/students/${SEED_STUDENT_AARAV}/ledger`, {
+        token: PARENT_TOKEN,
+      }),
+      { params: Promise.resolve({ studentId: SEED_STUDENT_AARAV }) }
+    );
+    expect(ledgerParentRes.status).toBe(200);
+    const ledgerData = (await ledgerParentRes.json()).data;
+    expect(ledgerData.balance).toBeTruthy();
+    expect(Array.isArray(ledgerData.invoices)).toBe(true);
+    expect(Array.isArray(ledgerData.payments)).toBe(true);
+    expect(Array.isArray(ledgerData.adjustments)).toBe(true);
+
+    for (const token of [STUDENT_TOKEN, TEACHER_TOKEN]) {
+      const deniedLedger = await getStudentLedgerRoute(
+        makeRequest(`http://localhost:3000/api/v1/finance/students/${SEED_STUDENT_AARAV}/ledger`, { token }),
+        { params: Promise.resolve({ studentId: SEED_STUDENT_AARAV }) }
+      );
+      expect(deniedLedger.status).toBe(403);
+    }
+
+    // 8. Reversals list hydrates studentName, receiptNumber, paymentMethod, paymentDate, reversedByLabel
+    const revRes = await createReversalRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/reversals', {
+        method: 'POST',
+        token: SUPER_ADMIN_TOKEN,
+        body: { paymentId: payment.id, reason: 'Phase 1+2 hydration check' },
+      })
+    );
+    expect(revRes.status).toBe(201);
+    const revListJson = await (
+      await listReversalsRoute(makeRequest('http://localhost:3000/api/v1/finance/reversals?pageSize=25', { token: ADMIN_TOKEN }))
+    ).json();
+    const matchedRev = revListJson.data.find((r) => r.paymentId === payment.id);
+    expect(matchedRev.studentName).toBeTruthy();
+    expect(matchedRev.receiptNumber).toBe(rec1Data.receiptNumber);
+    expect(matchedRev.paymentMethod).toBe('CASH');
+    expect(matchedRev.paymentDate).toBe('2029-01-05');
+    expect(matchedRev.reversedByLabel).toBeTruthy();
+
+    // 9. >80 enrollmentIds SQL json_each pagination path
+    const manyEnrollmentIds = Array.from({ length: 85 }, (_, idx) =>
+      `1a990000-0000-4000-8000-${String(idx + 1).padStart(12, '0')}`
+    );
+    const paged = await listInvoicesPaginated(dbFinance, {
+      enrollmentIds: manyEnrollmentIds,
+      limit: 10,
+      offset: 10,
+    });
+    expect(paged.total).toBe(70);
+    expect(paged.invoices.length).toBe(10);
+    expect(paged.totalOutstandingPaise).toBeGreaterThan(0);
+
+    // Silence unused ts lint if needed
+    expect(ts).toBeTruthy();
   });
 });

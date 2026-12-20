@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
+import { StudentPicker } from '@/components/finance/StudentPicker';
 import {
   ADJUSTMENT_TYPE_LABELS,
   ADJUSTMENT_TYPES,
@@ -25,7 +26,7 @@ import { formatINR, rupeesToPaise } from '@/lib/money/format';
  * corrections accept non-zero positive or negative amounts.
  *
  * @param {{
- *   initialContext?: { studentId?: string, invoiceId?: string, enrollmentId?: string } | null,
+ *   initialContext?: { studentId?: string, studentName?: string, invoiceId?: string, enrollmentId?: string } | null,
  *   students?: Array<{ id: string, fullName: string, admissionNumber?: string | null }>,
  *   components?: Array<{ id: string, name: string }>,
  *   onClose: () => void,
@@ -49,6 +50,19 @@ export function CreateAdjustmentDialog({
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const isStudentLocked = Boolean(initialContext?.studentId);
+  const selectedStudentLabel = useMemo(() => {
+    if (!studentId) return '';
+    if (studentId === initialContext?.studentId && initialContext?.studentName) {
+      return initialContext.studentName;
+    }
+    const matched = students.find((st) => st.id === studentId);
+    if (!matched) return '';
+    return matched.admissionNumber
+      ? `${matched.fullName} (${matched.admissionNumber})`
+      : matched.fullName || '';
+  }, [studentId, initialContext?.studentId, initialContext?.studentName, students]);
 
   useEffect(() => {
     if (!initialContext?.studentId) return undefined;
@@ -195,22 +209,17 @@ export function CreateAdjustmentDialog({
               <Label htmlFor="adj-student" required>
                 Student
               </Label>
-              <Select
+              <StudentPicker
                 id="adj-student"
                 value={studentId}
-                onChange={(e) => handleStudentChange(e.target.value)}
-                disabled={Boolean(initialContext?.studentId)}
-                className={FINANCE_MODAL_INPUT_CLASS}
+                selectedLabel={selectedStudentLabel}
+                onChange={(nextId) => handleStudentChange(nextId)}
+                disabled={isStudentLocked}
+                placeholder={isStudentLocked ? 'Selected student' : 'Search student…'}
+                aria-label="Select student for adjustment"
+                inputClassName={FINANCE_MODAL_INPUT_CLASS}
                 required
-              >
-                <option value="">Select student…</option>
-                {students.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.fullName}
-                    {st.admissionNumber ? ` (${st.admissionNumber})` : ''}
-                  </option>
-                ))}
-              </Select>
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="adj-invoice" required>

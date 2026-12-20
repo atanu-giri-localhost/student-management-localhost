@@ -5,6 +5,7 @@ export const portalKeyEnum = z.enum(['super_admin', 'admin', 'teacher', 'parent'
 
 export const otpRequestSchema = z.object({
   phone: e164PhoneSchema,
+  portal: portalKeyEnum.optional().nullable(),
 });
 
 export const otpVerifySchema = z.object({

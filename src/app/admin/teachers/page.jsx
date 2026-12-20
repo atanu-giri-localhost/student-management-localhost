@@ -19,7 +19,6 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToastBanner, useToastState } from '@/components/ui/toast';
-import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { useSession } from '@/lib/auth/use-session';
@@ -73,7 +72,7 @@ function RegisterTeacherDialog({ open, onClose, onCreated }) {
         });
         userId = userRes?.data?.id ?? null;
       } catch (err) {
-        if (err?.status !== 409) {
+        if (err?.status !== 409 || /email/i.test(err?.message || '')) {
           throw err;
         }
       }
@@ -183,8 +182,6 @@ export default function AdminTeachersPage() {
     pageSize: 25,
     filters,
   });
-  const totalLookup = useApiList(isAuthorized ? '/api/v1/teachers?pageSize=1' : null);
-  const activeLookup = useApiList(isAuthorized ? '/api/v1/teachers?employmentStatus=ACTIVE&pageSize=1' : null);
 
   const teachers = list.data;
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -352,8 +349,6 @@ export default function AdminTeachersPage() {
           onClose={() => setDialogOpen(false)}
           onCreated={() => {
             list.reload();
-            totalLookup.reload();
-            activeLookup.reload();
             showToast({
               variant: 'success',
               title: 'Teacher registered',

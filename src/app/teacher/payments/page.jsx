@@ -4,17 +4,22 @@ import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { StatStrip } from '@/components/data-display/stat-strip';
+import {
+  formatBillingPeriod,
+  formatEnumLabel,
+  PAYMENT_STATUS_VARIANTS,
+} from '@/components/finance/finance-helpers';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useSession } from '@/lib/auth/use-session';
 import { formatDisplayDate } from '@/lib/dates/format';
 import { apiFetch } from '@/lib/http/api-client';
 import { formatINR } from '@/lib/money/format';
 import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
-
-const MONTH_NAMES = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function TeacherPaymentsPage() {
   const {
@@ -28,7 +33,8 @@ export default function TeacherPaymentsPage() {
   } = useSession({ portalKey: 'teacher' });
 
   const [payments, setPayments] = useState([]);
-  const [, setTotalPostedPaise] = useState(0);
+  const [totalPostedPaise, setTotalPostedPaise] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
@@ -46,6 +52,7 @@ export default function TeacherPaymentsPage() {
         if (cancelled) return;
         const rows = Array.isArray(res?.data) ? res.data : [];
         setPayments(rows);
+        setTotalCount(Number(res?.pagination?.total ?? rows.length));
         setTotalPostedPaise(
           Number(
             res?.meta?.totalPostedPaise ??
@@ -86,6 +93,9 @@ export default function TeacherPaymentsPage() {
     );
   }
 
+  const latestPostedPayment = payments.find((p) => p.status === 'POSTED') || null;
+  const statsPending = dataLoading || Boolean(dataError);
+
   return (
     <PortalShell
       roleName="TEACHER"
@@ -121,6 +131,29 @@ export default function TeacherPaymentsPage() {
             />
           ) : (
             <>
+              <StatStrip
+                items={[
+                  {
+                    label: 'Total Received',
+                    value: statsPending ? '—' : formatINR(totalPostedPaise),
+                    color: 'green',
+                  },
+                  {
+                    label: 'Payouts',
+                    value: statsPending ? '—' : totalCount,
+                    color: 'blue',
+                  },
+                  {
+                    label: 'Latest Payout',
+                    value:
+                      statsPending || !latestPostedPayment
+                        ? '—'
+                        : formatDisplayDate(latestPostedPayment.paymentDate),
+                    color: 'ink',
+                  },
+                ]}
+              />
+
               <Card>
                 <CardHeader>
                   <CardTitle>Payout History</CardTitle>
@@ -139,49 +172,47 @@ export default function TeacherPaymentsPage() {
                       />
                     </div>
                   ) : (
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-full border-collapse text-left text-sm">
-                        <thead className="border-b border-fk-border bg-fk-surface text-xs font-semibold text-fk-muted">
-                          <tr>
-                            <th className="px-4 py-2.5">Voucher #</th>
-                            <th className="px-4 py-2.5">Period</th>
-                            <th className="px-4 py-2.5">Date</th>
-                            <th className="px-4 py-2.5">Method</th>
-                            <th className="px-4 py-2.5 text-right">Amount</th>
-                            <th className="px-4 py-2.5">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-fk-border">
-                          {payments.map((p) => (
-                            <tr key={p.id}>
-                              <td className="px-4 py-2.5 font-mono text-xs font-semibold text-fk-ink">
-                                {p.voucherNumber}
-                              </td>
-                              <td className="px-4 py-2.5 text-xs text-fk-ink">
-                                {MONTH_NAMES[p.billingMonth] || p.billingMonth} {p.billingYear}
-                              </td>
-                              <td className="px-4 py-2.5 font-mono text-xs text-fk-muted">
-                                {formatDisplayDate(p.paymentDate)}
-                              </td>
-                              <td className="px-4 py-2.5 text-xs text-fk-ink">
-                                {p.paymentMethod}
-                                {p.referenceNumber ? (
-                                  <div className="font-mono text-[11px] text-fk-muted">{p.referenceNumber}</div>
-                                ) : null}
-                              </td>
-                              <td className="px-4 py-2.5 text-right font-mono font-semibold text-fk-ink">
-                                {formatINR(p.amountPaise)}
-                              </td>
-                              <td className="px-4 py-2.5">
-                                <Badge variant={p.status === 'POSTED' ? 'success' : 'danger'}>
-                                  {p.status}
-                                </Badge>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="pl-4">Voucher #</TableHead>
+                          <TableHead>Period</TableHead>
+                          <TableHead>Date</TableHead>
+                          <TableHead>Method</TableHead>
+                          <TableHead className="text-right tabular-nums">Amount</TableHead>
+                          <TableHead className="pr-4">Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {payments.map((p) => (
+                          <TableRow key={p.id}>
+                            <TableCell className="pl-4 font-mono text-xs font-semibold">
+                              {p.voucherNumber}
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              {formatBillingPeriod(p.billingYear, p.billingMonth)}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted">
+                              {formatDisplayDate(p.paymentDate)}
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              {formatEnumLabel(p.paymentMethod)}
+                              {p.referenceNumber ? (
+                                <div className="font-mono text-[11px] text-fk-muted">{p.referenceNumber}</div>
+                              ) : null}
+                            </TableCell>
+                            <TableCell className="text-right font-mono font-semibold tabular-nums">
+                              {formatINR(p.amountPaise)}
+                            </TableCell>
+                            <TableCell className="pr-4">
+                              <Badge variant={PAYMENT_STATUS_VARIANTS[p.status] || 'danger'}>
+                                {formatEnumLabel(p.status)}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   )}
                 </CardContent>
               </Card>

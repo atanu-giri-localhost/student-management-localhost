@@ -265,6 +265,23 @@ export function lookupStudentLabel(studentMap, id) {
 }
 
 /**
+ * Prefer hydrated `studentName` / `admissionNumber` fields from an API row,
+ * falling back to a lookup map keyed by `studentId`.
+ *
+ * @param {{ studentName?: string | null, admissionNumber?: string | null, studentId?: string | null } | null | undefined} row
+ * @param {Map<string, { fullName?: string, admissionNumber?: string }> | Record<string, { fullName?: string, admissionNumber?: string }>} [studentMap]
+ * @param {string | null | undefined} [fallbackStudentId]
+ * @returns {string}
+ */
+export function resolveStudentDisplay(row, studentMap, fallbackStudentId) {
+  const name = typeof row?.studentName === 'string' ? row.studentName.trim() : '';
+  const adm = typeof row?.admissionNumber === 'string' ? row.admissionNumber.trim() : '';
+  if (name) return adm ? `${name} (${adm})` : name;
+  if (adm) return adm;
+  return lookupStudentLabel(studentMap, row?.studentId || fallbackStudentId);
+}
+
+/**
  * Look up a class display label (`Name - Section`), returning `'—'` on miss.
  *
  * @param {Map<string, { name?: string, section?: string | null }> | Record<string, { name?: string, section?: string | null }>} classMap

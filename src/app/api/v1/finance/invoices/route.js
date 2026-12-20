@@ -65,7 +65,7 @@ export async function GET(request) {
     return jsonPaginated(
       result.invoices.map(toInvoiceDto),
       { page: query.data.page, pageSize: query.data.pageSize, total: result.total },
-      { requestId }
+      { requestId, meta: { totalOutstandingPaise: result.totalOutstandingPaise } }
     );
   } catch (err) {
     return handleFinanceError(err, requestId);

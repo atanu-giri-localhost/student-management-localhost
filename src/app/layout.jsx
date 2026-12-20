@@ -20,6 +20,10 @@ export const metadata = {
   title: 'Shri Ramkrishna Bhaban — Student Management System',
   description:
     'Unified Student Management System for coaching academics, dual attendance, and integer-paise fee & mess ledger.',
+  icons: {
+    icon: '/favicon.svg',
+    shortcut: '/favicon.svg',
+  },
 };
 
 export const viewport = {

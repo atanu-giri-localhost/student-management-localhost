@@ -20,35 +20,52 @@ import { apiFetch } from '@/lib/http/api-client';
 export function usePaginatedList(basePath, options = {}) {
   const { search: enableSearch = false, pageSize = 25, filters = {}, debounceMs = 300 } = options;
 
-  const [page, setPage] = useState(1);
+  const filterKey = JSON.stringify(filters);
+
+  const [pageState, setPageState] = useState(() => ({ filterKey, page: 1 }));
+  const effectivePage = pageState.filterKey === filterKey ? pageState.page : 1;
+
+  const setPage = useCallback(
+    (next) => {
+      setPageState((prev) => {
+        const currentPage = prev.filterKey === filterKey ? prev.page : 1;
+        const resolved = typeof next === 'function' ? next(currentPage) : next;
+        return { filterKey, page: resolved };
+      });
+    },
+    [filterKey]
+  );
+
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [data, setData] = useState([]);
   const [total, setTotal] = useState(0);
+  const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(Boolean(basePath));
   const [errorMsg, setErrorMsg] = useState('');
   const [tick, setTick] = useState(0);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
 
-  const filterKey = JSON.stringify(filters);
-
   useEffect(() => {
     if (!enableSearch) return undefined;
     const id = setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
-      setPage(1);
+      setPageState((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
     }, debounceMs);
     return () => clearTimeout(id);
   }, [searchInput, enableSearch, debounceMs]);
 
   useEffect(() => {
-    setPage(1);
+    setPageState((prev) =>
+      prev.filterKey === filterKey && prev.page === 1 ? prev : { filterKey, page: 1 }
+    );
   }, [filterKey]);
 
   const url = useMemo(() => {
+    if (!basePath) return null;
     const params = new URLSearchParams();
-    params.set('page', String(page));
+    params.set('page', String(effectivePage));
     params.set('pageSize', String(pageSize));
     if (enableSearch && debouncedSearch) params.set('search', debouncedSearch);
     for (const [key, value] of Object.entries(filters)) {
@@ -58,48 +75,54 @@ export function usePaginatedList(basePath, options = {}) {
     }
     return `${basePath}?${params.toString()}`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [basePath, page, pageSize, enableSearch, debouncedSearch, filterKey]);
+  }, [basePath, effectivePage, pageSize, enableSearch, debouncedSearch, filterKey]);
 
   useEffect(() => {
-    if (!basePath) {
+    if (!url) {
       setData([]);
       setTotal(0);
+      setMeta(null);
       setLoading(false);
       return undefined;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     setErrorMsg('');
 
-    apiFetch(url)
+    apiFetch(url, { signal: controller.signal })
       .then((res) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setData(Array.isArray(res.data) ? res.data : []);
         setTotal(res.pagination?.total ?? 0);
+        setMeta(res.meta ?? null);
       })
       .catch((err) => {
-        if (cancelled) return;
-        setErrorMsg(err?.message || 'Unable to load data.');
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
+        if (err?.status !== 401) {
+          setErrorMsg(err?.message || 'Unable to load data.');
+        }
         setData([]);
         setTotal(0);
+        setMeta(null);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [basePath, url, tick]);
+  }, [url, tick]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return {
     data,
     total,
+    meta,
     totalPages,
-    page,
+    page: effectivePage,
     setPage,
     pageSize,
     loading,

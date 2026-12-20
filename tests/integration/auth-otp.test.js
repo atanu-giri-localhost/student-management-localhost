@@ -3,7 +3,10 @@ import { hashOtp, hashSessionToken } from '@/lib/auth/crypto';
 import { hydrateUserProfiles } from '@/lib/auth/profile-hydration';
 import { requireAuth, getClientIp, shouldUseSecureCookie } from '@/lib/auth/session';
 import { D1_BINDINGS } from '@/lib/cloudflare/bindings';
-import { findActiveSessionByTokenHash } from '@/modules/auth/auth.repository';
+import {
+  consumeOtpAndCreateSessionBatch,
+  findActiveSessionByTokenHash,
+} from '@/modules/auth/auth.repository';
 import { assertCanRevokeSessions } from '@/modules/auth/auth.permissions';
 import {
   logoutService,
@@ -57,28 +60,46 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
 
   it('prevents account enumeration and never dispatches WhatsApp for unregistered phones', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const unregisteredPhone = '+919000099999';
+      const resUnregistered = await requestOtpService(
+        identityDb,
+        { ...testEnv, WHATSAPP_PROVIDER: 'OGENSYNC', WHATSAPP_API_KEY: 'trn_live_dummy' },
+        { phoneNormalized: unregisteredPhone, clientIp: '10.0.0.10' }
+      );
+      const resRegistered = await requestOtpService(
+        identityDb,
+        testEnv,
+        { phoneNormalized: '+919999900001', clientIp: '10.0.0.11' }
+      );
 
-    const resUnregistered = await requestOtpService(
-      identityDb,
-      { ...testEnv, WHATSAPP_PROVIDER: 'OGENSYNC', WHATSAPP_API_KEY: 'trn_live_dummy' },
-      { phoneNormalized: '+919000099999', clientIp: '10.0.0.10' }
-    );
-    const resRegistered = await requestOtpService(
-      identityDb,
-      testEnv,
-      { phoneNormalized: '+919999900001', clientIp: '10.0.0.11' }
-    );
+      expect(resUnregistered).toEqual(resRegistered);
+      expect(resUnregistered.cooldownSeconds).toBe(60);
+      expect(fetchSpy).not.toHaveBeenCalled();
 
-    expect(resUnregistered).toEqual(resRegistered);
-    expect(resUnregistered.cooldownSeconds).toBe(60);
-    expect(fetchSpy).not.toHaveBeenCalled();
+      const challengeCount = await identityDb
+        .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE phone_normalized = ?')
+        .bind(unregisteredPhone)
+        .first();
+      expect(Number(challengeCount?.cnt ?? 0)).toBe(0);
 
-    const row = await identityDb
-      .prepare('SELECT delivery_status, provider_job_id FROM otp_challenges WHERE phone_normalized = ?')
-      .bind('+919000099999')
-      .first();
-    expect(row?.delivery_status).toBe('FAILED');
-    expect(row?.provider_job_id).toBeNull();
+      const expectedPhoneHash = await hashOtp(TEST_SECRET, 'otp-rl', unregisteredPhone, 'v1');
+      const rateRows = await identityDb
+        .prepare('SELECT phone_hash FROM otp_rate_limits WHERE phone_hash = ?')
+        .bind(expectedPhoneHash)
+        .all();
+      expect(rateRows.results).toHaveLength(1);
+      expect(rateRows.results[0].phone_hash).toMatch(/^[a-f0-9]{64}$/);
+      expect(rateRows.results[0].phone_hash).not.toContain('9000099999');
+
+      const plaintextCount = await identityDb
+        .prepare('SELECT COUNT(*) AS cnt FROM otp_rate_limits WHERE phone_hash LIKE ?')
+        .bind('%9000099999%')
+        .first();
+      expect(Number(plaintextCount?.cnt ?? 0)).toBe(0);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('dispatches via Ogensync adapter for active users and persists provider_job_id + hashed OTP', async () => {
@@ -152,6 +173,18 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
         nowDate: new Date(baseTime.getTime() + 10_000),
       })
     ).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
+
+    const ipRateLimitCount = await identityDb
+      .prepare("SELECT COUNT(*) AS cnt FROM auth_rate_limits WHERE scope = 'OTP_REQUEST_IP' AND ip_address = ?")
+      .bind('10.0.0.99')
+      .first();
+    expect(Number(ipRateLimitCount?.cnt ?? 0)).toBe(5);
+
+    const orphanChallengeCount = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE request_ip = ?')
+      .bind('10.0.0.99')
+      .first();
+    expect(Number(orphanChallengeCount?.cnt ?? 0)).toBe(0);
   });
 
   it('enforces OTP expiry, max 3 attempts, replay protection, cross-D1 profile hydration, and logout', async () => {
@@ -451,7 +484,7 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
   });
 
   it('invalidates prior unconsumed OTPs, enforces verify IP sliding rate limit, and hardens session/role guards', async () => {
-    const phone = '+919999900088';
+    const phone = '+919876520001'; // Active seeded PARENT user (Fixture Guardian)
     const t0 = new Date('2026-11-26T08:00:00.000Z');
     const c1 = crypto.randomUUID();
     const c2 = crypto.randomUUID();
@@ -606,7 +639,7 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
     expect(shouldUseSecureCookie({ ENVIRONMENT: 'PRODUCTION', COOKIE_SECURE: 'false' })).toBe(true);
   });
 
-  it('surfaces honest 503 WHATSAPP_PROVIDER_UNAVAILABLE without burning limits or prior OTPs on Ogensync outages', async () => {
+  it('surfaces honest 503 WHATSAPP_PROVIDER_UNAVAILABLE without burning phone cooldown or prior OTPs while keeping IP limit consumed', async () => {
     const outageEnv = {
       ...testEnv,
       WHATSAPP_PROVIDER: 'OGENSYNC',
@@ -645,7 +678,8 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
         )
         .run();
 
-      // 2. Ogensync 503 WHATSAPP_NOT_READY (across retry) throws 503, removes unsent challenge, preserves prior OTP & IP quota
+      // 2. Ogensync 503 WHATSAPP_NOT_READY (across retry) throws 503, deletes unsent challenge,
+      // releases phone cooldown row, preserves prior OTP, and keeps auth_rate_limits IP row consumed.
       fetchSpy
         .mockResolvedValueOnce(
           new Response(JSON.stringify({ error: { code: 'WHATSAPP_NOT_READY', message: 'Not ready' } }), {
@@ -672,13 +706,26 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
         .first();
       expect(priorAfterOutage?.consumed_at).toBeNull();
 
-      const burnedQuota = await identityDb
+      const burnedChallenges = await identityDb
         .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE request_ip = ?')
         .bind('10.0.1.12')
         .first();
-      expect(Number(burnedQuota?.cnt ?? 0)).toBe(0);
+      expect(Number(burnedChallenges?.cnt ?? 0)).toBe(0);
 
-      // 3. Recipient-level 422 failure keeps generic 200 anti-enumeration response
+      const teacherTwoPhoneHash = await hashOtp(TEST_SECRET, 'otp-rl', '+919876500002', 'v1');
+      const phoneCooldownAfterOutage = await identityDb
+        .prepare('SELECT COUNT(*) AS cnt FROM otp_rate_limits WHERE phone_hash = ?')
+        .bind(teacherTwoPhoneHash)
+        .first();
+      expect(Number(phoneCooldownAfterOutage?.cnt ?? 0)).toBe(0);
+
+      const ipRowsAfterOutage = await identityDb
+        .prepare("SELECT COUNT(*) AS cnt FROM auth_rate_limits WHERE scope = 'OTP_REQUEST_IP' AND ip_address = ?")
+        .bind('10.0.1.12')
+        .first();
+      expect(Number(ipRowsAfterOutage?.cnt ?? 0)).toBe(1);
+
+      // 3. Recipient-level 422 failure succeeds immediately (phone cooldown was released) with generic 200.
       fetchSpy.mockReset();
       fetchSpy.mockResolvedValueOnce(
         new Response(JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'Invalid phone' } }), {
@@ -691,6 +738,22 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
         nowDate: new Date(priorTime.getTime() + 80_000),
       });
       expect(recipientRejectRes.cooldownSeconds).toBe(60);
+
+      // Because the 503 outage kept 1 IP row consumed + step 3 added a 2nd, 3 more requests hit the 5/hr cap.
+      for (let i = 0; i < 3; i++) {
+        await requestOtpService(identityDb, testEnv, {
+          phoneNormalized: `+91980000120${i}`,
+          clientIp: '10.0.1.12',
+          nowDate: new Date(priorTime.getTime() + 90_000 + i * 1000),
+        });
+      }
+      await expect(
+        requestOtpService(identityDb, testEnv, {
+          phoneNormalized: '+919800001299',
+          clientIp: '10.0.1.12',
+          nowDate: new Date(priorTime.getTime() + 95_000),
+        })
+      ).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
 
       // 4. TimeoutError throws 503 (never swallows as 200) and does NOT retry
       fetchSpy.mockReset();
@@ -751,5 +814,397 @@ describe('Phase B2 WhatsApp OTP, Session Lifecycle, Cross-D1 Hydration, Audit Ou
       })
     ).rejects.toMatchObject({ code: 'INVALID_OTP', status: 401 });
     expect(batchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('suppresses wrong-portal OTP requests without dispatching or invalidating an existing valid student OTP', async () => {
+    const studentPhone = '+919876510001'; // Seeded student-only user
+    const t0 = new Date('2026-11-27T10:00:00.000Z');
+    const existingStudentChallengeId = crypto.randomUUID();
+
+    await identityDb
+      .prepare(
+        `INSERT INTO otp_challenges (
+          id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
+          delivery_status, request_ip, provider_job_id, created_at
+        ) VALUES (?, ?, ?, ?, 0, NULL, 'DELIVERED', '10.0.2.1', 'job_student_keep', ?)`
+      )
+      .bind(
+        existingStudentChallengeId,
+        studentPhone,
+        await hashOtp(TEST_SECRET, existingStudentChallengeId, studentPhone, '246810'),
+        new Date(t0.getTime() + 10 * 60_000).toISOString(),
+        t0.toISOString()
+      )
+      .run();
+
+    const beforeCountRow = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE phone_normalized = ?')
+      .bind(studentPhone)
+      .first();
+    const beforeCount = Number(beforeCountRow?.cnt ?? 0);
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const res = await requestOtpService(
+        identityDb,
+        { ...testEnv, WHATSAPP_PROVIDER: 'OGENSYNC', WHATSAPP_API_KEY: 'trn_live_dummy' },
+        {
+          phoneNormalized: studentPhone,
+          portal: 'admin',
+          clientIp: '10.0.2.2',
+          nowDate: new Date(t0.getTime() + 70_000),
+        }
+      );
+
+      expect(res).toEqual({
+        message: 'If the phone number is registered, an OTP has been dispatched via WhatsApp.',
+        cooldownSeconds: 60,
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const afterCountRow = await identityDb
+        .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE phone_normalized = ?')
+        .bind(studentPhone)
+        .first();
+      expect(Number(afterCountRow?.cnt ?? 0)).toBe(beforeCount);
+
+      const existingAfter = await identityDb
+        .prepare('SELECT consumed_at FROM otp_challenges WHERE id = ?')
+        .bind(existingStudentChallengeId)
+        .first();
+      expect(existingAfter?.consumed_at).toBeNull();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('suppresses OTP requests for deactivated and zero-role users with zero fetches or challenge rows', async () => {
+    const now = new Date('2026-11-27T11:00:00.000Z');
+    const nowIsoStr = now.toISOString();
+    const inactiveUserId = crypto.randomUUID();
+    const inactivePhone = '+919811133301';
+    const zeroRoleUserId = crypto.randomUUID();
+    const zeroRolePhone = '+919811133302';
+
+    await identityDb.batch([
+      identityDb
+        .prepare(
+          'INSERT INTO users (id, phone_normalized, email, is_active, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)'
+        )
+        .bind(inactiveUserId, inactivePhone, 'inactive-otp@test.local', nowIsoStr, nowIsoStr),
+      identityDb
+        .prepare('INSERT INTO user_roles (id, user_id, role_id, created_at) VALUES (?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), inactiveUserId, '10000000-0000-4000-8000-000000000004', nowIsoStr),
+      identityDb
+        .prepare(
+          'INSERT INTO users (id, phone_normalized, email, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)'
+        )
+        .bind(zeroRoleUserId, zeroRolePhone, 'zerorole-otp@test.local', nowIsoStr, nowIsoStr),
+    ]);
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const ogensyncEnv = { ...testEnv, WHATSAPP_PROVIDER: 'OGENSYNC', WHATSAPP_API_KEY: 'trn_live_dummy' };
+      const resInactive = await requestOtpService(identityDb, ogensyncEnv, {
+        phoneNormalized: inactivePhone,
+        clientIp: '10.0.2.10',
+        nowDate: now,
+      });
+      const resZeroRole = await requestOtpService(identityDb, ogensyncEnv, {
+        phoneNormalized: zeroRolePhone,
+        clientIp: '10.0.2.11',
+        nowDate: now,
+      });
+
+      const expectedGeneric = {
+        message: 'If the phone number is registered, an OTP has been dispatched via WhatsApp.',
+        cooldownSeconds: 60,
+      };
+      expect(resInactive).toEqual(expectedGeneric);
+      expect(resZeroRole).toEqual(expectedGeneric);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const challengeCount = await identityDb
+        .prepare('SELECT COUNT(*) AS cnt FROM otp_challenges WHERE phone_normalized IN (?, ?)')
+        .bind(inactivePhone, zeroRolePhone)
+        .first();
+      expect(Number(challengeCount?.cnt ?? 0)).toBe(0);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('enforces the 5/hour per-phone OTP request cap across rotating client IPs', async () => {
+    const phone = '+919811144401';
+    const baseTime = new Date('2026-11-27T12:00:00.000Z');
+
+    for (let i = 0; i < 5; i++) {
+      const res = await requestOtpService(identityDb, testEnv, {
+        phoneNormalized: phone,
+        clientIp: `10.0.3.${i + 1}`,
+        nowDate: new Date(baseTime.getTime() + i * 61_000),
+      });
+      expect(res.cooldownSeconds).toBe(60);
+    }
+
+    await expect(
+      requestOtpService(identityDb, testEnv, {
+        phoneNormalized: phone,
+        clientIp: '10.0.3.6',
+        nowDate: new Date(baseTime.getTime() + 5 * 61_000),
+      })
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
+
+    const phoneHash = await hashOtp(TEST_SECRET, 'otp-rl', phone, 'v1');
+    const rowCount = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM otp_rate_limits WHERE phone_hash = ?')
+      .bind(phoneHash)
+      .first();
+    expect(Number(rowCount?.cnt ?? 0)).toBe(5);
+  });
+
+  it('enforces SQL TOCTOU guards in consumeOtpAndCreateSessionBatch on concurrent deactivation or role removal', async () => {
+    const issuedAt = new Date('2026-11-27T13:00:00.000Z');
+    const issuedIso = issuedAt.toISOString();
+    const expiresIso = new Date(issuedAt.getTime() + 10 * 60_000).toISOString();
+    const sessionExpiresIso = new Date(issuedAt.getTime() + 86_400_000).toISOString();
+
+    // Case 1: Concurrent deactivation (is_active = 0)
+    const deactivatedUserId = crypto.randomUUID();
+    const deactivatedPhone = '+919811144411';
+    const deactivatedChallengeId = crypto.randomUUID();
+    await identityDb.batch([
+      identityDb
+        .prepare(
+          'INSERT INTO users (id, phone_normalized, email, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)'
+        )
+        .bind(deactivatedUserId, deactivatedPhone, 'toctou-deact@test.local', issuedIso, issuedIso),
+      identityDb
+        .prepare('INSERT INTO user_roles (id, user_id, role_id, created_at) VALUES (?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), deactivatedUserId, '10000000-0000-4000-8000-000000000004', issuedIso),
+      identityDb
+        .prepare(
+          `INSERT INTO otp_challenges (
+            id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
+            delivery_status, request_ip, provider_job_id, created_at
+          ) VALUES (?, ?, ?, ?, 0, NULL, 'DELIVERED', '10.0.4.1', 'job_toctou_1', ?)`
+        )
+        .bind(
+          deactivatedChallengeId,
+          deactivatedPhone,
+          await hashOtp(TEST_SECRET, deactivatedChallengeId, deactivatedPhone, '123456'),
+          expiresIso,
+          issuedIso
+        ),
+    ]);
+    await identityDb
+      .prepare('UPDATE users SET is_active = 0 WHERE id = ?')
+      .bind(deactivatedUserId)
+      .run();
+
+    const deactBatch = await consumeOtpAndCreateSessionBatch(identityDb, {
+      challengeId: deactivatedChallengeId,
+      nowIso: new Date(issuedAt.getTime() + 5000).toISOString(),
+      maxAttempts: 3,
+      session: {
+        id: crypto.randomUUID(),
+        userId: deactivatedUserId,
+        tokenHash: await hashSessionToken('toctou_deact_token_value_123456'),
+        activeRole: 'STUDENT',
+        expiresAt: sessionExpiresIso,
+        userAgent: 'Vitest',
+        ipAddress: '10.0.4.1',
+      },
+    });
+    expect(Number(deactBatch?.[0]?.meta?.changes ?? 0)).toBe(0);
+    expect(Number(deactBatch?.[1]?.meta?.changes ?? 0)).toBe(0);
+
+    const deactSessions = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM sessions WHERE user_id = ?')
+      .bind(deactivatedUserId)
+      .first();
+    expect(Number(deactSessions?.cnt ?? 0)).toBe(0);
+
+    const deactChallenge = await identityDb
+      .prepare('SELECT consumed_at FROM otp_challenges WHERE id = ?')
+      .bind(deactivatedChallengeId)
+      .first();
+    expect(deactChallenge?.consumed_at).toBeNull();
+
+    // Case 2: Concurrent role removal (both specific activeRole and omitted/null activeRole)
+    const strippedUserId = crypto.randomUUID();
+    const strippedPhone = '+919811144412';
+    const strippedChallengeId = crypto.randomUUID();
+    await identityDb.batch([
+      identityDb
+        .prepare(
+          'INSERT INTO users (id, phone_normalized, email, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)'
+        )
+        .bind(strippedUserId, strippedPhone, 'toctou-role@test.local', issuedIso, issuedIso),
+      identityDb
+        .prepare('INSERT INTO user_roles (id, user_id, role_id, created_at) VALUES (?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), strippedUserId, '10000000-0000-4000-8000-000000000003', issuedIso),
+      identityDb
+        .prepare(
+          `INSERT INTO otp_challenges (
+            id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
+            delivery_status, request_ip, provider_job_id, created_at
+          ) VALUES (?, ?, ?, ?, 0, NULL, 'DELIVERED', '10.0.4.2', 'job_toctou_2', ?)`
+        )
+        .bind(
+          strippedChallengeId,
+          strippedPhone,
+          await hashOtp(TEST_SECRET, strippedChallengeId, strippedPhone, '654321'),
+          expiresIso,
+          issuedIso
+        ),
+    ]);
+    await identityDb
+      .prepare('DELETE FROM user_roles WHERE user_id = ?')
+      .bind(strippedUserId)
+      .run();
+
+    for (const activeRole of ['TEACHER', null]) {
+      const roleBatch = await consumeOtpAndCreateSessionBatch(identityDb, {
+        challengeId: strippedChallengeId,
+        nowIso: new Date(issuedAt.getTime() + 5000).toISOString(),
+        maxAttempts: 3,
+        session: {
+          id: crypto.randomUUID(),
+          userId: strippedUserId,
+          tokenHash: await hashSessionToken(`toctou_role_${activeRole ?? 'null'}_token`),
+          activeRole,
+          expiresAt: sessionExpiresIso,
+          userAgent: 'Vitest',
+          ipAddress: '10.0.4.2',
+        },
+      });
+      expect(Number(roleBatch?.[0]?.meta?.changes ?? 0)).toBe(0);
+      expect(Number(roleBatch?.[1]?.meta?.changes ?? 0)).toBe(0);
+    }
+
+    const strippedSessions = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM sessions WHERE user_id = ?')
+      .bind(strippedUserId)
+      .first();
+    expect(Number(strippedSessions?.cnt ?? 0)).toBe(0);
+
+    const strippedChallenge = await identityDb
+      .prepare('SELECT consumed_at FROM otp_challenges WHERE id = ?')
+      .bind(strippedChallengeId)
+      .first();
+    expect(strippedChallenge?.consumed_at).toBeNull();
+  });
+
+  it('rejects zero-role user in verifyOtpService with 403 PORTAL_FORBIDDEN even when portal is omitted', async () => {
+    const issuedAt = new Date('2026-11-27T14:00:00.000Z');
+    const issuedIso = issuedAt.toISOString();
+    const zeroRoleUserId = crypto.randomUUID();
+    const zeroRolePhone = '+919811155501';
+    const challengeId = crypto.randomUUID();
+
+    await identityDb.batch([
+      identityDb
+        .prepare(
+          'INSERT INTO users (id, phone_normalized, email, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)'
+        )
+        .bind(zeroRoleUserId, zeroRolePhone, 'verify-zerorole@test.local', issuedIso, issuedIso),
+      identityDb
+        .prepare(
+          `INSERT INTO otp_challenges (
+            id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
+            delivery_status, request_ip, provider_job_id, created_at
+          ) VALUES (?, ?, ?, ?, 0, NULL, 'DELIVERED', '10.0.5.1', 'job_zero_role', ?)`
+        )
+        .bind(
+          challengeId,
+          zeroRolePhone,
+          await hashOtp(TEST_SECRET, challengeId, zeroRolePhone, '445566'),
+          new Date(issuedAt.getTime() + 10 * 60_000).toISOString(),
+          issuedIso
+        ),
+    ]);
+
+    await expect(
+      verifyOtpService(identityDb, testEnv, {
+        phoneNormalized: zeroRolePhone,
+        otp: '445566',
+        userAgent: 'Vitest',
+        clientIp: '10.0.5.1',
+        nowDate: new Date(issuedAt.getTime() + 10_000),
+      })
+    ).rejects.toMatchObject({ code: 'PORTAL_FORBIDDEN', status: 403 });
+
+    const sessionsCount = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM sessions WHERE user_id = ?')
+      .bind(zeroRoleUserId)
+      .first();
+    expect(Number(sessionsCount?.cnt ?? 0)).toBe(0);
+
+    const challengeAfter = await identityDb
+      .prepare('SELECT consumed_at FROM otp_challenges WHERE id = ?')
+      .bind(challengeId)
+      .first();
+    expect(challengeAfter?.consumed_at).toBeNull();
+  });
+
+  it('does not burn auth_rate_limits (OTP_REQUEST_IP) when a request is rejected by per-phone cooldown', async () => {
+    const phone = '+919811166601';
+    const clientIp = '10.0.2.77';
+    const baseTime = new Date('2026-11-27T15:00:00.000Z');
+
+    // 1. First request (suppressed unregistered phone) consumes 1 IP row and 1 phone cooldown row.
+    const firstRes = await requestOtpService(identityDb, testEnv, {
+      phoneNormalized: phone,
+      clientIp,
+      nowDate: baseTime,
+    });
+    expect(firstRes.cooldownSeconds).toBe(60);
+
+    // 2. Immediate retries on the same phone within 60s return 429 RATE_LIMITED without burning IP quota.
+    for (let retry = 1; retry <= 2; retry++) {
+      await expect(
+        requestOtpService(identityDb, testEnv, {
+          phoneNormalized: phone,
+          clientIp,
+          nowDate: new Date(baseTime.getTime() + retry * 5_000),
+        })
+      ).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
+    }
+
+    const ipCountAfterRetries = await identityDb
+      .prepare("SELECT COUNT(*) AS cnt FROM auth_rate_limits WHERE scope = 'OTP_REQUEST_IP' AND ip_address = ?")
+      .bind(clientIp)
+      .first();
+    expect(Number(ipCountAfterRetries?.cnt ?? 0)).toBe(1);
+
+    const phoneHash = await hashOtp(TEST_SECRET, 'otp-rl', phone, 'v1');
+    const phoneCountAfterRetries = await identityDb
+      .prepare('SELECT COUNT(*) AS cnt FROM otp_rate_limits WHERE phone_hash = ?')
+      .bind(phoneHash)
+      .first();
+    expect(Number(phoneCountAfterRetries?.cnt ?? 0)).toBe(1);
+
+    // 3. The remaining 4/hour IP quota still works for other distinct phones, and the 6th hits 429.
+    for (let i = 2; i <= 5; i++) {
+      await requestOtpService(identityDb, testEnv, {
+        phoneNormalized: `+91981116660${i}`,
+        clientIp,
+        nowDate: new Date(baseTime.getTime() + 15_000 + i * 1_000),
+      });
+    }
+    const ipCountAtCap = await identityDb
+      .prepare("SELECT COUNT(*) AS cnt FROM auth_rate_limits WHERE scope = 'OTP_REQUEST_IP' AND ip_address = ?")
+      .bind(clientIp)
+      .first();
+    expect(Number(ipCountAtCap?.cnt ?? 0)).toBe(5);
+
+    await expect(
+      requestOtpService(identityDb, testEnv, {
+        phoneNormalized: '+919811166609',
+        clientIp,
+        nowDate: new Date(baseTime.getTime() + 25_000),
+      })
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
   });
 });

@@ -52,12 +52,7 @@ const NORMALIZED_SENSITIVE_KEYS = new Set([
   'dob',
   'address',
   'residentialaddress',
-  'notes',
-  'remarks',
-  'reason',
-  'voidreason',
   'r2objectkey',
-  'transactionreference',
 ]);
 
 const SENSITIVE_KEY_PATTERNS = [

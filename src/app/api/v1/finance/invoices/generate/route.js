@@ -41,6 +41,8 @@ export async function POST(request) {
       {
         generatedCount: result.generatedCount,
         skippedCount: result.skippedCount,
+        unmatchedStudentIds: result.unmatchedStudentIds,
+        skipped: result.skipped,
         invoices: result.invoices.map(toInvoiceDto),
       },
       { status: result.generatedCount > 0 ? 201 : 200, requestId }

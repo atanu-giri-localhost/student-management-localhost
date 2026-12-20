@@ -27,7 +27,9 @@ export const POST = withApiHandler(
 
     const data = await requestOtpService(identityDb, workerEnv, {
       phoneNormalized: parsed.data.phone,
+      portal: parsed.data.portal ?? null,
       clientIp,
+      requestId,
     });
 
     return jsonOk(data, { requestId });

@@ -2,12 +2,14 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/http/api-client';
+import { apiFetch, setUnauthorizedHandler } from '@/lib/http/api-client';
 
 let cachedSessionPromise = null;
 let cachedSessionData = null;
+let redirectingToLogin = false;
 
 const LOGOUT_CHANNEL_NAME = 'sms-auth-logout';
+const PUBLIC_AUTH_PATHS = new Set(['/', '/login', '/verify-otp']);
 
 function broadcastLogout() {
   if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return;
@@ -35,6 +37,18 @@ export function resetClientSessionCache() {
   cachedSessionData = null;
 }
 
+if (typeof window !== 'undefined') {
+  setUnauthorizedHandler(() => {
+    resetClientSessionCache();
+    const pathname = window.location?.pathname || '';
+    if (PUBLIC_AUTH_PATHS.has(pathname) || redirectingToLogin) {
+      return;
+    }
+    redirectingToLogin = true;
+    window.location.assign('/login');
+  });
+}
+
 async function fetchSessionOnce(forceRefresh = false) {
   const isBrowser = typeof window !== 'undefined';
   if (isBrowser && !forceRefresh && cachedSessionData) {
@@ -49,6 +63,9 @@ async function fetchSessionOnce(forceRefresh = false) {
       const data = payload?.data ?? null;
       if (isBrowser) {
         cachedSessionData = data;
+        if (data) {
+          redirectingToLogin = false;
+        }
       }
       return data;
     })
@@ -94,6 +111,9 @@ export async function switchClientSessionPortal(portalKey) {
   if (typeof window !== 'undefined') {
     cachedSessionData = nextSession;
     cachedSessionPromise = null;
+    if (nextSession) {
+      redirectingToLogin = false;
+    }
   }
   return nextSession;
 }
@@ -128,6 +148,7 @@ export function useSession(options = {}) {
         }
         return;
       }
+      redirectingToLogin = false;
       setSessionData(data);
       setErrorMsg('');
       setLoading(false);

@@ -250,6 +250,13 @@ export const listReceiptsQuerySchema = paginationSchema.extend({
   status: z.enum(['ISSUED', 'VOIDED']).optional(),
 });
 
+// Student Fee Ledger
+export const studentLedgerQuerySchema = z
+  .object({
+    academicSessionId: uuidSchema.optional(),
+  })
+  .strict();
+
 // Teacher Payments (Payouts / Remuneration)
 export const TEACHER_PAYMENT_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE'];
 export const TEACHER_PAYMENT_STATUSES = ['POSTED', 'REVERSED'];

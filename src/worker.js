@@ -3,11 +3,13 @@ import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { pruneDeliveredOutboxEvents } from '@/modules/audit/audit.repository';
 import { AUDIT_OUTBOX_DOMAINS } from '@/modules/audit/audit.schemas';
 import { reconcileAuditOutboxes } from '@/modules/audit/audit.service';
+import { purgeExpiredOtpRateLimits } from '@/modules/auth/auth.repository';
 
 const MAX_CRON_DRAIN_ROUNDS = 10;
 const CRON_BATCH_SIZE = 50;
 const RETENTION_DELETE_LIMIT = 500;
 const RETENTION_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const OTP_RATE_LIMIT_RETENTION_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 async function drainAuditOutboxes(env) {
   let lastResult = { ok: true, totalAttempted: 0, totalDelivered: 0, totalFailed: 0 };
@@ -47,7 +49,7 @@ async function purgeDeliveredAuditOutboxes(env, cutoffIso) {
   }
 }
 
-async function purgeIdentityRetention(env, cutoffIso) {
+async function purgeIdentityRetention(env, cutoffIso, otpRateLimitCutoffIso) {
   const dbIdentity = getDomainDb(env, D1_BINDINGS.IDENTITY);
   await dbIdentity.batch([
     dbIdentity
@@ -73,6 +75,7 @@ async function purgeIdentityRetention(env, cutoffIso) {
       )
       .bind(cutoffIso, RETENTION_DELETE_LIMIT),
   ]);
+  await purgeExpiredOtpRateLimits(dbIdentity, otpRateLimitCutoffIso);
 }
 
 export default {
@@ -96,13 +99,15 @@ export default {
       );
     }
 
-    const cutoffIso = new Date(Date.now() - RETENTION_WINDOW_MS).toISOString();
+    const nowMs = Date.now();
+    const cutoffIso = new Date(nowMs - RETENTION_WINDOW_MS).toISOString();
+    const otpRateLimitCutoffIso = new Date(nowMs - OTP_RATE_LIMIT_RETENTION_WINDOW_MS).toISOString();
 
     await purgeDeliveredAuditOutboxes(env, cutoffIso);
 
     // OD-15 retention hygiene: purge expired OTP challenges, revoked/expired sessions, and stale rate-limit records
     try {
-      await purgeIdentityRetention(env, cutoffIso);
+      await purgeIdentityRetention(env, cutoffIso, otpRateLimitCutoffIso);
     } catch (err) {
       console.error(
         JSON.stringify({

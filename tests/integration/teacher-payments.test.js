@@ -3,6 +3,7 @@ import { GET as listStudentInvoicesRoute } from '@/app/api/v1/finance/invoices/r
 import { GET as listStudentPaymentsRoute } from '@/app/api/v1/finance/payments/route';
 import { GET as getStudentBalanceRoute } from '@/app/api/v1/finance/students/[studentId]/balance/route';
 import { POST as reverseTeacherPaymentRoute } from '@/app/api/v1/finance/teacher-payments/[id]/reverse/route';
+import { GET as getTeacherPaymentRoute } from '@/app/api/v1/finance/teacher-payments/[id]/route';
 import {
   GET as listTeacherPaymentsRoute,
   POST as createTeacherPaymentRoute,
@@ -397,5 +398,98 @@ describe('Two-Part Finance: Student Fee Isolation & Teacher Payments Integration
       .prepare("SELECT COALESCE(SUM(amount_paise), 0) AS total FROM teacher_payments WHERE status = 'POSTED'")
       .first('total');
     expect(serviceResult.totalPostedPaise).toBe(Number(dbSum));
+  });
+
+  it('ignores hex voucher suffixes starting with a digit, audits reversal details, and enforces GET /teacher-payments/[id] RBAC', async () => {
+    const dbFinance = ctx.dbs[D1_BINDINGS.FINANCE];
+    const now = new Date().toISOString();
+
+    // Insert synthetic voucher with hex suffix starting with '98' in 2027-01
+    const hexId = crypto.randomUUID();
+    await dbFinance
+      .prepare(
+        `INSERT INTO teacher_payments (
+           id, voucher_number, teacher_profile_id, billing_month, billing_year,
+           amount_paise, payment_date, payment_method, status, recorded_by_user_id, created_at
+         ) VALUES (?, 'TCH-202701-98A1B2C3', ?, 1, 2027, 100000, '2027-01-05', 'CASH', 'POSTED', '11000000-0000-4000-8000-000000000001', ?)`
+      )
+      .bind(hexId, TEACHER_1_PROFILE_ID, now)
+      .run();
+
+    // Next voucher in 2027-01 must be 0001 (NOT 0099!)
+    const nextRes = await createTeacherPaymentRoute(
+      makeRequest('http://localhost:3000/api/v1/finance/teacher-payments', {
+        method: 'POST',
+        token: ADMIN_TOKEN,
+        body: {
+          teacherProfileId: TEACHER_1_PROFILE_ID,
+          billingMonth: 1,
+          billingYear: 2027,
+          amountPaise: 150000,
+          paymentDate: '2027-01-06',
+          paymentMethod: 'UPI',
+        },
+      })
+    );
+    expect(nextRes.status).toBe(201);
+    const nextTp = (await nextRes.json()).data;
+    expect(nextTp.voucherNumber).toBe('TCH-202701-0001');
+
+    // GET /teacher-payments/[id] RBAC: Admin & owning Teacher -> 200; other Teacher / Student / Parent -> 403
+    const [adminGet, ownerGet, otherTeacherGet, studentGet, parentGet] = await Promise.all([
+      getTeacherPaymentRoute(
+        makeRequest(`http://localhost:3000/api/v1/finance/teacher-payments/${nextTp.id}`, { token: ADMIN_TOKEN }),
+        { params: Promise.resolve({ id: nextTp.id }) }
+      ),
+      getTeacherPaymentRoute(
+        makeRequest(`http://localhost:3000/api/v1/finance/teacher-payments/${nextTp.id}`, { token: TEACHER_1_TOKEN }),
+        { params: Promise.resolve({ id: nextTp.id }) }
+      ),
+      getTeacherPaymentRoute(
+        makeRequest(`http://localhost:3000/api/v1/finance/teacher-payments/${nextTp.id}`, { token: TEACHER_2_TOKEN }),
+        { params: Promise.resolve({ id: nextTp.id }) }
+      ),
+      getTeacherPaymentRoute(
+        makeRequest(`http://localhost:3000/api/v1/finance/teacher-payments/${nextTp.id}`, { token: STUDENT_TOKEN }),
+        { params: Promise.resolve({ id: nextTp.id }) }
+      ),
+      getTeacherPaymentRoute(
+        makeRequest(`http://localhost:3000/api/v1/finance/teacher-payments/${nextTp.id}`, { token: PARENT_TOKEN }),
+        { params: Promise.resolve({ id: nextTp.id }) }
+      ),
+    ]);
+    expect(adminGet.status).toBe(200);
+    expect(ownerGet.status).toBe(200);
+    expect((await ownerGet.json()).data.id).toBe(nextTp.id);
+    expect(otherTeacherGet.status).toBe(403);
+    expect(studentGet.status).toBe(403);
+    expect(parentGet.status).toBe(403);
+
+    // Reverse and verify enriched audit_outbox row
+    const revRes = await reverseTeacherPaymentRoute(
+      makeRequest(`http://localhost:3000/api/v1/finance/teacher-payments/${nextTp.id}/reverse`, {
+        method: 'POST',
+        token: SUPER_ADMIN_TOKEN,
+        body: { reason: 'Audit snapshot verification' },
+      }),
+      { params: Promise.resolve({ id: nextTp.id }) }
+    );
+    expect(revRes.status).toBe(200);
+
+    const outboxRow = await dbFinance
+      .prepare(
+        "SELECT old_values, new_values FROM audit_outbox WHERE action = 'REVERSAL' AND entity_id = ? LIMIT 1"
+      )
+      .bind(nextTp.id)
+      .first();
+    expect(outboxRow).toBeTruthy();
+    const oldVals = JSON.parse(outboxRow.old_values);
+    const newVals = JSON.parse(outboxRow.new_values);
+    expect(oldVals.status).toBe('POSTED');
+    expect(oldVals.voucherNumber).toBe('TCH-202701-0001');
+    expect(oldVals.amountPaise).toBe(150000);
+    expect(oldVals.teacherProfileId).toBe(TEACHER_1_PROFILE_ID);
+    expect(newVals.status).toBe('REVERSED');
+    expect(newVals.reason).toBe('Audit snapshot verification');
   });
 });

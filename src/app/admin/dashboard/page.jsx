@@ -1,17 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
-import { ChartPanel } from '@/components/dashboard/chart-panel';
+import { useEffect, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatStrip } from '@/components/data-display/stat-strip';
+import { formatEnumLabel } from '@/components/finance/finance-helpers';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import {
+  ArrowRightIcon,
+  CalendarIcon,
+  PlusIcon,
+  UsersIcon,
+  WalletIcon,
+} from '@/components/ui/icons';
 import {
   Table,
   TableBody,
@@ -26,40 +31,441 @@ import { formatDisplayDate } from '@/lib/dates/format';
 import { apiFetch } from '@/lib/http/api-client';
 import { formatINR } from '@/lib/money/format';
 import { hasAnyRole } from '@/lib/portals';
-import { cn } from '@/lib/utils';
 
-const CLASS_STATUS_COLUMNS = [
-  { key: 'ACTIVE', label: 'Active' },
-  { key: 'INACTIVE', label: 'Inactive' },
-  { key: 'ALUMNI', label: 'Alumni' },
-  { key: 'LEFT', label: 'Left' },
+const MONTH_KEY_PATTERN = /^(\d{4})-(\d{2})$/;
+const MONTH_SHORT_FORMATTER = new Intl.DateTimeFormat('en-IN', {
+  month: 'short',
+  timeZone: 'UTC',
+});
+const MONTH_LONG_FORMATTER = new Intl.DateTimeFormat('en-IN', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+const ATTENDANCE_ITEMS = [
+  { key: 'PRESENT', label: 'Present', barClass: 'bg-fk-green', dotClass: 'bg-fk-green' },
+  { key: 'LATE', label: 'Late', barClass: 'bg-gold', dotClass: 'bg-gold' },
+  { key: 'LEAVE', label: 'Leave', barClass: 'bg-navy', dotClass: 'bg-navy' },
+  { key: 'ABSENT', label: 'Absent', barClass: 'bg-fk-danger', dotClass: 'bg-fk-danger' },
 ];
 
-const DOUGHNUT_OPTIONS = { cutout: '68%', plugins: { legend: { display: true, position: 'bottom' } } };
-const FEE_CHART_OPTIONS = {
-  ...DOUGHNUT_OPTIONS,
-  plugins: {
-    ...DOUGHNUT_OPTIONS.plugins,
-    tooltip: { callbacks: { label: ({ label, parsed }) => `${label}: ${formatINR(parsed)}` } },
-  },
-};
-const COLLECTION_CHART_OPTIONS = {
-  scales: { y: { beginAtZero: true, ticks: { precision: 0, callback: (value) => formatINR(Math.round(Number(value))) } } },
-  plugins: { tooltip: { callbacks: { label: ({ parsed }) => formatINR(parsed.y) } } },
-};
+const SECONDARY_ACTION_CLASS =
+  'inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-white px-3.5 text-sm font-medium text-navy transition-colors hover:border-navy hover:bg-cream-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 focus-visible:ring-offset-2';
 
-function FeeBar({ label, valuePaise, maxPaise, tone }) {
-  const pct = maxPaise > 0 ? Math.round((valuePaise / maxPaise) * 100) : 0;
-  const toneClass =
-    tone === 'emerald' ? 'bg-fk-green/100' : tone === 'rose' ? 'bg-fk-danger/100' : 'bg-fk-muted ';
+const PRIMARY_ACTION_CLASS =
+  'inline-flex h-10 items-center gap-1.5 rounded-lg bg-navy px-4 text-sm font-medium text-white transition-colors hover:bg-navy-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 focus-visible:ring-offset-2';
+
+function formatMonthLabel(monthKey, style = 'short') {
+  const match = typeof monthKey === 'string' ? MONTH_KEY_PATTERN.exec(monthKey.trim()) : null;
+  if (!match) return monthKey || '—';
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  if (month < 1 || month > 12) return monthKey;
+  const date = new Date(Date.UTC(year, month - 1, 1));
+  return style === 'long' ? MONTH_LONG_FORMATTER.format(date) : MONTH_SHORT_FORMATTER.format(date);
+}
+
+function formatCompactINR(amountPaise) {
+  const safe = Number.isSafeInteger(amountPaise) && amountPaise > 0 ? amountPaise : 0;
+  if (safe === 0) return '₹0';
+  if (safe >= 10_000_000) {
+    const tenths = Math.floor(safe / 1_000_000);
+    const whole = Math.floor(tenths / 10);
+    const rem = tenths % 10;
+    return rem === 0 ? `₹${whole}L` : `₹${whole}.${rem}L`;
+  }
+  if (safe >= 100_000) {
+    const tenths = Math.floor(safe / 10_000);
+    const whole = Math.floor(tenths / 10);
+    const rem = tenths % 10;
+    return rem === 0 ? `₹${whole}k` : `₹${whole}.${rem}k`;
+  }
+  return `₹${Math.floor(safe / 100)}`;
+}
+
+function formatPaymentMethod(method) {
+  if (!method) return '—';
+  return formatEnumLabel(method);
+}
+
+function calcPercent(numerator, denominator) {
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) {
+    return 0;
+  }
+  return Math.min(100, Math.max(0, Math.round((numerator / denominator) * 100)));
+}
+
+function countLabel(value, singular, plural) {
+  return `${value} ${value === 1 ? singular : plural}`;
+}
+
+function getOtherStrengthCount(row) {
+  return Number(row?.INACTIVE ?? 0) + Number(row?.ALUMNI ?? 0) + Number(row?.LEFT ?? 0);
+}
+
+function KpiCard({ label, value, sub, valueTone = 'navy', loading = false }) {
+  const valueToneClass =
+    valueTone === 'green'
+      ? 'text-fk-green'
+      : valueTone === 'danger'
+        ? 'text-fk-danger'
+        : 'text-navy';
+
   return (
-    <div>
-      <div className="flex items-center justify-between text-xs text-fk-muted ">
-        <span>{label}</span>
-        <span className="font-semibold text-fk-ink ">{formatINR(valuePaise)}</span>
+    <Card className="p-4 sm:p-5">
+      <p className="text-xs font-medium uppercase tracking-wide text-fk-muted">{label}</p>
+      {loading ? (
+        <div role="status" aria-label={`Loading ${label}`} className="mt-2.5 space-y-2">
+          <div className="h-8 w-24 animate-pulse rounded-md bg-cream-2" />
+          <div className="h-3.5 w-28 animate-pulse rounded bg-cream-2" />
+        </div>
+      ) : (
+        <>
+          <p
+            className={`mt-2 break-words font-serif text-2xl font-bold leading-tight tabular-nums sm:text-3xl ${valueToneClass}`}
+          >
+            {value}
+          </p>
+          <p className="mt-1.5 text-xs text-fk-muted">{sub}</p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function FeeCollectionCard({ finance, collection }) {
+  const netBilledPaise = finance?.netBilledPaise ?? 0;
+  const appliedPaise = finance?.appliedPaise ?? 0;
+  const collectedPct = calcPercent(appliedPaise, netBilledPaise);
+  const months = Array.isArray(collection?.months) ? collection.months : [];
+  const maxMonthPaise = months.reduce((max, item) => Math.max(max, item.amountPaise ?? 0), 0);
+  const hasMonthlyTotal = maxMonthPaise > 0;
+  const monthlySummary = months
+    .map((m) => `${formatMonthLabel(m.month, 'long')}: ${formatINR(m.amountPaise ?? 0)}`)
+    .join(', ');
+
+  return (
+    <Card className="flex flex-col lg:col-span-3">
+      <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
+        <div>
+          <h2 className="font-serif text-lg font-semibold text-navy">Fee Collection</h2>
+          <p className="text-xs text-fk-muted">All billing periods</p>
+        </div>
+        <Link
+          href="/admin/finance"
+          className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-navy hover:underline"
+        >
+          <span>Open Finance</span>
+          <ArrowRightIcon className="h-3.5 w-3.5" />
+        </Link>
+      </CardHeader>
+
+      <CardContent className="flex flex-1 flex-col gap-6 pt-0">
+        <div>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+            <span className="font-medium text-fk-ink">Applied to invoices</span>
+            <span className="font-semibold text-navy tabular-nums">{collectedPct}% collected</span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Fee collection progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={collectedPct}
+            className="mt-2 h-3 w-full overflow-hidden rounded-full bg-cream-2"
+          >
+            <div
+              className="h-full rounded-full bg-fk-green transition-all duration-300"
+              style={{ width: `${collectedPct}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-xs text-fk-muted">
+            {netBilledPaise > 0
+              ? `${formatINR(appliedPaise)} applied of ${formatINR(netBilledPaise)} net billed`
+              : 'No billed fees recorded yet.'}
+          </p>
+        </div>
+
+        <div className="border-t border-line pt-4">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-xs font-semibold text-navy">Last 6 months posted payments</p>
+            {collection?.fromDate && collection?.throughDate ? (
+              <p className="text-[11px] text-fk-muted">
+                {formatDisplayDate(collection.fromDate)} – {formatDisplayDate(collection.throughDate)}
+              </p>
+            ) : null}
+          </div>
+
+          {months.length === 0 ? (
+            <p className="py-6 text-center text-sm text-fk-muted">No monthly collection data yet.</p>
+          ) : (
+            <div
+              role="img"
+              aria-label={`Monthly posted payments: ${monthlySummary}`}
+              className="grid grid-cols-6 gap-2 sm:gap-3"
+            >
+              {months.map((item, index) => {
+                const amountPaise = item.amountPaise ?? 0;
+                const isLatest = index === months.length - 1;
+                const barHeightPct =
+                  hasMonthlyTotal && amountPaise > 0
+                    ? Math.max(6, Math.round((amountPaise / maxMonthPaise) * 100))
+                    : 0;
+                const fullMonth = formatMonthLabel(item.month, 'long');
+                const shortMonth = formatMonthLabel(item.month, 'short');
+                const barColorClass = isLatest ? 'bg-gold' : 'bg-navy';
+
+                return (
+                  <div
+                    key={item.month}
+                    title={`${fullMonth}: ${formatINR(amountPaise)}`}
+                    className="flex min-w-0 flex-col items-center gap-1.5"
+                  >
+                    <span className="truncate text-[10px] font-medium text-fk-muted tabular-nums sm:text-[11px]">
+                      {formatCompactINR(amountPaise)}
+                    </span>
+                    <div className="flex h-28 w-full items-end rounded-t-md bg-cream/60 px-0.5 sm:px-1.5">
+                      {amountPaise > 0 ? (
+                        <div
+                          className={`w-full rounded-t-md transition-all duration-300 ${barColorClass}`}
+                          style={{ height: `${barHeightPct}%` }}
+                        />
+                      ) : (
+                        <div className="h-[2px] w-full rounded-full bg-line" />
+                      )}
+                    </div>
+                    <span
+                      className={`text-xs ${isLatest ? 'font-semibold text-navy' : 'font-medium text-fk-muted'}`}
+                    >
+                      {shortMonth}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {months.length > 0 && !hasMonthlyTotal ? (
+            <p className="mt-2 text-center text-xs text-fk-muted">
+              No posted payments in this 6-month window.
+            </p>
+          ) : null}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AttendanceOverviewCard({ attendance, academicSession }) {
+  const counts = ATTENDANCE_ITEMS.map((item) => ({
+    ...item,
+    count: Number(attendance?.[item.key] ?? 0),
+  }));
+  const total = counts.reduce((sum, item) => sum + item.count, 0);
+  const presentAndLate = Number(attendance?.PRESENT ?? 0) + Number(attendance?.LATE ?? 0);
+  const attendanceRate = calcPercent(presentAndLate, total);
+  const breakdownLabel = counts.map((item) => `${item.count} ${item.label.toLowerCase()}`).join(', ');
+
+  return (
+    <Card className="flex flex-col lg:col-span-2">
+      <CardHeader className="pb-3">
+        <h2 className="font-serif text-lg font-semibold text-navy">Session Attendance</h2>
+        <p className="text-xs text-fk-muted">Active session daily records</p>
+      </CardHeader>
+
+      <CardContent className="flex flex-1 flex-col justify-center gap-5 pt-0">
+        {total === 0 ? (
+          <p className="py-6 text-sm text-fk-muted">
+            {academicSession
+              ? 'No daily attendance recorded for this session yet.'
+              : 'Activate an academic session to see attendance.'}
+          </p>
+        ) : (
+          <>
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <p className="font-serif text-3xl font-bold leading-none text-navy tabular-nums">
+                  {attendanceRate}%
+                </p>
+                <p className="mt-1 text-xs text-fk-muted">Present or late</p>
+              </div>
+              <p className="text-xs font-medium text-fk-muted tabular-nums">
+                {countLabel(total, 'record', 'records')}
+              </p>
+            </div>
+
+            <div
+              role="img"
+              aria-label={`Active session daily attendance: ${breakdownLabel}`}
+              className="flex h-3 w-full overflow-hidden rounded-full bg-cream-2"
+            >
+              {counts.map((item) =>
+                item.count > 0 ? (
+                  <div
+                    key={item.key}
+                    title={`${item.label}: ${item.count} (${calcPercent(item.count, total)}%)`}
+                    className={`h-full ${item.barClass}`}
+                    style={{ width: `${(item.count / total) * 100}%` }}
+                  />
+                ) : null
+              )}
+            </div>
+
+            <dl className="space-y-2.5 border-t border-line pt-4">
+              {counts.map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-3 text-sm">
+                  <dt className="flex items-center gap-2 text-fk-ink">
+                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${item.dotClass}`} />
+                    <span>{item.label}</span>
+                  </dt>
+                  <dd className="flex items-center gap-3 tabular-nums">
+                    <span className="font-semibold text-navy">{item.count}</span>
+                    <span className="w-9 text-right text-xs text-fk-muted">
+                      {calcPercent(item.count, total)}%
+                    </span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ClassStrengthCard({ classMatrix, academicSession }) {
+  const showOtherColumn = classMatrix.some((row) => getOtherStrengthCount(row) > 0);
+
+  return (
+    <Card className="lg:col-span-3">
+      <CardHeader className="pb-3">
+        <h2 className="font-serif text-lg font-semibold text-navy">Class Strength</h2>
+        <p className="text-xs text-fk-muted">
+          {academicSession ? academicSession.name : 'No active academic session'}
+        </p>
+      </CardHeader>
+      <CardContent className="pt-0">
+        {classMatrix.length === 0 ? (
+          <p className="py-4 text-sm text-fk-muted">
+            No class data available for the active session.
+          </p>
+        ) : (
+          <Table variant="plain">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Class</TableHead>
+                <TableHead className="text-right">Active</TableHead>
+                {showOtherColumn ? (
+                  <TableHead className="text-right text-fk-muted">Other</TableHead>
+                ) : null}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {classMatrix.map((row) => {
+                const otherCount = getOtherStrengthCount(row);
+                return (
+                  <TableRow key={row.id}>
+                    <TableCell className="font-medium text-navy">
+                      {row.name}
+                      {row.section ? ` - ${row.section}` : ''}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums text-navy">
+                      {Number(row.ACTIVE ?? 0)}
+                    </TableCell>
+                    {showOtherColumn ? (
+                      <TableCell className="text-right tabular-nums text-fk-muted">
+                        {otherCount}
+                      </TableCell>
+                    ) : null}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function RecentPaymentsCard({ recentPayments }) {
+  const rows = recentPayments.data.slice(0, 5);
+
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
+        <div>
+          <h2 className="font-serif text-lg font-semibold text-navy">Recent Payments</h2>
+          <p className="text-xs text-fk-muted">Latest posted receipts</p>
+        </div>
+        <Link
+          href="/admin/finance?tab=payments"
+          className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-navy hover:underline"
+        >
+          <span>View all</span>
+          <ArrowRightIcon className="h-3.5 w-3.5" />
+        </Link>
+      </CardHeader>
+      <CardContent className="pt-0">
+        {recentPayments.loading ? (
+          <div role="status" aria-label="Loading recent payments" className="space-y-2.5">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="h-14 w-full animate-pulse rounded-xl bg-cream-2" />
+            ))}
+          </div>
+        ) : recentPayments.errorMsg ? (
+          <ErrorBanner
+            title="Unable to load recent payments"
+            message={recentPayments.errorMsg}
+            onRetry={recentPayments.reload}
+          />
+        ) : rows.length === 0 ? (
+          <p className="py-4 text-sm text-fk-muted">No posted payments yet.</p>
+        ) : (
+          <ul className="space-y-2">
+            {rows.map((payment) => {
+              const paymentDateValue =
+                payment.paymentDate ||
+                (typeof payment.createdAt === 'string' ? payment.createdAt.slice(0, 10) : '');
+              const receiptLabel = payment.receipt?.receiptNumber || 'Payment';
+
+              return (
+                <li key={payment.id}>
+                  <Link
+                    href="/admin/finance?tab=payments"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-line bg-cream/40 px-3.5 py-2.5 text-sm transition-colors hover:border-navy/30 hover:bg-cream-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-navy">{receiptLabel}</p>
+                      <p className="truncate text-xs text-fk-muted">
+                        {formatDisplayDate(paymentDateValue)} · {formatPaymentMethod(payment.paymentMethod)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-semibold text-fk-green tabular-nums">
+                      {formatINR(payment.amountPaidPaise)}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function OverviewSkeleton() {
+  return (
+    <div role="status" aria-label="Loading dashboard overview" className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-5">
+        <Card className="h-72 animate-pulse bg-cream-2/60 lg:col-span-3" />
+        <Card className="h-72 animate-pulse bg-cream-2/60 lg:col-span-2" />
       </div>
-      <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-fk-canvas ">
-        <div className={cn('h-full rounded-full', toneClass)} style={{ width: `${pct}%` }} />
+      <div className="grid gap-4 lg:grid-cols-5">
+        <Card className="h-56 animate-pulse bg-cream-2/60 lg:col-span-3" />
+        <Card className="h-56 animate-pulse bg-cream-2/60 lg:col-span-2" />
       </div>
     </div>
   );
@@ -78,12 +484,9 @@ export default function AdminDashboardPage() {
   const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
   const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
 
-  const students = useApiList(isAuthorized ? '/api/v1/students?pageSize=1' : null);
-  const activeStudents = useApiList(isAuthorized ? '/api/v1/students?lifecycleStatus=ACTIVE&pageSize=1' : null);
-  const teachers = useApiList(isAuthorized ? '/api/v1/teachers?pageSize=1' : null);
-  const parents = useApiList(isAuthorized && !isSuperAdmin ? '/api/v1/parents?pageSize=1' : null);
-  const users = useApiList(isAuthorized && isSuperAdmin ? '/api/v1/users?pageSize=1' : null);
-  const exams = useApiList(isAuthorized ? '/api/v1/examinations?pageSize=1' : null);
+  const activeStudents = useApiList(
+    isAuthorized ? '/api/v1/students?lifecycleStatus=ACTIVE&pageSize=1' : null
+  );
   const recentPayments = useApiList(
     isAuthorized ? '/api/v1/finance/payments?status=POSTED&pageSize=5' : null
   );
@@ -96,68 +499,43 @@ export default function AdminDashboardPage() {
     if (!isAuthorized) return undefined;
     let active = true;
     apiFetch('/api/v1/reports/dashboard')
-      .then(({ data }) => { if (active) setOverview(data); })
+      .then(({ data }) => {
+        if (active) setOverview(data);
+      })
       .catch((error) => {
         if (!active) return;
-        const status = error?.status;
         const message =
-          status === 503
-            ? 'The dashboard service is temporarily unavailable in this environment. Please run the app via WSL2 or deploy to Cloudflare to view live totals.'
-            : error?.message || 'Unable to load totals.';
+          error?.status === 503
+            ? 'Live totals are temporarily unavailable. Please try again in a moment.'
+            : error?.message || 'Unable to load dashboard totals.';
         setOverviewError(message);
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [isAuthorized, refreshCount]);
 
-  const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
-  const counts = [students, activeStudents, teachers, isSuperAdmin ? users : parents, exams];
-  const listErrors = [...new Set(counts.map((list) => list.errorMsg).filter(Boolean))];
-
-  function retryAllCounts() {
-    counts.forEach((list) => list.reload());
+  function retryAll() {
+    activeStudents.reload();
     recentPayments.reload();
     setOverview(null);
     setOverviewError('');
     setRefreshCount((value) => value + 1);
   }
 
-  const count = (list) => list.loading || list.errorMsg ? '—' : list.total;
+  const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
+  const overviewLoading = !overview && !overviewError;
   const finance = overview?.finance;
-  const academicSession = overview?.academicSession;
-  const academicScope = academicSession
-    ? `${academicSession.name} · ${formatDisplayDate(academicSession.startDate)} to ${formatDisplayDate(academicSession.endDate)}`
-    : 'No active academic session';
-  const attendance = overview?.attendance;
   const collection = overview?.collection;
+  const academicSession = overview?.academicSession ?? null;
   const classMatrix = overview?.classStrength ?? [];
-  const recentPaymentRows = recentPayments.data;
 
-  const feeChartData = useMemo(() => ({
-    labels: ['Covered by payments', 'Outstanding'],
-    datasets: [{
-      data: [finance?.appliedPaise ?? 0, finance?.outstandingPaise ?? 0],
-      backgroundColor: ['#15803d', '#b91c1c'],
-      borderWidth: 0,
-    }],
-  }), [finance]);
-  const attendanceChartData = useMemo(() => ({
-    labels: ['Present', 'Absent', 'Late', 'Leave'],
-    datasets: [{
-      data: [attendance?.PRESENT ?? 0, attendance?.ABSENT ?? 0, attendance?.LATE ?? 0, attendance?.LEAVE ?? 0],
-      backgroundColor: ['#15803d', '#b91c1c', '#e0a31c', '#0f2547'],
-      borderWidth: 0,
-    }],
-  }), [attendance]);
-  const monthlyCollectionData = useMemo(() => ({
-    labels: collection?.months.map(({ month }) => month) ?? [],
-    datasets: [{
-      label: 'Posted payments',
-      data: collection?.months.map(({ amountPaise }) => amountPaise) ?? [],
-      backgroundColor: '#0f2547',
-      borderRadius: 6,
-      maxBarThickness: 28,
-    }],
-  }), [collection]);
+  const sessionRangeLabel =
+    academicSession?.startDate && academicSession?.endDate
+      ? `${academicSession.name} · ${formatDisplayDate(academicSession.startDate)} – ${formatDisplayDate(academicSession.endDate)}`
+      : academicSession?.name || 'No active academic session';
+
+  const overdueCount = finance?.overdueCount ?? 0;
 
   if (sessionLoading) {
     return (
@@ -198,236 +576,154 @@ export default function AdminDashboardPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="mx-auto w-full max-w-7xl space-y-3.5 sm:space-y-6">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-semibold text-fk-ink">
+        <div className="space-y-5 lg:space-y-6">
+          <div className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
+            <div className="min-w-0 space-y-2">
+              <h1 className="font-serif text-2xl font-bold text-navy">
                 {isSuperAdmin ? 'Super Admin Dashboard' : 'Admin Dashboard'}
               </h1>
-              <p className="text-xs text-fk-muted">Institute overview at a glance.</p>
+              {overview ? (
+                <p className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-cream-2 px-3 py-1 text-xs font-medium text-navy">
+                  <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-gold-text" />
+                  <span className="truncate">{sessionRangeLabel}</span>
+                </p>
+              ) : overviewLoading ? (
+                <div className="h-6 w-52 animate-pulse rounded-full bg-cream-2" />
+              ) : null}
             </div>
-            <Button variant="outline" size="sm" onClick={retryAllCounts} className="h-9 shrink-0">
+            <Button variant="outline" size="sm" onClick={retryAll} className="h-9 shrink-0">
               Refresh
             </Button>
           </div>
 
-          {listErrors.length > 0 ? (
+          <nav aria-label="Quick actions" className="flex flex-wrap gap-2">
+            <Link href="/admin/students/new" className={PRIMARY_ACTION_CLASS}>
+              <PlusIcon className="h-4 w-4" />
+              <span>New Admission</span>
+            </Link>
+            <Link href="/admin/attendance" className={SECONDARY_ACTION_CLASS}>
+              <CalendarIcon className="h-4 w-4" />
+              <span>Mark Attendance</span>
+            </Link>
+            <Link href="/admin/finance?tab=payments" className={SECONDARY_ACTION_CLASS}>
+              <WalletIcon className="h-4 w-4" />
+              <span>Record Payment</span>
+            </Link>
+            <Link href="/admin/finance?tab=invoices" className={SECONDARY_ACTION_CLASS}>
+              <span>Fees &amp; Invoices</span>
+            </Link>
+            {isSuperAdmin ? (
+              <Link href="/admin/users" className={SECONDARY_ACTION_CLASS}>
+                <UsersIcon className="h-4 w-4" />
+                <span>Admins</span>
+              </Link>
+            ) : null}
+          </nav>
+
+          {activeStudents.errorMsg ? (
             <ErrorBanner
-              title="Some dashboard metrics failed to load"
-              message={listErrors.join(' · ')}
-              onRetry={retryAllCounts}
+              title="Unable to load active student count"
+              message={activeStudents.errorMsg}
+              onRetry={activeStudents.reload}
             />
           ) : null}
 
-          <StatStrip
-            items={[
-              { label: 'Students', value: count(students), color: 'blue' },
-              { label: 'Active', value: count(activeStudents), color: 'green' },
-              { label: 'Teachers', value: count(teachers), color: 'ink' },
-              isSuperAdmin
-                ? { label: 'Users', value: count(users), color: 'ink' }
-                : { label: 'Parents', value: count(parents), color: 'ink' },
-              { label: 'Classes', value: overview?.classCount ?? '—', color: 'ink' },
-              { label: 'Exams', value: count(exams), color: 'ink' },
-              { label: 'Invoices', value: finance?.invoiceCount ?? '—', color: 'ink' },
-              { label: 'Overdue', value: finance?.overdueCount ?? '—', color: 'orange' },
-              { label: 'Outstanding', value: finance ? formatINR(finance.outstandingPaise) : '—', color: 'danger' },
-            ]}
-          />
+          <section
+            aria-label="Key totals"
+            className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"
+          >
+            <KpiCard
+              label="Active Students"
+              loading={activeStudents.loading}
+              value={activeStudents.errorMsg ? '—' : activeStudents.total}
+              sub={
+                overview
+                  ? countLabel(overview.classCount ?? 0, 'class', 'classes')
+                  : 'Currently enrolled'
+              }
+            />
+            <KpiCard
+              label="Fees Collected"
+              loading={overviewLoading}
+              value={finance ? formatINR(finance.collectedPaise) : '—'}
+              valueTone={finance ? 'green' : 'navy'}
+              sub={
+                finance
+                  ? countLabel(finance.postedPaymentCount ?? 0, 'posted payment', 'posted payments')
+                  : 'Posted payments'
+              }
+            />
+            <KpiCard
+              label="Fees Outstanding"
+              loading={overviewLoading}
+              value={finance ? formatINR(finance.outstandingPaise) : '—'}
+              sub={finance ? `of ${formatINR(finance.netBilledPaise)} billed` : 'Balance due'}
+            />
+            <KpiCard
+              label="Overdue Invoices"
+              loading={overviewLoading}
+              value={finance ? overdueCount : '—'}
+              valueTone={finance && overdueCount > 0 ? 'danger' : 'navy'}
+              sub={
+                collection?.throughDate
+                  ? `as of ${formatDisplayDate(collection.throughDate)}`
+                  : 'Past due date'
+              }
+            />
+          </section>
 
           {overviewError ? (
-            <ErrorBanner title="Unable to load dashboard totals" message={overviewError} onRetry={retryAllCounts} />
-          ) : overview ? (
+            <ErrorBanner
+              title="Unable to load live totals"
+              message={overviewError}
+              onRetry={retryAll}
+            />
+          ) : null}
+
+          {overview ? (
             <>
-              <Card>
-                <CardHeader className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-                  <div>
-                    <CardTitle>Fee Ledger Summary</CardTitle>
-                    <CardDescription>
-                      All billing periods · Overdue as of {formatDisplayDate(collection.throughDate)}
-                    </CardDescription>
-                  </div>
-                  <Link href="/admin/finance" className="text-xs font-medium text-fk-blue hover:underline">
-                    Open Finance Ledger
-                  </Link>
-                </CardHeader>
-                <CardContent className="grid gap-4 px-3.5 pb-4 sm:px-5 lg:grid-cols-2">
-                  <StatStrip items={[
-                    { label: 'Payments collected', value: formatINR(finance.collectedPaise), color: 'green' },
-                    { label: 'Posted payments', value: finance.postedPaymentCount, color: 'ink' },
-                    { label: 'Overdue invoices', value: finance.overdueCount, color: 'danger' },
-                  ]} />
-                  <div className="space-y-3">
-                    <FeeBar label="Covered by payments" valuePaise={finance.appliedPaise} maxPaise={finance.netBilledPaise} tone="emerald" />
-                    <FeeBar label="Outstanding" valuePaise={finance.outstandingPaise} maxPaise={finance.netBilledPaise} tone="rose" />
-                    <FeeBar label="Net billed" valuePaise={finance.netBilledPaise} maxPaise={finance.netBilledPaise} />
-                  </div>
-                </CardContent>
-              </Card>
+              <section aria-label="Overview" className="grid gap-4 lg:grid-cols-5">
+                <FeeCollectionCard finance={finance} collection={collection} />
+                <AttendanceOverviewCard
+                  attendance={overview.attendance}
+                  academicSession={academicSession}
+                />
+              </section>
 
-              <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-3">
-                <Card className="flex flex-col">
-                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                    <CardTitle>Fee Overview</CardTitle>
-                    <CardDescription>Net billed across all billing periods</CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex flex-1 items-center justify-center px-3.5 pb-4 sm:px-5">
-                    {finance.netBilledPaise > 0 ? (
-                      <ChartPanel
-                        type="doughnut"
-                        data={feeChartData}
-                        height={200}
-                        ariaLabel={`Net billed: ${formatINR(finance.appliedPaise)} covered by payments, ${formatINR(finance.outstandingPaise)} outstanding`}
-                        options={FEE_CHART_OPTIONS}
-                      />
-                    ) : <p className="text-sm text-fk-muted">No net billed fees.</p>}
-                  </CardContent>
-                </Card>
-
-                <Card className="flex flex-col">
-                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                    <CardTitle>Daily Attendance</CardTitle>
-                    <CardDescription>{academicScope}</CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex flex-1 items-center justify-center px-3.5 pb-4 sm:px-5">
-                    {attendance && Object.values(attendance).some(Boolean) ? (
-                      <ChartPanel
-                        type="doughnut"
-                        data={attendanceChartData}
-                        height={200}
-                        ariaLabel={`Daily attendance: ${attendance.PRESENT} present, ${attendance.ABSENT} absent, ${attendance.LATE} late, ${attendance.LEAVE} on leave`}
-                        options={DOUGHNUT_OPTIONS}
-                      />
-                    ) : <p className="text-sm text-fk-muted">
-                      {academicSession ? 'No daily attendance recorded for this session.' : 'Activate an academic session to see attendance.'}
-                    </p>}
-                  </CardContent>
-                </Card>
-
-                <Card className="flex flex-col">
-                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                    <CardTitle>Monthly Collection</CardTitle>
-                    <CardDescription>
-                      Posted payments · {formatDisplayDate(collection.fromDate)} to {formatDisplayDate(collection.throughDate)}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex flex-1 items-center px-3.5 pb-4 sm:px-5">
-                    <ChartPanel
-                      type="bar"
-                      data={monthlyCollectionData}
-                      height={200}
-                      ariaLabel={collection.months.map(({ month, amountPaise }) => `${month}: ${formatINR(amountPaise)}`).join(', ')}
-                      options={COLLECTION_CHART_OPTIONS}
-                    />
-                  </CardContent>
-                </Card>
-              </div>
-
-              <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-5">
-                <Card className="lg:col-span-3">
-                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                    <CardTitle>Class Strength</CardTitle>
-                    <CardDescription>{academicScope}</CardDescription>
-                  </CardHeader>
-                  <CardContent className="px-3.5 pb-4 sm:px-5">
-                    {classMatrix.length === 0 ? (
-                      <p className="text-sm text-fk-muted">No class data available for the active session.</p>
-                    ) : (
-                      <Table variant="plain" className="min-w-[420px]">
-                        <TableHeader>
-                          <TableRow className="hover:bg-transparent">
-                            <TableHead>Class</TableHead>
-                            {CLASS_STATUS_COLUMNS.map(({ key, label }) => (
-                              <TableHead key={key} className="text-center">{label}</TableHead>
-                            ))}
-                            <TableHead className="text-center">Total</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {classMatrix.map((row) => (
-                            <TableRow key={row.id}>
-                              <TableCell className="font-medium">
-                                {row.name}{row.section ? ` - ${row.section}` : ''}
-                              </TableCell>
-                              {CLASS_STATUS_COLUMNS.map(({ key }) => (
-                                <TableCell key={key} className="text-center tabular-nums">{row[key]}</TableCell>
-                              ))}
-                              <TableCell className="text-center font-semibold tabular-nums">
-                                {row.ACTIVE + row.INACTIVE + row.ALUMNI + row.LEFT}
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </CardContent>
-                </Card>
-
-                <Card className="lg:col-span-2">
-                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                    <CardTitle>Recent Payments</CardTitle>
-                    <CardDescription>Latest posted receipts.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="px-3.5 pb-4 sm:px-5">
-                    {recentPayments.loading ? <LoadingSkeleton rows={2} /> : recentPayments.errorMsg ? (
-                      <ErrorBanner title="Unable to load recent payments" message={recentPayments.errorMsg} onRetry={recentPayments.reload} />
-                    ) : recentPaymentRows.length === 0 ? (
-                      <p className="text-sm text-fk-muted">No posted payments yet.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {recentPaymentRows.map((p) => (
-                          <div
-                            key={p.id}
-                            className="flex items-center justify-between gap-3 rounded-lg border border-fk-border px-3 py-2 text-sm"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-fk-ink">
-                                {p.studentName || p.studentId || 'Student'}
-                              </p>
-                              <p className="font-mono text-[11px] text-fk-muted">
-                                {p.paymentDate || p.createdAt || '—'} · {p.paymentMethod || '—'}
-                              </p>
-                            </div>
-                            <span className="shrink-0 font-semibold text-fk-green">
-                              {formatINR(p.amountPaidPaise)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              </div>
+              <section aria-label="Class and payment activity" className="grid gap-4 lg:grid-cols-5">
+                <ClassStrengthCard classMatrix={classMatrix} academicSession={academicSession} />
+                <RecentPaymentsCard recentPayments={recentPayments} />
+              </section>
             </>
-          ) : <LoadingSkeleton rows={5} />}
+          ) : overviewLoading ? (
+            <OverviewSkeleton />
+          ) : (
+            <section aria-label="Recent payments" className="grid gap-4 lg:grid-cols-5">
+              <div className="lg:col-span-5">
+                <RecentPaymentsCard recentPayments={recentPayments} />
+              </div>
+            </section>
+          )}
 
-          <div className="hidden lg:flex lg:flex-wrap lg:items-center lg:gap-2 lg:border-t lg:border-fk-border lg:pt-4 ">
-            <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-fk-muted ">
-              Quick Links
+          <footer className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-4 text-sm text-fk-muted">
+            <span className="text-xs font-semibold uppercase tracking-wider text-fk-muted">
+              More
             </span>
             {[
-              { label: 'New Admission', href: '/admin/students/new' },
-              { label: 'Mark Attendance', href: '/admin/attendance' },
-              { label: 'Generate Invoices', href: '/admin/finance' },
-              { label: 'New Exam', href: '/admin/examinations' },
               { label: 'Timetable', href: '/admin/timetable' },
+              { label: 'Examinations', href: '/admin/examinations' },
               { label: 'Reports', href: '/admin/reports' },
-              ...(isSuperAdmin
-                ? [
-                    { label: 'Users & Admins', href: '/admin/users' },
-                    { label: 'Settings', href: '/admin/settings' },
-                  ]
-                : []),
+              ...(isSuperAdmin ? [{ label: 'Settings', href: '/admin/settings' }] : []),
             ].map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="inline-flex h-8 items-center rounded-lg border border-fk-border bg-fk-surface px-3 text-xs font-medium text-fk-ink transition-colors hover:border-fk-blue hover:bg-fk-blue/10 hover:text-fk-blue-hover      "
+                className="font-medium text-fk-muted transition-colors hover:text-navy hover:underline"
               >
                 {item.label}
               </Link>
             ))}
-          </div>
+          </footer>
         </div>
       </PortalRoleGuard>
     </PortalShell>

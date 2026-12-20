@@ -1,15 +1,18 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { StatStrip } from '@/components/data-display/stat-strip';
+import { StudentPicker } from '@/components/finance/StudentPicker';
 import {
   PAYMENT_STATUS_VARIANTS,
   RECEIPT_STATUS_VARIANTS,
   formatDateShort,
   formatEnumLabel,
   lookupStudentLabel,
+  resolveStudentDisplay,
 } from '@/components/finance/finance-helpers';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { Badge } from '@/components/ui/badge';
@@ -100,6 +103,7 @@ function mapGet(lookup, id) {
  *   studentMap: Map<string, object> | Record<string, object>,
  *   paymentMap: Map<string, object> | Record<string, object>,
  *   receiptByPaymentMap: Map<string, object> | Record<string, object>,
+ *   totalCollectedPaise?: number,
  *   currentUser?: { id?: string, fullName?: string, phoneNormalized?: string } | null,
  *   isSuperAdmin: boolean,
  *   onViewReceipt: (params: { receiptId?: string, paymentId?: string }) => void,
@@ -115,10 +119,11 @@ export function PaymentsTab({
   onPaymentFilterChange,
   receiptFilter,
   onReceiptFilterChange,
-  students,
+  students = [],
   studentMap,
   paymentMap,
   receiptByPaymentMap,
+  totalCollectedPaise,
   currentUser,
   isSuperAdmin,
   onViewReceipt,
@@ -127,6 +132,29 @@ export function PaymentsTab({
 }) {
   const [activeSubTab, setActiveSubTab] = useState('payments');
   const tabRefs = useRef({});
+
+  const fallbackStudentMap = useMemo(() => {
+    const map = new Map();
+    for (const st of students) {
+      if (st?.id) map.set(st.id, st);
+    }
+    return map;
+  }, [students]);
+  const resolvedStudentMap = studentMap ?? fallbackStudentMap;
+
+  const filterStudentLabelRaw = paymentFilter?.studentId
+    ? lookupStudentLabel(resolvedStudentMap, paymentFilter.studentId)
+    : '';
+  const filterStudentLabel = filterStudentLabelRaw !== '—' ? filterStudentLabelRaw : '';
+
+  const resolvedTotalCollectedPaise =
+    typeof totalCollectedPaise === 'number'
+      ? totalCollectedPaise
+      : typeof payments?.meta?.totalCollectedPaise === 'number'
+        ? payments.meta.totalCollectedPaise
+        : undefined;
+  const hasAllFilteredCollected = typeof resolvedTotalCollectedPaise === 'number';
+  const isInitialPaymentsLoading = payments.loading && payments.data.length === 0;
 
   const activeMeta = SUB_TABS.find((t) => t.id === activeSubTab) || SUB_TABS[0];
   const countsById = {
@@ -158,7 +186,7 @@ export function PaymentsTab({
     tabRefs.current[nextTab.id]?.focus();
   }
 
-  return (
+  const cardContent = (
     <Card>
       <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
         <div className="min-w-0">
@@ -241,24 +269,19 @@ export function PaymentsTab({
                     </option>
                   ))}
                 </Select>
-                <Select
+                <StudentPicker
                   value={paymentFilter?.studentId || ''}
-                  onChange={(e) =>
+                  selectedLabel={filterStudentLabel}
+                  onChange={(nextId) =>
                     onPaymentFilterChange({
                       status: paymentFilter?.status || '',
-                      studentId: e.target.value,
+                      studentId: nextId,
                     })
                   }
-                  className="h-9 w-full sm:w-52"
+                  placeholder="All students"
                   aria-label="Filter payments by student"
-                >
-                  <option value="">All students</option>
-                  {(students || []).map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.fullName} ({st.admissionNumber})
-                    </option>
-                  ))}
-                </Select>
+                  className="w-full sm:w-56"
+                />
               </>
             }
             activeFilterCount={paymentActiveFilterCount}
@@ -302,8 +325,17 @@ export function PaymentsTab({
                 <TableBody>
                   {payments.data.map((p) => {
                     const linkedReceipt = mapGet(receiptByPaymentMap, p.id);
-                    const receiptNumber = linkedReceipt?.receiptNumber || null;
+                    const receiptNumber =
+                      p.receipt?.receiptNumber || linkedReceipt?.receiptNumber || null;
+                    const receiptId = p.receipt?.id || linkedReceipt?.id || undefined;
                     const txnRef = p.transactionReference || null;
+                    const canAllocate =
+                      p.status === 'POSTED' &&
+                      (p.unallocatedPaise === undefined || p.unallocatedPaise > 0);
+                    const hasAdvance =
+                      p.status === 'POSTED' &&
+                      typeof p.unallocatedPaise === 'number' &&
+                      p.unallocatedPaise > 0;
                     return (
                       <TableRow key={p.id} className="group">
                         <TableCell
@@ -316,7 +348,7 @@ export function PaymentsTab({
                         </TableCell>
                         <TableCell>
                           <span className="text-fk-ink">
-                            {lookupStudentLabel(studentMap, p.studentId)}
+                            {resolveStudentDisplay(p, resolvedStudentMap)}
                           </span>
                         </TableCell>
                         <TableCell>
@@ -338,8 +370,15 @@ export function PaymentsTab({
                         <TableCell className="text-fk-ink">
                           {formatEnumLabel(p.paymentMethod)}
                         </TableCell>
-                        <TableCell className="text-right font-semibold text-fk-ink tabular-nums">
-                          {formatINR(p.amountPaidPaise)}
+                        <TableCell className="text-right tabular-nums">
+                          <div className="font-semibold text-fk-ink">
+                            {formatINR(p.amountPaidPaise)}
+                          </div>
+                          {hasAdvance ? (
+                            <div className="mt-0.5 text-[11px] font-medium text-gold-text">
+                              Advance: {formatINR(p.unallocatedPaise)}
+                            </div>
+                          ) : null}
                         </TableCell>
                         <TableCell>
                           <Badge variant={PAYMENT_STATUS_VARIANTS[p.status] || 'default'}>
@@ -351,11 +390,17 @@ export function PaymentsTab({
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => onViewReceipt({ paymentId: p.id })}
+                              onClick={() =>
+                                onViewReceipt(
+                                  receiptId
+                                    ? { receiptId, paymentId: p.id }
+                                    : { paymentId: p.id }
+                                )
+                              }
                             >
                               View Receipt
                             </Button>
-                            {p.status === 'POSTED' ? (
+                            {canAllocate ? (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -469,7 +514,7 @@ export function PaymentsTab({
                         {r.receiptNumber || '—'}
                       </TableCell>
                       <TableCell className="text-fk-ink">
-                        {lookupStudentLabel(studentMap, r.studentId)}
+                        {resolveStudentDisplay(r, resolvedStudentMap)}
                       </TableCell>
                       <TableCell className="text-fk-ink">
                         {formatEnumLabel(r.paymentMethod)}
@@ -557,23 +602,38 @@ export function PaymentsTab({
                     const linkedReceipt = mapGet(receiptByPaymentMap, rev.paymentId);
                     const linkedPayment = mapGet(paymentMap, rev.paymentId);
                     const linkedStudentId = linkedPayment?.studentId || linkedReceipt?.studentId;
+                    const receiptNumber =
+                      rev.receiptNumber || linkedReceipt?.receiptNumber || '—';
+                    const paymentMethod =
+                      rev.paymentMethod || linkedPayment?.paymentMethod || null;
+                    const paymentDate = rev.paymentDate || linkedPayment?.paymentDate || null;
+                    const receiptMetaParts = [
+                      paymentMethod ? formatEnumLabel(paymentMethod) : null,
+                      paymentDate ? formatDateShort(paymentDate) : null,
+                    ].filter(Boolean);
+                    const studentDisplay = resolveStudentDisplay(
+                      rev,
+                      resolvedStudentMap,
+                      linkedStudentId
+                    );
                     const reversedByLabel =
-                      rev.reversedByUserId && currentUser?.id === rev.reversedByUserId
+                      rev.reversedByLabel ||
+                      (rev.reversedByUserId && currentUser?.id === rev.reversedByUserId
                         ? currentUser.fullName || currentUser.phoneNormalized || '—'
-                        : '—';
+                        : '—');
                     return (
                       <TableRow key={rev.id} className="group">
-                        <TableCell
-                          className={cn(
-                            STICKY_CELL_CLASS,
-                            'font-mono text-xs font-semibold text-fk-ink'
-                          )}
-                        >
-                          {linkedReceipt?.receiptNumber || '—'}
+                        <TableCell className={cn(STICKY_CELL_CLASS, 'whitespace-nowrap')}>
+                          <div className="font-mono text-xs font-semibold text-fk-ink">
+                            {receiptNumber}
+                          </div>
+                          {receiptMetaParts.length > 0 ? (
+                            <div className="text-[11px] font-normal text-fk-muted">
+                              {receiptMetaParts.join(' · ')}
+                            </div>
+                          ) : null}
                         </TableCell>
-                        <TableCell className="text-fk-ink">
-                          {linkedStudentId ? lookupStudentLabel(studentMap, linkedStudentId) : '—'}
-                        </TableCell>
+                        <TableCell className="text-fk-ink">{studentDisplay}</TableCell>
                         <TableCell className="text-right font-semibold text-fk-danger tabular-nums">
                           {formatINR(rev.reversedAmountPaise)}
                         </TableCell>
@@ -606,5 +666,39 @@ export function PaymentsTab({
         </div>
       ) : null}
     </Card>
+  );
+
+  if (!hasAllFilteredCollected) {
+    return cardContent;
+  }
+
+  return (
+    <div className="space-y-3.5 sm:space-y-6">
+      <StatStrip
+        items={[
+          {
+            label: 'Total Payments',
+            value: isInitialPaymentsLoading ? '—' : payments.total,
+            color: 'ink',
+          },
+          {
+            label: 'Collected (All Filtered)',
+            value: isInitialPaymentsLoading ? '—' : formatINR(resolvedTotalCollectedPaise),
+            color: resolvedTotalCollectedPaise > 0 ? 'green' : 'ink',
+          },
+          {
+            label: 'Receipts',
+            value: receipts.loading && receipts.data.length === 0 ? '—' : receipts.total,
+            color: 'blue',
+          },
+          {
+            label: 'Refunds / Reversals',
+            value: reversals.loading && reversals.data.length === 0 ? '—' : reversals.total,
+            color: reversals.total > 0 ? 'danger' : 'ink',
+          },
+        ]}
+      />
+      {cardContent}
+    </div>
   );
 }

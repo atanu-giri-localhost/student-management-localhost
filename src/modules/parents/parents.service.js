@@ -129,6 +129,15 @@ export async function createParentProfileService(dbStudents, workerEnv, actorSes
     throw error;
   }
 
+  const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
+  await dbIdentity
+    .prepare(
+      `INSERT OR IGNORE INTO user_roles (id, user_id, role_id)
+       SELECT ?, ?, r.id FROM roles r WHERE r.name = 'PARENT'`
+    )
+    .bind(crypto.randomUUID(), resolvedUserId)
+    .run();
+
   return toParentDetailDto(await findParentById(dbStudents, parentId), { isAdmin: true });
 }
 

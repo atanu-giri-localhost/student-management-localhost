@@ -52,21 +52,21 @@ flowchart LR
 
 ## 2. WhatsApp OTP State Machine & Session Lifecycle
 
-Authentication is passwordless via WhatsApp OTP (`OD-02`, `OD-03`, `OD-04` remain `OPEN` for stakeholder sign-off). Because Cloudflare Workers executes across stateless edge isolates, **all throttling, cooldown, attempt-counting, and session state MUST reside in Cloudflare D1 (`otp_challenges` and `sessions`) — never in process memory**.
+Authentication is passwordless via WhatsApp OTP (`OD-02`, `OD-03`, `OD-04` remain `OPEN` for stakeholder sign-off). Because Cloudflare Workers executes across stateless edge isolates, **all throttling, cooldown, attempt-counting, and session state MUST reside in Cloudflare D1 (`DB_IDENTITY`: `auth_rate_limits`, `otp_rate_limits`, `otp_challenges`, and `sessions`) — never in process memory**.
 
 ```mermaid
 stateDiagram-v2
     [*] --> ValidatePhone: POST /api/v1/auth/otp/request
-    ValidatePhone --> RateLimited: IP count >= 5 in 60m OR Phone cooldown < 60s
-    ValidatePhone --> ChallengeCreated: Insert otp_challenges (HMAC/SHA-256 otp_hash, 5m TTL)
-    ChallengeCreated --> DispatchCheck: Lookup users WHERE phone_normalized = ? AND is_active = 1
-    DispatchCheck --> Generic200: Registered -> Call WhatsApp Provider (delivery_status=DELIVERED/FAILED)
-    DispatchCheck --> Generic200: Unregistered/Inactive -> Skip provider (anti-enumeration)
+    ValidatePhone --> RateLimited: auth_rate_limits (OTP_REQUEST_IP) OR otp_rate_limits (60s / 5/hr / 10/day)
+    ValidatePhone --> EligibilityPrecheck: Lookup active user + optional portal role
+    EligibilityPrecheck --> Generic200: Unregistered / inactive / wrong portal (zero otp_challenges row, skip WhatsApp)
+    EligibilityPrecheck --> ChallengeCreated: Insert otp_challenges (HMAC-SHA-256 otp_hash, 5m TTL)
+    ChallengeCreated --> Generic200: Dispatch WhatsApp Provider (DELIVERED/FAILED; release slot on outage)
     Generic200 --> VerifyAttempt: POST /api/v1/auth/otp/verify
     VerifyAttempt --> Rejected401: Not found / expired / consumed_at IS NOT NULL / attempts >= 3
     VerifyAttempt --> IncrementAttempts: Mismatch -> UPDATE attempts = attempts + 1
     IncrementAttempts --> Rejected401: attempts >= 3 locks challenge
-    VerifyAttempt --> AtomicSessionIssue: Hash match -> env.DB.batch([consume challenge, insert session])
+    VerifyAttempt --> AtomicSessionIssue: Hash match -> db.batch([consume + EXISTS guards, insert session + EXISTS guards, consume prior pending])
     AtomicSessionIssue --> Authenticated: Set HttpOnly SameSite=Lax sms_session cookie
 ```
 
@@ -84,32 +84,24 @@ stateDiagram-v2
 * **Constant-Time Verification:** Compare candidate digest bytes against stored `otp_hash` bytes using fixed-length XOR accumulation (`timingSafeEqualHex`) so verification time does not leak prefix matches.
 * **Zero Secret Logging:** Never log plaintext OTP codes, `otp_hash`, raw session tokens, or `token_hash`. Only `WHATSAPP_PROVIDER="MOCK"` in local development (`ENVIRONMENT === 'development'`) may print mock test OTP output to local developer stdout.
 
-### 2.3 D1-Backed Anti-Enumeration & Throttling Queries
+### 2.3 D1-Backed Anti-Enumeration & Decoupled Throttling
 
-Because `otp_challenges` in `0001_initial_schema.sql` intentionally has **no foreign key to `users`**, throttling checks run uniformly for any valid normalized phone number without revealing whether an account exists:
+OTP request throttling is decoupled from `otp_challenges` using two dedicated tables in `DB_IDENTITY` so unregistered, inactive, or wrong-portal requests are throttled uniformly without creating orphan challenge rows:
 
-1. **Per-IP Hourly Limit (Max 5 / hour via `idx_otp_challenges_ip_created`):**
-   ```sql
-   SELECT COUNT(*) AS recent_count
-   FROM otp_challenges
-   WHERE request_ip = ?
-     AND created_at >= ?;
-   ```
-   If `recent_count >= 5`, return `429 RATE_LIMITED`.
-2. **Per-Phone Cooldown (60 seconds via `idx_otp_challenges_phone_created`):**
-   ```sql
-   SELECT created_at
-   FROM otp_challenges
-   WHERE phone_normalized = ?
-   ORDER BY created_at DESC
-   LIMIT 1;
-   ```
-   If `now - created_at < 60_000 ms`, return `429 RATE_LIMITED` (`retryAfterSeconds`).
-3. **Challenge Persistence & Anti-Enumeration Dispatch:**
-   Insert row into `otp_challenges` (`expires_at = now + 5 minutes`, `attempts = 0`, `delivery_status = 'PENDING'`). Query `SELECT id, is_active FROM users WHERE phone_normalized = ? LIMIT 1`.
-   * If active user exists: invoke `whatsappProvider.sendOtp(...)` and update `delivery_status` (`DELIVERED` or `FAILED`).
-   * If no active user exists: skip provider call and update `delivery_status = 'FAILED'` (never leaking registration status).
-   * Return the exact identical response in both cases:
+1. **Per-IP Hourly Limit (`auth_rate_limits`, `scope = 'OTP_REQUEST_IP'`):**
+   Atomically insert into `auth_rate_limits` only while the rolling 60-minute count for `(scope = 'OTP_REQUEST_IP', ip_address)` is below the hourly limit (default `5 / hour`). Exceeding the limit returns `429 RATE_LIMITED`.
+2. **Per-Phone Throttling (`otp_rate_limits`, keyed HMAC phone hash):**
+   Hash `phone_normalized` with a keyed SHA-256 HMAC (`phone_hash`, 64 hex chars; never store plaintext phone numbers in `otp_rate_limits`). Atomically insert into `otp_rate_limits` only when:
+   * No row exists for `phone_hash` within the 60-second cooldown window,
+   * Rolling 1-hour count for `phone_hash` is `< 5`, and
+   * Rolling 24-hour count for `phone_hash` is `< 10`.
+   Stale `otp_rate_limits` rows older than 48 hours are purged by the scheduled retention worker (`src/worker.js`). Exceeding cooldown or rolling caps returns `429 RATE_LIMITED` (`retryAfterSeconds`).
+3. **Eligibility Pre-Check, Zero Orphan Rows & Anti-Enumeration Dispatch:**
+   Only *after* both atomic rate-limit checks pass, look up `users` (`is_active = 1`) and, when an optional `portal` is supplied in `otpRequestSchema`, verify the user holds a role mapped to that portal:
+   * If unregistered, inactive, or missing the requested `portal` role: do **not** insert an `otp_challenges` row and do **not** call the WhatsApp provider (zero orphan rows). Return the generic `200 OK` anti-enumeration response.
+   * If eligible: insert a `PENDING` row into `otp_challenges` (`expires_at = now + 5 minutes`, `attempts = 0`, skipping legacy `otp_challenges` rate-limit re-checks) and invoke `whatsappProvider.sendOtp(...)`.
+   * On delivery completion, `completeOtpChallengeOutcome` atomically records `DELIVERED` / `FAILED` and invalidates prior unconsumed challenges only where `created_at <= (SELECT created_at FROM otp_challenges WHERE id = ?)` so a delayed outcome never kills a newer challenge. On a confirmed upstream provider outage, delete the unsent pending challenge and release the `otp_rate_limits` slot.
+   * Return the exact identical response for registered, unregistered, inactive, and wrong-portal requests:
      `200 OK` `{ data: { message: "If the phone number is registered, an OTP has been dispatched via WhatsApp.", cooldownSeconds: 60 }, meta: { requestId } }`.
 
 ### 2.4 Atomic Single-Use OTP Verification & Session Issuance
@@ -119,25 +111,11 @@ On `POST /api/v1/auth/otp/verify`:
 2. Reject immediately with `401 INVALID_OTP` if missing, `expires_at <= now`, or `attempts >= 3`.
 3. Recompute HMAC-SHA-256 digest and verify in constant time.
 4. On mismatch: run `UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ? AND attempts < 3` and return `401 INVALID_OTP`.
-5. On match: verify `users.is_active = 1`, generate a 32-byte cryptographic random session token (`crypto.getRandomValues`), compute SHA-256 `token_hash`, and execute atomically via `env.DB.batch([...])`:
-   ```javascript
-   const batchResults = await db.batch([
-     db.prepare(`
-       UPDATE otp_challenges
-       SET consumed_at = ?
-       WHERE id = ?
-         AND consumed_at IS NULL
-         AND attempts < 3
-         AND expires_at > ?
-     `).bind(nowIso, challenge.id, nowIso),
-     db.prepare(`
-       INSERT INTO sessions (
-         id, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, created_at
-       ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)
-     `).bind(sessionId, user.id, tokenHash, sessionExpiresAtIso, userAgent, clientIp, nowIso),
-   ]);
-   ```
-   Confirm `batchResults[0].meta.changes === 1`; if `0` (race condition replay), revoke/abort and reject with `401 INVALID_OTP`.
+5. On match: verify `users.is_active = 1` and resolved role, generate a 32-byte cryptographic random session token (`crypto.getRandomValues`), compute SHA-256 `token_hash`, and execute a 3-statement atomic `db.batch([...])` with SQL `EXISTS` TOCTOU guards on **both** `[0]` (so a race never burns the challenge) and `[1]` (belt-and-suspenders alongside `WHERE changes() = 1`):
+   * `[0]` `UPDATE otp_challenges SET consumed_at = ?` guarded by `consumed_at IS NULL`, `attempts < maxAttempts`, `expires_at > now`, `EXISTS (users WHERE id = ? AND is_active = 1)`, and `EXISTS (user_roles ...)` (matching `roles.name = activeRole` when `activeRole` is non-null, or any assigned role when null).
+   * `[1]` `INSERT INTO sessions (...) SELECT ... WHERE changes() = 1` repeating the same `users.is_active = 1` and `user_roles` `EXISTS` guards.
+   * `[2]` `UPDATE otp_challenges SET consumed_at = ?` consuming any other unconsumed challenges for the same phone guarded by `AND changes() = 1`.
+   Confirm `batchResults[0].meta.changes === 1`; if `0` (race condition replay, deactivation, or role revocation), abort and reject with `401 INVALID_OTP`.
 6. Set `Set-Cookie`:
    `sms_session=<rawToken>; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800` (append `; Secure` whenever `COOKIE_SECURE === 'true'` or `ENVIRONMENT === 'production'`).
 

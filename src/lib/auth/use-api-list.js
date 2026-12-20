@@ -29,28 +29,30 @@ export function useApiList(url) {
       return undefined;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     setErrorMsg('');
 
-    apiFetch(url)
+    apiFetch(url, { signal: controller.signal })
       .then((res) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setData(Array.isArray(res.data) ? res.data : []);
         setTotal(res.pagination?.total ?? 0);
       })
       .catch((err) => {
-        if (cancelled) return;
-        setErrorMsg(err?.message || 'Unable to load data.');
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
+        if (err?.status !== 401) {
+          setErrorMsg(err?.message || 'Unable to load data.');
+        }
         setData([]);
         setTotal(0);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [url, tick]);
 

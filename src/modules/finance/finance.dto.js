@@ -28,7 +28,13 @@
 /**
  * @typedef {Object} StudentFeeAssignmentDto
  * @property {string} id
- * @property {string | null} studentId
+ * @property {string | null} [studentId]
+ * @property {string | null} [studentName]
+ * @property {string | null} [admissionNumber]
+ * @property {string | null} [classId]
+ * @property {string | null} [className]
+ * @property {string | null} [academicSessionId]
+ * @property {string | null} [sessionName]
  * @property {string} enrollmentId
  * @property {string} feeComponentId
  * @property {string} componentCode
@@ -43,14 +49,17 @@
  * @property {string} id
  * @property {string} invoiceNumber
  * @property {string} studentId
+ * @property {string | null} [studentName]
+ * @property {string | null} [admissionNumber]
  * @property {string} enrollmentId
+ * @property {string | null} [classId]
+ * @property {string | null} [className]
  * @property {number} billingMonth
  * @property {number} billingYear
  * @property {'COMBINED' | 'SEPARATE_COACHING' | 'SEPARATE_MESS'} invoiceType
  * @property {number} totalAmountPaise
  * @property {number} [paidPaise]
  * @property {number} [adjustmentsPaise]
- * @property {number} [adjustmentPaise]
  * @property {number} [netPayablePaise]
  * @property {number} [outstandingPaise]
  * @property {string} dueDate
@@ -58,12 +67,16 @@
  * @property {boolean} [isOverdue]
  * @property {string} createdAt
  * @property {Array<Record<string, any>>} [items]
+ * @property {Array<Record<string, any>>} [allocations]
+ * @property {Array<Record<string, any>>} [adjustments]
  */
 
 /**
  * @typedef {Object} PaymentDto
  * @property {string} id
  * @property {string} studentId
+ * @property {string | null} [studentName]
+ * @property {string | null} [admissionNumber]
  * @property {number} amountPaidPaise
  * @property {number} [allocatedTotalPaise]
  * @property {number} [unallocatedPaise]
@@ -166,8 +179,18 @@ export function toStudentFeeAssignmentDto(item) {
     reason: item.reason ?? null,
     effectiveFrom: item.effectiveFrom,
   };
-  if (Object.prototype.hasOwnProperty.call(item, 'studentId')) {
-    dto.studentId = item.studentId ?? null;
+  for (const key of [
+    'studentId',
+    'studentName',
+    'admissionNumber',
+    'classId',
+    'className',
+    'academicSessionId',
+    'sessionName',
+  ]) {
+    if (Object.prototype.hasOwnProperty.call(item, key)) {
+      dto[key] = item[key] ?? null;
+    }
   }
   return dto;
 }
@@ -194,9 +217,20 @@ export function toPaymentDto(payment, sessionOrRoles) {
   return publicFields;
 }
 
-/** @param {Record<string, any>} allocation */
+/**
+ * Project a payment allocation record, preserving any enriched fields and nested invoice DTO.
+ *
+ * @param {Record<string, any>} allocation
+ */
 export function toAllocationDto(allocation) {
-  return { ...allocation };
+  const dto = {
+    ...allocation,
+    allocatedAmountPaise: Number(allocation.allocatedAmountPaise),
+  };
+  if (Object.prototype.hasOwnProperty.call(allocation, 'invoice')) {
+    dto.invoice = allocation.invoice ? toInvoiceDto(allocation.invoice) : null;
+  }
+  return dto;
 }
 
 /**
@@ -217,12 +251,20 @@ export function toAdjustmentDto(adjustment, sessionOrRoles) {
   return publicFields;
 }
 
-/** @param {Record<string, any>} reversal */
+/**
+ * Project a payment reversal record, preserving enriched payment/student/actor labels.
+ *
+ * @param {Record<string, any>} reversal
+ */
 export function toReversalDto(reversal) {
   return { ...reversal };
 }
 
-/** @param {Record<string, any>} receipt */
+/**
+ * Project a receipt record, preserving enriched student and allocation fields.
+ *
+ * @param {Record<string, any>} receipt
+ */
 export function toReceiptDto(receipt) {
   return { ...receipt };
 }

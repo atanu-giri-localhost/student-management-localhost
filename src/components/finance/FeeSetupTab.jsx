@@ -12,6 +12,7 @@ import {
   lookupClassLabel,
   lookupSessionLabel,
   lookupStudentLabel,
+  resolveStudentDisplay,
 } from '@/components/finance/finance-helpers';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { Badge } from '@/components/ui/badge';
@@ -188,8 +189,13 @@ export function FeeSetupTab({
       : Array.isArray(overrides?.data)
         ? overrides.data.length
         : 0;
+  const awaitingInitialDefault =
+    selectedSubTab === null &&
+    Boolean(components?.loading) &&
+    componentsCount === 0 &&
+    !components?.errorMsg;
   const smartDefaultSubTab = componentsCount > 0 ? 'structures' : 'components';
-  const activeSubTab = selectedSubTab ?? smartDefaultSubTab;
+  const activeSubTab = selectedSubTab ?? (awaitingInitialDefault ? null : smartDefaultSubTab);
   const loadingSummary = Boolean(components?.loading || structures?.loading || overrides?.loading);
 
   const balanceSessionFieldId = useId();
@@ -251,6 +257,14 @@ export function FeeSetupTab({
         overridesCount={overridesCount}
         loadingSummary={loadingSummary}
       />
+
+      {activeSubTab === null ? (
+        <Card>
+          <CardContent className="p-4">
+            <LoadingSkeleton rows={4} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       {activeSubTab === 'balances' ? (
         <div
@@ -839,10 +853,23 @@ export function FeeSetupTab({
                     {overrides.data.map((ov, i) => {
                       const enr = getLookupEntry(enrollmentMap, ov.enrollmentId);
                       const studentId = ov.studentId || enr?.studentId;
-                      const studentText = lookupStudentLabel(studentMap, studentId);
-                      const hasEnrollmentMeta = Boolean(
-                        enr?.academicSessionId && enr?.classId
-                      );
+                      const studentText = resolveStudentDisplay(ov, studentMap, studentId);
+                      const hydratedSession =
+                        typeof ov.sessionName === 'string' ? ov.sessionName.trim() : '';
+                      const hydratedClass =
+                        typeof ov.className === 'string' ? ov.className.trim() : '';
+                      const sessionText =
+                        hydratedSession ||
+                        (enr?.academicSessionId
+                          ? lookupSessionLabel(sessionMap, enr.academicSessionId)
+                          : '—');
+                      const classText =
+                        hydratedClass ||
+                        (enr?.classId ? lookupClassLabel(classMap, enr.classId) : '—');
+                      const enrollmentMetaParts = [
+                        sessionText !== '—' ? sessionText : null,
+                        classText !== '—' ? classText : null,
+                      ].filter(Boolean);
 
                       return (
                         <TableRow key={ov.id}>
@@ -850,13 +877,12 @@ export function FeeSetupTab({
                             {(overrides.page - 1) * overrides.pageSize + i + 1}
                           </TableCell>
                           <TableCell>
-                            {studentText !== '—' ? (
+                            {studentText !== '—' || enrollmentMetaParts.length > 0 ? (
                               <div>
                                 <div className="font-medium text-fk-ink">{studentText}</div>
-                                {hasEnrollmentMeta ? (
+                                {enrollmentMetaParts.length > 0 ? (
                                   <div className="text-xs text-fk-muted">
-                                    {lookupSessionLabel(sessionMap, enr.academicSessionId)} ·{' '}
-                                    {lookupClassLabel(classMap, enr.classId)}
+                                    {enrollmentMetaParts.join(' · ')}
                                   </div>
                                 ) : null}
                               </div>

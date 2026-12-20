@@ -86,11 +86,27 @@ function buildInitialForm() {
  * Uses `POST /api/v1/finance/teacher-payments` and `GET /api/v1/finance/teacher-payments`
  * with integer paise validation (`rupeesToPaise`) and exact decimal CSV export.
  *
- * @param {{ isSuperAdmin?: boolean }} [props]
+ * @param {{
+ *   isSuperAdmin?: boolean,
+ *   sessions?: Array<{ id: string, name: string, isActive?: boolean }> | { data: Array<{ id: string, name: string, isActive?: boolean }> },
+ *   totalPostedPaise?: number,
+ * }} [props]
  */
-export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
+export function TeacherPaymentsPanel({
+  isSuperAdmin = false,
+  sessions: sessionsProp,
+  totalPostedPaise,
+}) {
   const teachers = useApiList('/api/v1/teachers?pageSize=100');
-  const sessions = useApiList('/api/v1/academic-sessions?pageSize=50');
+  const hasSessionsProp = sessionsProp !== undefined;
+  const fetchedSessions = useApiList(
+    hasSessionsProp ? null : '/api/v1/academic-sessions?pageSize=50'
+  );
+  const sessionList = Array.isArray(sessionsProp)
+    ? sessionsProp
+    : Array.isArray(sessionsProp?.data)
+      ? sessionsProp.data
+      : fetchedSessions.data;
   const { toast, showToast, clearToast } = useToastState();
 
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -173,7 +189,7 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
     try {
       const res = await apiFetch('/api/v1/finance/teacher-payments', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           teacherProfileId: form.teacherProfileId,
           academicSessionId: form.academicSessionId || null,
           billingMonth: Number(form.billingMonth),
@@ -183,7 +199,7 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
           paymentMethod: form.paymentMethod,
           referenceNumber: form.referenceNumber.trim() || null,
           notes: form.notes.trim() || null,
-        }),
+        },
       });
       const voucherLabel = res?.data?.voucherNumber
         ? `Voucher ${res.data.voucherNumber}`
@@ -217,7 +233,7 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
     try {
       await apiFetch(`/api/v1/finance/teacher-payments/${reverseTarget.id}/reverse`, {
         method: 'POST',
-        body: JSON.stringify({ reason: reverseReason.trim() }),
+        body: { reason: reverseReason.trim() },
       });
       showToast({
         variant: 'success',
@@ -240,6 +256,13 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
     (acc, p) => acc + Number(p.amountPaise || 0),
     0
   );
+  const resolvedTotalPostedPaise =
+    typeof totalPostedPaise === 'number'
+      ? totalPostedPaise
+      : typeof list.meta?.totalPostedPaise === 'number'
+        ? list.meta.totalPostedPaise
+        : undefined;
+  const hasAllFilteredPosted = typeof resolvedTotalPostedPaise === 'number';
 
   const hasDuplicatePeriodPayout = Boolean(
     form.teacherProfileId &&
@@ -302,8 +325,12 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
             color: 'danger',
           },
           {
-            label: 'Loaded Posted Amount',
-            value: list.loading ? '—' : formatINR(loadedPostedPaise),
+            label: hasAllFilteredPosted
+              ? 'Posted Amount (All Filtered)'
+              : 'Loaded Posted Amount (Page)',
+            value: list.loading
+              ? '—'
+              : formatINR(hasAllFilteredPosted ? resolvedTotalPostedPaise : loadedPostedPaise),
             color: 'blue',
           },
         ]}
@@ -325,7 +352,7 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
               onClick={handleExportCsv}
               disabled={list.loading || list.data.length === 0}
             >
-              Export CSV
+              Export CSV (this page)
             </Button>
             <span className="hidden lg:inline-flex">
               <Button type="button" size="sm" onClick={openRecordDialog} className="shrink-0">
@@ -426,8 +453,10 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
             <Table variant="plain">
               <TableHeader>
                 <TableRow>
+                  <TableHead className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-canvas pl-3.5 sm:pl-5">
+                    Voucher #
+                  </TableHead>
                   <TableHead>Sl No</TableHead>
-                  <TableHead className="sticky left-0 z-10 bg-fk-canvas">Voucher #</TableHead>
                   <TableHead>Teacher</TableHead>
                   <TableHead>Period</TableHead>
                   <TableHead>Date</TableHead>
@@ -439,12 +468,12 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
               </TableHeader>
               <TableBody>
                 {list.data.map((p, i) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="whitespace-nowrap text-fk-muted">
-                      {(list.page - 1) * list.pageSize + i + 1}
-                    </TableCell>
-                    <TableCell className="sticky left-0 z-10 bg-fk-surface font-mono text-xs font-semibold">
+                  <TableRow key={p.id} className="group">
+                    <TableCell className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-surface pl-3.5 font-mono text-xs font-semibold transition group-hover:bg-fk-tint sm:pl-5">
                       {p.voucherNumber}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                      {(list.page - 1) * list.pageSize + i + 1}
                     </TableCell>
                     <TableCell>
                       <div className="font-medium text-fk-ink">
@@ -645,7 +674,7 @@ export function TeacherPaymentsPanel({ isSuperAdmin = false }) {
                 onChange={(e) => setForm((f) => ({ ...f, academicSessionId: e.target.value }))}
               >
                 <option value="">All / General</option>
-                {sessions.data.map((s) => (
+                {sessionList.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>

@@ -184,7 +184,10 @@ function LoginFormContent() {
       const response = await fetch('/api/v1/auth/otp/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: normalizedPhone }),
+        body: JSON.stringify({
+          phone: normalizedPhone,
+          portal: portal?.key ?? null,
+        }),
       });
       const payload = await response.json().catch(() => ({}));
 
@@ -201,6 +204,10 @@ function LoginFormContent() {
       const params = new URLSearchParams({ phone: normalizedPhone });
       if (portal?.key) {
         params.set('portal', portal.key);
+      }
+      const rawCooldown = payload?.data?.cooldownSeconds;
+      if (typeof rawCooldown === 'number' && Number.isFinite(rawCooldown) && rawCooldown >= 0) {
+        params.set('cooldown', String(Math.min(Math.ceil(rawCooldown), 3600)));
       }
       router.push(`/verify-otp?${params.toString()}`);
     } catch {

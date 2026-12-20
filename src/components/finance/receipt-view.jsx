@@ -11,24 +11,52 @@ import { cn } from '@/lib/utils';
 
 const RECEIPT_PRINT_CSS = `
 @media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
   body * {
     visibility: hidden !important;
+  }
+  div:has(> [role="dialog"] #sms-printable-receipt),
+  [role="dialog"]:has(#sms-printable-receipt) {
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    transform: none !important;
   }
   #sms-printable-receipt,
   #sms-printable-receipt * {
     visibility: visible !important;
   }
   #sms-printable-receipt {
-    position: fixed !important;
-    inset: 0 !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
     width: 100% !important;
     max-width: none !important;
+    height: auto !important;
+    overflow: visible !important;
     margin: 0 !important;
     padding: 24px !important;
     border: none !important;
     background: #ffffff !important;
     color: #0f2547 !important;
     box-shadow: none !important;
+    z-index: 99999 !important;
   }
 }
 `;

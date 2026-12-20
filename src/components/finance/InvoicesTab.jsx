@@ -15,6 +15,7 @@ import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { todayIsoDate } from '@/lib/dates/format';
 import { formatINR } from '@/lib/money/format';
+import { StudentPicker } from './StudentPicker';
 import {
   INVOICE_STATUS_LABELS,
   INVOICE_STATUS_VARIANTS,
@@ -26,6 +27,7 @@ import {
   isOverdueInvoice,
   lookupClassLabel,
   lookupStudentLabel,
+  resolveStudentDisplay,
 } from './finance-helpers';
 
 const EMPTY_INVOICE_FILTERS = {
@@ -98,6 +100,7 @@ function buildLookupMap(items) {
  *   students?: Array<{ id: string, fullName: string, admissionNumber: string }>,
  *   studentMap?: Map<string, { fullName?: string, admissionNumber?: string }> | Record<string, { fullName?: string, admissionNumber?: string }>,
  *   classMap?: Map<string, { name?: string, section?: string | null }> | Record<string, { name?: string, section?: string | null }>,
+ *   totalOutstandingPaise?: number,
  *   todayIso?: string,
  *   onOpenGenerate: () => void,
  *   onSelectInvoice: (invoiceId: string) => void,
@@ -118,6 +121,7 @@ export function InvoicesTab({
   students = [],
   studentMap,
   classMap,
+  totalOutstandingPaise,
   todayIso = todayIsoDate(),
   onOpenGenerate,
   onSelectInvoice,
@@ -172,6 +176,19 @@ export function InvoicesTab({
     }
   }
 
+  const filterStudentLabelRaw = filters.studentId
+    ? lookupStudentLabel(resolvedStudentMap, filters.studentId)
+    : '';
+  const filterStudentLabel = filterStudentLabelRaw !== '—' ? filterStudentLabelRaw : '';
+
+  const resolvedTotalOutstandingPaise =
+    typeof totalOutstandingPaise === 'number'
+      ? totalOutstandingPaise
+      : typeof invoices?.meta?.totalOutstandingPaise === 'number'
+        ? invoices.meta.totalOutstandingPaise
+        : undefined;
+  const hasAllFilteredOutstanding = typeof resolvedTotalOutstandingPaise === 'number';
+
   const statItems = [
     {
       label: 'Total Bills',
@@ -188,11 +205,17 @@ export function InvoicesTab({
       value: isInitialLoading ? '—' : summary.openCount,
       color: 'orange',
     },
-    {
-      label: 'Balance Left (Page)',
-      value: isInitialLoading ? '—' : formatINR(summary.loadedOutstandingPaise),
-      color: summary.loadedOutstandingPaise > 0 ? 'danger' : 'green',
-    },
+    hasAllFilteredOutstanding
+      ? {
+          label: 'Outstanding (All Filtered)',
+          value: isInitialLoading ? '—' : formatINR(resolvedTotalOutstandingPaise),
+          color: resolvedTotalOutstandingPaise > 0 ? 'danger' : 'green',
+        }
+      : {
+          label: 'Balance Left (Page)',
+          value: isInitialLoading ? '—' : formatINR(summary.loadedOutstandingPaise),
+          color: summary.loadedOutstandingPaise > 0 ? 'danger' : 'green',
+        },
   ];
 
   return (
@@ -212,19 +235,14 @@ export function InvoicesTab({
         <ListControls
           filters={
             <>
-              <Select
+              <StudentPicker
                 value={filters.studentId}
-                onChange={(e) => updateFilter('studentId', e.target.value)}
-                className="h-9 w-full sm:w-52"
+                selectedLabel={filterStudentLabel}
+                onChange={(nextId) => updateFilter('studentId', nextId)}
+                placeholder="All students"
                 aria-label="Filter bills by student"
-              >
-                <option value="">All students</option>
-                {students.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.fullName ? `${st.fullName}${st.admissionNumber ? ` (${st.admissionNumber})` : ''}` : '—'}
-                  </option>
-                ))}
-              </Select>
+                className="w-full sm:w-56"
+              />
               <Select
                 value={filters.status}
                 onChange={(e) => updateFilter('status', e.target.value)}
@@ -369,10 +387,12 @@ export function InvoicesTab({
                 {rows.map((inv) => {
                   const { netPayable, paid, outstanding } = computeInvoiceAmounts(inv);
                   const overdue = isOverdueInvoice(inv, todayIso);
-                  const studentDisplay = lookupStudentLabel(resolvedStudentMap, inv.studentId);
-                  const classDisplay = inv.classId
-                    ? lookupClassLabel(resolvedClassMap, inv.classId)
-                    : '—';
+                  const studentDisplay = resolveStudentDisplay(inv, resolvedStudentMap);
+                  const hydratedClass =
+                    typeof inv.className === 'string' ? inv.className.trim() : '';
+                  const classDisplay =
+                    hydratedClass ||
+                    (inv.classId ? lookupClassLabel(resolvedClassMap, inv.classId) : '—');
 
                   return (
                     <TableRow key={inv.id} className="group">

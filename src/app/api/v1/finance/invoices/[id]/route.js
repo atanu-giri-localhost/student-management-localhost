@@ -1,12 +1,15 @@
 import { requireAuth } from '@/lib/auth/session';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
-import { toInvoiceDto } from '@/modules/finance/finance.dto';
+import { toAdjustmentDto, toInvoiceDto } from '@/modules/finance/finance.dto';
 import {
   assertCanManageFinance,
   assertCanReadStudentFinance,
 } from '@/modules/finance/finance.permissions';
 import { financeIdSchema } from '@/modules/finance/finance.schemas';
-import { FinanceServiceError, getInvoiceByIdService } from '@/modules/finance/finance.service';
+import {
+  FinanceServiceError,
+  getInvoiceDetailWithLedgerService,
+} from '@/modules/finance/finance.service';
 import {
   assertCanAccessStudentFinanceEndpoint,
   handleFinanceError,
@@ -15,6 +18,15 @@ import {
   resolveFinanceDb,
   resolveStudentsDb,
 } from '../../_lib';
+
+function projectInvoiceDetail(item, session) {
+  return toInvoiceDto({
+    ...item,
+    adjustments: Array.isArray(item.adjustments)
+      ? item.adjustments.map((adj) => toAdjustmentDto(adj, session))
+      : [],
+  });
+}
 
 export async function GET(request, context) {
   const requestId = createRequestId(request);
@@ -42,7 +54,7 @@ export async function GET(request, context) {
       if (!studentsDbRes.ok) return studentsDbRes.response;
       let item;
       try {
-        item = await getInvoiceByIdService(dbRes.db, idParam.value);
+        item = await getInvoiceDetailWithLedgerService(dbRes.db, auth.workerEnv, idParam.value);
       } catch (err) {
         if (err instanceof FinanceServiceError && err.status === 404) {
           return jsonError('FORBIDDEN', 'You do not have permission to access these financial records.', {
@@ -59,11 +71,11 @@ export async function GET(request, context) {
         requestId
       );
       if (forbidden) return forbidden;
-      return jsonOk(toInvoiceDto(item), { requestId });
+      return jsonOk(projectInvoiceDetail(item, auth.session), { requestId });
     }
 
-    const item = await getInvoiceByIdService(dbRes.db, idParam.value);
-    return jsonOk(toInvoiceDto(item), { requestId });
+    const item = await getInvoiceDetailWithLedgerService(dbRes.db, auth.workerEnv, idParam.value);
+    return jsonOk(projectInvoiceDetail(item, auth.session), { requestId });
   } catch (err) {
     return handleFinanceError(err, requestId);
   }

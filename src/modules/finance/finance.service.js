@@ -4,18 +4,22 @@ import { assertIntegerPaise, sumPaise } from '@/lib/money/format';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
 import {
   buildCreateBulkInvoiceStatements,
+  chunkedInQuery,
   createAdjustmentBatch,
   createAllocationBatch,
   createFeeComponentBatch,
   createFeeStructureBatch,
   createInvoiceBatch,
   createPaymentBatch,
+  createReceiptBatch,
   createStudentFeeAssignmentBatch,
   createTeacherPaymentBatch,
   findAdjustmentById,
   findAdjustmentByIdempotencyKey,
+  findAdjustmentsByInvoiceId,
+  findAllocationsByInvoiceId,
   findClassFeeStructuresForBilling,
-  findExistingBilledStudentIds,
+  findExistingInvoiceTypesByStudentIds,
   findFeeComponentById,
   findFeeComponentsByIds,
   findFeeStructureById,
@@ -51,7 +55,7 @@ import {
   voidAdjustmentBatch,
 } from '@/modules/finance/finance.repository';
 
-const MAX_IN_BIND_PARAMS = 85;
+const MAX_IN_BIND_PARAMS = 80;
 const MAX_FINANCE_BATCH_STATEMENTS = 250;
 const IDEMPOTENT_REPLAY_SYMBOL = Symbol.for('sms.finance.idempotentReplay');
 
@@ -74,33 +78,227 @@ function extractAuditIp(meta) {
   return meta?.ipAddress ?? meta?.clientIp ?? null;
 }
 
-function buildPlaceholders(count) {
-  return Array.from({ length: count }, () => '?').join(', ');
-}
-
-function chunkArray(items, size) {
-  const chunks = [];
-  for (let i = 0; i < items.length; i += size) {
-    chunks.push(items.slice(i, i + size));
-  }
-  return chunks;
-}
-
-async function resolveOptionalStudentsDb(workerEnv) {
+async function resolveOptionalDb(workerEnv, bindingName) {
   try {
     const resolvedEnv = workerEnv ?? (await resolveWorkerEnv());
-    return getDomainDb(resolvedEnv, D1_BINDINGS.STUDENTS);
+    return getDomainDb(resolvedEnv, bindingName);
   } catch {
     return null;
   }
 }
 
+async function resolveOptionalStudentsDb(workerEnv) {
+  return await resolveOptionalDb(workerEnv, D1_BINDINGS.STUDENTS);
+}
+
+function formatClassLabel(row) {
+  if (!row) return null;
+  return row.section ? `${row.name} - ${row.section}` : row.name;
+}
+
+function formatActorLabel(userRow) {
+  if (!userRow) return null;
+  if (typeof userRow.email === 'string' && userRow.email.includes('@')) {
+    const prefix = userRow.email.split('@')[0].trim();
+    if (prefix) return prefix.slice(0, 64);
+  }
+  if (typeof userRow.phone_normalized === 'string' && userRow.phone_normalized.trim()) {
+    const phone = userRow.phone_normalized.trim();
+    if (phone.startsWith('+91') && phone.length >= 7) {
+      return `+91••••${phone.slice(-4)}`;
+    }
+    if (phone.startsWith('+') && phone.length >= 6) {
+      return `${phone.slice(0, 3)}••••${phone.slice(-4)}`;
+    }
+    return 'Staff';
+  }
+  return null;
+}
+
+/**
+ * Batch-hydrate student names and admission numbers from `DB_STUDENTS` (`<= 80` bind params).
+ * Fails soft (returns an empty `Map`) when `DB_STUDENTS` is unavailable during optional read enrichment.
+ *
+ * @param {Record<string, unknown> | undefined} workerEnv
+ * @param {string[]} studentIds
+ * @returns {Promise<Map<string, { fullName: string, admissionNumber: string }>>}
+ */
+export async function hydrateStudentProfiles(workerEnv, studentIds) {
+  const map = new Map();
+  const uniqueIds = [...new Set((studentIds || []).filter(Boolean))];
+  if (uniqueIds.length === 0) return map;
+
+  const dbStudents = await resolveOptionalStudentsDb(workerEnv);
+  if (!dbStudents) return map;
+
+  const rows = await chunkedInQuery(dbStudents, {
+    ids: uniqueIds,
+    chunkSize: MAX_IN_BIND_PARAMS,
+    buildStatement: (chunk, placeholders) =>
+      dbStudents
+        .prepare(
+          `SELECT id, full_name, admission_number
+           FROM students
+           WHERE id IN (${placeholders})`
+        )
+        .bind(...chunk),
+  });
+  for (const row of rows) {
+    map.set(row.id, {
+      fullName: row.full_name,
+      admissionNumber: row.admission_number,
+    });
+  }
+  return map;
+}
+
+async function hydrateEnrollmentMetadata(workerEnv, enrollmentIds, { includeSession = false } = {}) {
+  const map = new Map();
+  const uniqueIds = [...new Set((enrollmentIds || []).filter(Boolean))];
+  if (uniqueIds.length === 0) return map;
+
+  const dbStudents = await resolveOptionalStudentsDb(workerEnv);
+  if (!dbStudents) return map;
+
+  const enrollmentRows = await chunkedInQuery(dbStudents, {
+    ids: uniqueIds,
+    chunkSize: MAX_IN_BIND_PARAMS,
+    buildStatement: (chunk, placeholders) =>
+      dbStudents
+        .prepare(
+          `SELECT id, student_id, class_id, academic_session_id
+           FROM enrollments
+           WHERE id IN (${placeholders})`
+        )
+        .bind(...chunk),
+  });
+  if (enrollmentRows.length === 0) return map;
+
+  const classMap = new Map();
+  const sessionMap = new Map();
+  const dbAcademics = await resolveOptionalDb(workerEnv, D1_BINDINGS.ACADEMICS);
+  if (dbAcademics) {
+    const classIds = [...new Set(enrollmentRows.map((r) => r.class_id).filter(Boolean))];
+    const sessionIds = includeSession
+      ? [...new Set(enrollmentRows.map((r) => r.academic_session_id).filter(Boolean))]
+      : [];
+
+    const [classRows, sessionRows] = await Promise.all([
+      chunkedInQuery(dbAcademics, {
+        ids: classIds,
+        chunkSize: MAX_IN_BIND_PARAMS,
+        buildStatement: (chunk, placeholders) =>
+          dbAcademics
+            .prepare(`SELECT id, name, section FROM classes WHERE id IN (${placeholders})`)
+            .bind(...chunk),
+      }),
+      includeSession
+        ? chunkedInQuery(dbAcademics, {
+            ids: sessionIds,
+            chunkSize: MAX_IN_BIND_PARAMS,
+            buildStatement: (chunk, placeholders) =>
+              dbAcademics
+                .prepare(`SELECT id, name FROM academic_sessions WHERE id IN (${placeholders})`)
+                .bind(...chunk),
+          })
+        : Promise.resolve([]),
+    ]);
+
+    for (const row of classRows) {
+      classMap.set(row.id, formatClassLabel(row));
+    }
+    for (const row of sessionRows) {
+      sessionMap.set(row.id, row.name);
+    }
+  }
+
+  for (const row of enrollmentRows) {
+    map.set(row.id, {
+      studentId: row.student_id,
+      classId: row.class_id ?? null,
+      className: classMap.get(row.class_id) ?? null,
+      academicSessionId: row.academic_session_id ?? null,
+      sessionName: sessionMap.get(row.academic_session_id) ?? null,
+    });
+  }
+  return map;
+}
+
+async function hydrateUserLabels(workerEnv, userIds) {
+  const map = new Map();
+  const uniqueIds = [...new Set((userIds || []).filter(Boolean))];
+  if (uniqueIds.length === 0) return map;
+
+  const dbIdentity = await resolveOptionalDb(workerEnv, D1_BINDINGS.IDENTITY);
+  if (!dbIdentity) return map;
+
+  const rows = await chunkedInQuery(dbIdentity, {
+    ids: uniqueIds,
+    chunkSize: MAX_IN_BIND_PARAMS,
+    buildStatement: (chunk, placeholders) =>
+      dbIdentity
+        .prepare(`SELECT id, email, phone_normalized FROM users WHERE id IN (${placeholders})`)
+        .bind(...chunk),
+  });
+  for (const row of rows) {
+    const label = formatActorLabel(row);
+    if (label) map.set(row.id, label);
+  }
+  return map;
+}
+
+function attachStudentFields(rows, studentMap) {
+  return rows.map((row) => {
+    const student = studentMap.get(row.studentId);
+    return {
+      ...row,
+      studentName: student?.fullName ?? null,
+      admissionNumber: student?.admissionNumber ?? null,
+    };
+  });
+}
+
+function findInvoicePeriodConflict(existingTypes, requestedType) {
+  if (!existingTypes || existingTypes.size === 0) return null;
+  if (existingTypes.has(requestedType)) {
+    return {
+      reason: 'ALREADY_BILLED',
+      message: 'An invoice for this student, billing period, and invoice type already exists.',
+      existingTypes: [...existingTypes],
+    };
+  }
+  if (
+    requestedType === 'COMBINED' &&
+    (existingTypes.has('SEPARATE_COACHING') || existingTypes.has('SEPARATE_MESS'))
+  ) {
+    return {
+      reason: 'CONFLICTING_INVOICE_TYPE',
+      message:
+        'Cannot generate a COMBINED invoice when separate coaching or mess invoices already exist for this billing period.',
+      existingTypes: [...existingTypes],
+    };
+  }
+  if (
+    (requestedType === 'SEPARATE_COACHING' || requestedType === 'SEPARATE_MESS') &&
+    existingTypes.has('COMBINED')
+  ) {
+    return {
+      reason: 'CONFLICTING_INVOICE_TYPE',
+      message:
+        'Cannot generate a separate invoice when a COMBINED invoice already exists for this billing period.',
+      existingTypes: [...existingTypes],
+    };
+  }
+  return null;
+}
+
 export class FinanceServiceError extends Error {
-  constructor(code, message, status) {
+  constructor(code, message, status, details = undefined) {
     super(message);
     this.name = 'FinanceServiceError';
     this.code = code;
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -203,15 +401,21 @@ function assertPaymentIdempotencyMatches(existing, input) {
 
   let allocationsMatch = true;
   if (input.allocations !== undefined) {
-    const existingPairs = (existing.allocations || [])
-      .map((a) => `${a.invoiceId}:${a.allocatedAmountPaise}`)
-      .sort();
-    const inputPairs = (input.allocations || [])
-      .map((a) => `${a.invoiceId}:${a.allocatedAmountPaise}`)
-      .sort();
-    allocationsMatch =
-      existingPairs.length === inputPairs.length &&
-      existingPairs.every((val, idx) => val === inputPairs[idx]);
+    // Subset check so later manual POST /allocations do not trigger false 409 on replay.
+    const existingCounts = new Map();
+    for (const a of existing.allocations || []) {
+      const key = `${a.invoiceId}:${a.allocatedAmountPaise}`;
+      existingCounts.set(key, (existingCounts.get(key) ?? 0) + 1);
+    }
+    for (const a of input.allocations) {
+      const key = `${a.invoiceId}:${a.allocatedAmountPaise}`;
+      const remaining = existingCounts.get(key) ?? 0;
+      if (remaining <= 0) {
+        allocationsMatch = false;
+        break;
+      }
+      existingCounts.set(key, remaining - 1);
+    }
   }
 
   if (!coreMatches || !refMatches || !allocationsMatch) {
@@ -350,12 +554,41 @@ export async function updateFeeStructureService(dbFinance, actorSession, id, inp
 }
 
 // Student Fee Assignments
-export async function listStudentFeeAssignmentsService(dbFinance, query) {
-  return await listStudentFeeAssignmentsPaginated(dbFinance, {
+export async function listStudentFeeAssignmentsService(dbFinance, query, workerEnv) {
+  const result = await listStudentFeeAssignmentsPaginated(dbFinance, {
     enrollmentId: query.enrollmentId,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  if (result.assignments.length === 0) {
+    return result;
+  }
+
+  const enrollmentMeta = await hydrateEnrollmentMetadata(
+    workerEnv,
+    result.assignments.map((a) => a.enrollmentId),
+    { includeSession: true }
+  );
+  const studentIds = [...new Set([...enrollmentMeta.values()].map((m) => m.studentId).filter(Boolean))];
+  const studentMap = await hydrateStudentProfiles(workerEnv, studentIds);
+
+  return {
+    total: result.total,
+    assignments: result.assignments.map((a) => {
+      const enr = enrollmentMeta.get(a.enrollmentId);
+      const student = enr?.studentId ? studentMap.get(enr.studentId) : null;
+      return {
+        ...a,
+        studentId: enr?.studentId ?? null,
+        studentName: student?.fullName ?? null,
+        admissionNumber: student?.admissionNumber ?? null,
+        classId: enr?.classId ?? null,
+        className: enr?.className ?? null,
+        academicSessionId: enr?.academicSessionId ?? null,
+        sessionName: enr?.sessionName ?? null,
+      };
+    }),
+  };
 }
 
 export async function getStudentFeeAssignmentByIdService(dbFinance, id, workerEnv) {
@@ -454,7 +687,7 @@ export async function listInvoicesService(dbFinance, query, workerEnv) {
     }
   }
 
-  return await listInvoicesPaginated(dbFinance, {
+  const result = await listInvoicesPaginated(dbFinance, {
     studentId: query.studentId,
     enrollmentId: query.enrollmentId,
     enrollmentIds,
@@ -467,6 +700,37 @@ export async function listInvoicesService(dbFinance, query, workerEnv) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+
+  if (result.invoices.length === 0) {
+    return result;
+  }
+
+  const [studentMap, enrollmentMeta] = await Promise.all([
+    hydrateStudentProfiles(
+      workerEnv,
+      result.invoices.map((i) => i.studentId)
+    ),
+    hydrateEnrollmentMetadata(
+      workerEnv,
+      result.invoices.map((i) => i.enrollmentId)
+    ),
+  ]);
+
+  return {
+    total: result.total,
+    totalOutstandingPaise: result.totalOutstandingPaise,
+    invoices: result.invoices.map((inv) => {
+      const student = studentMap.get(inv.studentId);
+      const enr = enrollmentMeta.get(inv.enrollmentId);
+      return {
+        ...inv,
+        studentName: student?.fullName ?? null,
+        admissionNumber: student?.admissionNumber ?? null,
+        classId: enr?.classId ?? null,
+        className: enr?.className ?? null,
+      };
+    }),
+  };
 }
 
 export async function getInvoiceByIdService(dbFinance, id) {
@@ -475,10 +739,58 @@ export async function getInvoiceByIdService(dbFinance, id) {
   return inv;
 }
 
+/**
+ * Fetch an invoice with its line items, payment allocations, fee adjustments,
+ * and hydrated student/class labels in bounded parallel queries.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbFinance
+ * @param {Record<string, unknown> | undefined} workerEnv
+ * @param {string} invoiceId
+ */
+export async function getInvoiceDetailWithLedgerService(dbFinance, workerEnv, invoiceId) {
+  const [invoice, allocations, adjustments] = await Promise.all([
+    findInvoiceById(dbFinance, invoiceId),
+    findAllocationsByInvoiceId(dbFinance, invoiceId),
+    findAdjustmentsByInvoiceId(dbFinance, invoiceId),
+  ]);
+  if (!invoice) throw new FinanceServiceError('NOT_FOUND', 'Invoice not found.', 404);
+
+  const [studentMap, enrollmentMeta] = await Promise.all([
+    hydrateStudentProfiles(workerEnv, [invoice.studentId]),
+    hydrateEnrollmentMetadata(workerEnv, [invoice.enrollmentId]),
+  ]);
+  const student = studentMap.get(invoice.studentId);
+  const enr = enrollmentMeta.get(invoice.enrollmentId);
+
+  return {
+    ...invoice,
+    studentName: student?.fullName ?? null,
+    admissionNumber: student?.admissionNumber ?? null,
+    classId: enr?.classId ?? null,
+    className: enr?.className ?? null,
+    items: invoice.items || [],
+    allocations,
+    adjustments,
+  };
+}
+
 export async function generateInvoiceService(dbFinance, workerEnv, actorSession, input, meta = {}) {
   const enrollment = await validateStudentAndEnrollment(workerEnv, input.studentId, input.enrollmentId);
   if (enrollment.enrollmentStatus !== 'ACTIVE') {
     throw new FinanceServiceError('VALIDATION_ERROR', 'Invoices can only be generated for ACTIVE enrollments.', 400);
+  }
+
+  const existingTypesMap = await findExistingInvoiceTypesByStudentIds(dbFinance, {
+    studentIds: [input.studentId],
+    billingMonth: input.billingMonth,
+    billingYear: input.billingYear,
+  });
+  const conflict = findInvoicePeriodConflict(existingTypesMap.get(input.studentId), input.invoiceType);
+  if (conflict) {
+    throw new FinanceServiceError('CONFLICT', conflict.message, 409, {
+      reason: conflict.reason,
+      existingTypes: conflict.existingTypes,
+    });
   }
 
   let itemsToInsert;
@@ -542,55 +854,98 @@ export async function generateInvoiceService(dbFinance, workerEnv, actorSession,
   const timestamp = nowIso();
   const invoiceId = crypto.randomUUID();
   const billingDatePrefix = `${input.billingYear}-${String(input.billingMonth).padStart(2, '0')}-01`;
-  const invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
 
-  const auditStatement = createAuditOutboxStatement(dbFinance, {
-    actorUserId: actorSession.userId,
-    action: 'CREATE',
-    entityType: 'INVOICE',
-    entityId: invoiceId,
-    newValues: {
-      invoiceNumber,
-      studentId: input.studentId,
-      billingMonth: input.billingMonth,
-      billingYear: input.billingYear,
-      totalAmountPaise,
-    },
-    ipAddress: extractAuditIp(meta),
-    requestId: meta?.requestId ?? null,
-    createdAt: timestamp,
-  });
-
-  try {
-    await createInvoiceBatch(dbFinance, {
-      invoice: {
-        id: invoiceId,
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
+    const auditStatement = createAuditOutboxStatement(dbFinance, {
+      actorUserId: actorSession.userId,
+      action: 'CREATE',
+      entityType: 'INVOICE',
+      entityId: invoiceId,
+      onlyIfChanged: true,
+      newValues: {
         invoiceNumber,
         studentId: input.studentId,
-        enrollmentId: input.enrollmentId,
         billingMonth: input.billingMonth,
         billingYear: input.billingYear,
         invoiceType: input.invoiceType,
         totalAmountPaise,
-        dueDate: input.dueDate,
-        status,
-        createdAt: timestamp,
       },
-      items: itemsToInsert,
-      auditStatement,
+      ipAddress: extractAuditIp(meta),
+      requestId: meta?.requestId ?? null,
+      createdAt: timestamp,
     });
-  } catch (err) {
-    if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
-      throw new FinanceServiceError(
-        'CONFLICT',
-        'An invoice for this student, billing period, and invoice type already exists.',
-        409
-      );
+
+    try {
+      const batchResults = await createInvoiceBatch(dbFinance, {
+        invoice: {
+          id: invoiceId,
+          invoiceNumber,
+          studentId: input.studentId,
+          enrollmentId: input.enrollmentId,
+          billingMonth: input.billingMonth,
+          billingYear: input.billingYear,
+          invoiceType: input.invoiceType,
+          totalAmountPaise,
+          dueDate: input.dueDate,
+          status,
+          createdAt: timestamp,
+        },
+        items: itemsToInsert,
+        auditStatement,
+      });
+
+      if (Number(batchResults?.[0]?.meta?.changes ?? 0) === 0) {
+        const latestTypes = await findExistingInvoiceTypesByStudentIds(dbFinance, {
+          studentIds: [input.studentId],
+          billingMonth: input.billingMonth,
+          billingYear: input.billingYear,
+        });
+        const raceConflict = findInvoicePeriodConflict(
+          latestTypes.get(input.studentId),
+          input.invoiceType
+        );
+        throw new FinanceServiceError(
+          'CONFLICT',
+          raceConflict?.message ??
+            'An invoice for this student, billing period, and invoice type already exists.',
+          409,
+          raceConflict
+            ? { reason: raceConflict.reason, existingTypes: raceConflict.existingTypes }
+            : undefined
+        );
+      }
+
+      return await findInvoiceById(dbFinance, invoiceId);
+    } catch (err) {
+      if (isUniqueConstraintError(err, 'invoices.invoice_number')) {
+        if (attempt < 2) continue;
+        throw new FinanceServiceError(
+          'CONFLICT',
+          'Unable to allocate a unique invoice number. Please retry.',
+          409
+        );
+      }
+      if (
+        isUniqueConstraintError(err, 'invoices.student_id') ||
+        isUniqueConstraintError(err, 'billing_month') ||
+        isUniqueConstraintError(err, 'invoice_type')
+      ) {
+        throw new FinanceServiceError(
+          'CONFLICT',
+          'An invoice for this student, billing period, and invoice type already exists.',
+          409
+        );
+      }
+      throw err;
     }
-    throw err;
   }
 
-  return await findInvoiceById(dbFinance, invoiceId);
+  throw new FinanceServiceError(
+    'CONFLICT',
+    'Unable to allocate a unique invoice number. Please retry.',
+    409
+  );
 }
 
 export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSession, input, meta = {}) {
@@ -603,27 +958,26 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
     throw new FinanceServiceError('DB_UNAVAILABLE', 'Students validation database is unavailable.', 503);
   }
 
-  const rawEnrollments = [];
+  let requestedStudentIds = null;
+  let rawEnrollments;
   if (Array.isArray(input.studentIds) && input.studentIds.length > 0) {
-    const requestedStudentIds = [...new Set(input.studentIds)];
-    for (const chunk of chunkArray(requestedStudentIds, MAX_IN_BIND_PARAMS)) {
-      const placeholders = buildPlaceholders(chunk.length);
-      const res = await dbStudents
-        .prepare(
-          `SELECT id, student_id
-           FROM enrollments
-           WHERE academic_session_id = ?
-             AND class_id = ?
-             AND enrollment_status = 'ACTIVE'
-             AND student_id IN (${placeholders})
-           ORDER BY created_at ASC`
-        )
-        .bind(input.academicSessionId, input.classId, ...chunk)
-        .all();
-      for (const row of res.results || []) {
-        rawEnrollments.push(row);
-      }
-    }
+    requestedStudentIds = [...new Set(input.studentIds)];
+    rawEnrollments = await chunkedInQuery(dbStudents, {
+      ids: requestedStudentIds,
+      chunkSize: MAX_IN_BIND_PARAMS,
+      buildStatement: (chunk, placeholders) =>
+        dbStudents
+          .prepare(
+            `SELECT id, student_id
+             FROM enrollments
+             WHERE academic_session_id = ?
+               AND class_id = ?
+               AND enrollment_status = 'ACTIVE'
+               AND student_id IN (${placeholders})
+             ORDER BY created_at ASC`
+          )
+          .bind(input.academicSessionId, input.classId, ...chunk),
+    });
   } else {
     const res = await dbStudents
       .prepare(
@@ -636,9 +990,7 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
       )
       .bind(input.academicSessionId, input.classId)
       .all();
-    for (const row of res.results || []) {
-      rawEnrollments.push(row);
-    }
+    rawEnrollments = res.results || [];
   }
 
   const enrollments = [];
@@ -649,8 +1001,18 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
     enrollments.push({ id: row.id, studentId: row.student_id });
   }
 
+  const unmatchedStudentIds = requestedStudentIds
+    ? requestedStudentIds.filter((id) => !seenEnrollmentStudents.has(id))
+    : [];
+
   if (enrollments.length === 0) {
-    return { generatedCount: 0, skippedCount: 0, invoices: [] };
+    return {
+      generatedCount: 0,
+      skippedCount: 0,
+      unmatchedStudentIds,
+      skipped: [],
+      invoices: [],
+    };
   }
 
   const feeStructures = await findClassFeeStructuresForBilling(dbFinance, {
@@ -666,25 +1028,40 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
     );
   }
 
-  const existingBilledStudents = await findExistingBilledStudentIds(dbFinance, {
+  const existingTypesByStudent = await findExistingInvoiceTypesByStudentIds(dbFinance, {
     studentIds: enrollments.map((e) => e.studentId),
     billingMonth: input.billingMonth,
     billingYear: input.billingYear,
-    invoiceType: input.invoiceType,
   });
 
   const toGenerate = [];
+  const skipped = [];
   let skippedCount = 0;
   for (const enr of enrollments) {
-    if (existingBilledStudents.has(enr.studentId)) {
+    const conflict = findInvoicePeriodConflict(
+      existingTypesByStudent.get(enr.studentId),
+      input.invoiceType
+    );
+    if (conflict) {
       skippedCount += 1;
+      skipped.push({
+        studentId: enr.studentId,
+        reason: conflict.reason,
+        existingTypes: conflict.existingTypes,
+      });
     } else {
       toGenerate.push(enr);
     }
   }
 
   if (toGenerate.length === 0) {
-    return { generatedCount: 0, skippedCount, invoices: [] };
+    return {
+      generatedCount: 0,
+      skippedCount,
+      unmatchedStudentIds,
+      skipped,
+      invoices: [],
+    };
   }
 
   const overrides = await findStudentFeeAssignmentsByEnrollmentIds(
@@ -700,23 +1077,132 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
   const auditIp = extractAuditIp(meta);
   const requestId = meta?.requestId ?? null;
 
+  const allocateUniqueInvoiceNumber = () => {
+    let invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
+    while (usedNumbers.has(invoiceNumber)) {
+      invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
+    }
+    usedNumbers.add(invoiceNumber);
+    return invoiceNumber;
+  };
+
   const generatedInvoices = [];
-  let currentBatch = [];
-  let batchEntries = [];
+  let currentEntries = [];
+  let currentStatementCount = 0;
+  let chunkIndex = 0;
+
+  const buildChunkBatch = (entries) => {
+    const statements = [];
+    const batchMeta = [];
+    for (const entry of entries) {
+      const invoiceNumber = allocateUniqueInvoiceNumber();
+      const invoiceRecord = {
+        id: entry.invoiceId,
+        invoiceNumber,
+        studentId: entry.enr.studentId,
+        enrollmentId: entry.enr.id,
+        billingMonth: input.billingMonth,
+        billingYear: input.billingYear,
+        invoiceType: input.invoiceType,
+        totalAmountPaise: entry.totalAmountPaise,
+        dueDate: input.dueDate,
+        status: entry.status,
+        createdAt: timestamp,
+      };
+      const auditStatement = createAuditOutboxStatement(dbFinance, {
+        actorUserId: actorSession.userId,
+        action: 'CREATE',
+        entityType: 'INVOICE',
+        entityId: entry.invoiceId,
+        onlyIfChanged: true,
+        newValues: {
+          invoiceNumber,
+          studentId: entry.enr.studentId,
+          enrollmentId: entry.enr.id,
+          billingMonth: input.billingMonth,
+          billingYear: input.billingYear,
+          invoiceType: input.invoiceType,
+          totalAmountPaise: entry.totalAmountPaise,
+          bulk: true,
+        },
+        ipAddress: auditIp,
+        requestId,
+        createdAt: timestamp,
+      });
+      const stmts = buildCreateBulkInvoiceStatements(dbFinance, {
+        invoice: invoiceRecord,
+        items: entry.items,
+        auditStatement,
+      });
+      batchMeta.push({
+        invoiceStmtIndex: statements.length,
+        payload: {
+          ...invoiceRecord,
+          paidPaise: 0,
+          adjustmentsPaise: 0,
+          netPayablePaise: entry.totalAmountPaise,
+          outstandingPaise: entry.totalAmountPaise,
+          isOverdue: entry.totalAmountPaise > 0 && input.dueDate < today,
+          items: entry.items.map((it) => ({
+            id: it.id,
+            feeComponentId: it.feeComponentId,
+            componentCode: it.componentCode,
+            componentName: it.componentName,
+            description: it.description,
+            amountPaise: it.amountPaise,
+          })),
+        },
+      });
+      statements.push(...stmts);
+    }
+    return { statements, batchMeta };
+  };
 
   const flushBatch = async () => {
-    if (currentBatch.length === 0) return;
-    const results = await dbFinance.batch(currentBatch);
-    for (const entry of batchEntries) {
-      const inserted = Number(results?.[entry.invoiceStmtIndex]?.meta?.changes ?? 0) === 1;
-      if (inserted) {
-        generatedInvoices.push(entry.payload);
-      } else {
-        skippedCount += 1;
+    if (currentEntries.length === 0) return;
+    const entriesToFlush = currentEntries;
+    const failedChunkIndex = chunkIndex;
+    currentEntries = [];
+    currentStatementCount = 0;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { statements, batchMeta } = buildChunkBatch(entriesToFlush);
+      try {
+        const results = await dbFinance.batch(statements);
+        for (const metaEntry of batchMeta) {
+          const inserted = Number(results?.[metaEntry.invoiceStmtIndex]?.meta?.changes ?? 0) === 1;
+          if (inserted) {
+            generatedInvoices.push(metaEntry.payload);
+          } else {
+            skippedCount += 1;
+            skipped.push({
+              studentId: metaEntry.payload.studentId,
+              reason: 'CONFLICTING_OR_ALREADY_BILLED',
+              existingTypes: [],
+            });
+          }
+        }
+        chunkIndex += 1;
+        return;
+      } catch (err) {
+        if (isUniqueConstraintError(err, 'invoices.invoice_number') && attempt < 2) {
+          continue;
+        }
+        const status = isUniqueConstraintError(err, 'invoices.invoice_number') ? 409 : 500;
+        const code = status === 409 ? 'CONFLICT' : 'PARTIAL_FAILURE';
+        throw new FinanceServiceError(
+          code,
+          generatedInvoices.length > 0
+            ? `Bulk invoice generation stopped at chunk ${failedChunkIndex} after creating ${generatedInvoices.length} invoice(s).`
+            : 'Bulk invoice generation failed while writing invoices.',
+          status,
+          {
+            createdCount: generatedInvoices.length,
+            failedChunkIndex,
+          }
+        );
       }
     }
-    currentBatch = [];
-    batchEntries = [];
   };
 
   for (const enr of toGenerate) {
@@ -736,81 +1222,23 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
       };
     });
 
-    const totalAmountPaise = sumPaise(items.map((i) => i.amountPaise));
-    const status = totalAmountPaise === 0 ? 'PAID' : 'UNPAID';
-    const invoiceId = crypto.randomUUID();
-    let invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
-    while (usedNumbers.has(invoiceNumber)) {
-      invoiceNumber = generateDocumentNumber('INV', billingDatePrefix);
-    }
-    usedNumbers.add(invoiceNumber);
-
-    const invoiceRecord = {
-      id: invoiceId,
-      invoiceNumber,
-      studentId: enr.studentId,
-      enrollmentId: enr.id,
-      billingMonth: input.billingMonth,
-      billingYear: input.billingYear,
-      invoiceType: input.invoiceType,
-      totalAmountPaise,
-      dueDate: input.dueDate,
-      status,
-      createdAt: timestamp,
-    };
-
-    const auditStatement = createAuditOutboxStatement(dbFinance, {
-      actorUserId: actorSession.userId,
-      action: 'CREATE',
-      entityType: 'INVOICE',
-      entityId: invoiceId,
-      onlyIfChanged: true,
-      newValues: {
-        invoiceNumber,
-        studentId: enr.studentId,
-        enrollmentId: enr.id,
-        billingMonth: input.billingMonth,
-        billingYear: input.billingYear,
-        invoiceType: input.invoiceType,
-        totalAmountPaise,
-        bulk: true,
-      },
-      ipAddress: auditIp,
-      requestId,
-      createdAt: timestamp,
-    });
-
-    const stmts = buildCreateBulkInvoiceStatements(dbFinance, {
-      invoice: invoiceRecord,
-      items,
-      auditStatement,
-    });
-
-    if (currentBatch.length > 0 && currentBatch.length + stmts.length > MAX_FINANCE_BATCH_STATEMENTS) {
+    const entryStatementCount = items.length + 2;
+    if (
+      currentEntries.length > 0 &&
+      currentStatementCount + entryStatementCount > MAX_FINANCE_BATCH_STATEMENTS
+    ) {
       await flushBatch();
     }
 
-    const invoiceStmtIndex = currentBatch.length;
-    currentBatch.push(...stmts);
-    batchEntries.push({
-      invoiceStmtIndex,
-      payload: {
-        ...invoiceRecord,
-        paidPaise: 0,
-        adjustmentsPaise: 0,
-        netPayablePaise: totalAmountPaise,
-        outstandingPaise: totalAmountPaise,
-        isOverdue: totalAmountPaise > 0 && input.dueDate < today,
-        items: items.map((it) => ({
-          id: it.id,
-          feeComponentId: it.feeComponentId,
-          componentCode: it.componentCode,
-          componentName: it.componentName,
-          description: it.description,
-          amountPaise: it.amountPaise,
-        })),
-      },
+    const totalAmountPaise = sumPaise(items.map((i) => i.amountPaise));
+    currentEntries.push({
+      enr,
+      items,
+      totalAmountPaise,
+      status: totalAmountPaise === 0 ? 'PAID' : 'UNPAID',
+      invoiceId: crypto.randomUUID(),
     });
+    currentStatementCount += entryStatementCount;
   }
 
   await flushBatch();
@@ -818,13 +1246,15 @@ export async function generateBulkInvoicesService(dbFinance, workerEnv, actorSes
   return {
     generatedCount: generatedInvoices.length,
     skippedCount,
+    unmatchedStudentIds,
+    skipped,
     invoices: generatedInvoices,
   };
 }
 
 // Payments & Allocations
-export async function listPaymentsService(dbFinance, query) {
-  return await listPaymentsPaginated(dbFinance, {
+export async function listPaymentsService(dbFinance, query, workerEnv) {
+  const result = await listPaymentsPaginated(dbFinance, {
     studentId: query.studentId,
     status: query.status,
     paymentMethod: query.paymentMethod,
@@ -833,6 +1263,16 @@ export async function listPaymentsService(dbFinance, query) {
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  if (result.payments.length === 0) return result;
+  const studentMap = await hydrateStudentProfiles(
+    workerEnv,
+    result.payments.map((p) => p.studentId)
+  );
+  return {
+    total: result.total,
+    totalCollectedPaise: result.totalCollectedPaise,
+    payments: attachStudentFields(result.payments, studentMap),
+  };
 }
 
 export async function getPaymentByIdService(dbFinance, id) {
@@ -842,9 +1282,9 @@ export async function getPaymentByIdService(dbFinance, id) {
 }
 
 export async function createPaymentService(dbFinance, workerEnv, actorSession, input, meta = {}) {
-  await validateStudentExists(workerEnv, input.studentId);
   assertIntegerPaise(input.amountPaidPaise, { allowNegative: false, allowZero: false, label: 'amountPaidPaise' });
 
+  // Check idempotency before cross-D1 DB_STUDENTS validation so retries replay safely.
   if (input.idempotencyKey) {
     const existing = await findPaymentByIdempotencyKey(dbFinance, input.idempotencyKey);
     if (existing) {
@@ -852,6 +1292,8 @@ export async function createPaymentService(dbFinance, workerEnv, actorSession, i
       return { payment: existing, idempotentReplay: true };
     }
   }
+
+  await validateStudentExists(workerEnv, input.studentId);
 
   const requestedAllocations = input.allocations || [];
   const seenInvoices = new Set();
@@ -1032,18 +1474,35 @@ export async function createAllocationService(dbFinance, actorSession, input, me
     throw err;
   }
 
-  return await getInvoiceByIdService(dbFinance, invoice.id);
+  const updatedInvoice = await getInvoiceByIdService(dbFinance, invoice.id);
+  return {
+    id: allocationId,
+    paymentId: input.paymentId,
+    invoiceId: input.invoiceId,
+    allocatedAmountPaise: input.allocatedAmountPaise,
+    createdAt: timestamp,
+    invoice: updatedInvoice,
+  };
 }
 
 // Fee Adjustments
-export async function listAdjustmentsService(dbFinance, query) {
-  return await listAdjustmentsPaginated(dbFinance, {
+export async function listAdjustmentsService(dbFinance, query, workerEnv) {
+  const result = await listAdjustmentsPaginated(dbFinance, {
     studentId: query.studentId,
     invoiceId: query.invoiceId,
     status: query.status,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  if (result.adjustments.length === 0) return result;
+  const studentMap = await hydrateStudentProfiles(
+    workerEnv,
+    result.adjustments.map((a) => a.studentId)
+  );
+  return {
+    total: result.total,
+    adjustments: attachStudentFields(result.adjustments, studentMap),
+  };
 }
 
 export async function getAdjustmentByIdService(dbFinance, id) {
@@ -1071,9 +1530,9 @@ function assertAdjustmentIdempotencyMatches(existing, input) {
 }
 
 export async function createAdjustmentService(dbFinance, workerEnv, actorSession, input, meta = {}) {
-  await validateStudentAndEnrollment(workerEnv, input.studentId, input.enrollmentId);
   assertIntegerPaise(input.amountPaise, { allowNegative: true, allowZero: false, label: 'amountPaise' });
 
+  // Check idempotency before cross-D1 DB_STUDENTS validation so retries replay safely.
   if (input.idempotencyKey) {
     const existingByKey = await findAdjustmentByIdempotencyKey(dbFinance, input.idempotencyKey);
     if (existingByKey) {
@@ -1081,6 +1540,8 @@ export async function createAdjustmentService(dbFinance, workerEnv, actorSession
       return markIdempotentReplay(existingByKey);
     }
   }
+
+  await validateStudentAndEnrollment(workerEnv, input.studentId, input.enrollmentId);
 
   const invoice = await getInvoiceByIdService(dbFinance, input.invoiceId);
   if (invoice.studentId !== input.studentId) {
@@ -1090,10 +1551,17 @@ export async function createAdjustmentService(dbFinance, workerEnv, actorSession
     throw new FinanceServiceError('VALIDATION_ERROR', 'Invoice does not belong to the specified enrollment.', 400);
   }
   if (input.feeComponentId) {
-    await getFeeComponentByIdService(dbFinance, input.feeComponentId);
+    const onInvoice = (invoice.items || []).some((it) => it.feeComponentId === input.feeComponentId);
+    if (!onInvoice) {
+      throw new FinanceServiceError(
+        'VALIDATION_ERROR',
+        'Specified fee component is not present on this invoice.',
+        400
+      );
+    }
   }
 
-  const projectedNetPaise = invoice.totalAmountPaise + invoice.adjustmentPaise + input.amountPaise;
+  const projectedNetPaise = invoice.totalAmountPaise + invoice.adjustmentsPaise + input.amountPaise;
   if (projectedNetPaise < 0 || projectedNetPaise < invoice.paidPaise) {
     throw new FinanceServiceError(
       'CONFLICT',
@@ -1152,7 +1620,7 @@ export async function voidAdjustmentService(dbFinance, actorSession, id, voidRea
   }
 
   const invoice = await getInvoiceByIdService(dbFinance, existing.invoiceId);
-  const projectedNetPaise = invoice.totalAmountPaise + invoice.adjustmentPaise - existing.amountPaise;
+  const projectedNetPaise = invoice.totalAmountPaise + invoice.adjustmentsPaise - existing.amountPaise;
   if (projectedNetPaise < 0 || projectedNetPaise < invoice.paidPaise) {
     throw new FinanceServiceError(
       'CONFLICT',
@@ -1197,12 +1665,37 @@ export async function voidAdjustmentService(dbFinance, actorSession, id, voidRea
 }
 
 // Payment Reversals (1:1 Full Reversal Only)
-export async function listReversalsService(dbFinance, query) {
-  return await listReversalsPaginated(dbFinance, {
+export async function listReversalsService(dbFinance, query, workerEnv) {
+  const result = await listReversalsPaginated(dbFinance, {
     paymentId: query.paymentId,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  if (result.reversals.length === 0) return result;
+
+  const [studentMap, userLabelMap] = await Promise.all([
+    hydrateStudentProfiles(
+      workerEnv,
+      result.reversals.map((r) => r.studentId)
+    ),
+    hydrateUserLabels(
+      workerEnv,
+      result.reversals.map((r) => r.reversedByUserId)
+    ),
+  ]);
+
+  return {
+    total: result.total,
+    reversals: result.reversals.map((r) => {
+      const student = studentMap.get(r.studentId);
+      return {
+        ...r,
+        studentName: student?.fullName ?? null,
+        admissionNumber: student?.admissionNumber ?? null,
+        reversedByLabel: userLabelMap.get(r.reversedByUserId) ?? null,
+      };
+    }),
+  };
 }
 
 export async function getReversalByIdService(dbFinance, id) {
@@ -1301,13 +1794,22 @@ export async function reversePaymentService(dbFinance, actorSession, input, meta
 }
 
 // Receipts & Balances
-export async function listReceiptsService(dbFinance, query) {
-  return await listReceiptsPaginated(dbFinance, {
+export async function listReceiptsService(dbFinance, query, workerEnv) {
+  const result = await listReceiptsPaginated(dbFinance, {
     paymentId: query.paymentId,
     status: query.status,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
+  if (result.receipts.length === 0) return result;
+  const studentMap = await hydrateStudentProfiles(
+    workerEnv,
+    result.receipts.map((r) => r.studentId)
+  );
+  return {
+    total: result.total,
+    receipts: attachStudentFields(result.receipts, studentMap),
+  };
 }
 
 export async function getReceiptByIdService(dbFinance, id) {
@@ -1316,9 +1818,195 @@ export async function getReceiptByIdService(dbFinance, id) {
   return rec;
 }
 
+/**
+ * Issue a receipt for a `POSTED` payment that was recorded with `issueReceipt: false`.
+ * Returns the existing receipt marked with `markIdempotentReplay(...)` if one already exists.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbFinance
+ * @param {Record<string, unknown> | undefined} workerEnv
+ * @param {{ userId: string }} actorSession
+ * @param {string} paymentId
+ * @param {{ ipAddress?: string | null, clientIp?: string | null, requestId?: string | null }} [meta]
+ */
+export async function issueReceiptForPaymentService(
+  dbFinance,
+  workerEnv,
+  actorSession,
+  paymentId,
+  meta = {}
+) {
+  void workerEnv;
+  const payment = await findPaymentById(dbFinance, paymentId);
+  if (!payment) {
+    throw new FinanceServiceError('NOT_FOUND', 'Payment not found.', 404);
+  }
+  if (payment.status !== 'POSTED') {
+    throw new FinanceServiceError('CONFLICT', 'Cannot issue a receipt for a reversed payment.', 409);
+  }
+  if (payment.receipt) {
+    const existing = await findReceiptById(dbFinance, payment.receipt.id);
+    if (existing) {
+      return markIdempotentReplay(existing);
+    }
+  }
+
+  const timestamp = nowIso();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const receiptId = crypto.randomUUID();
+    const receiptNumber = generateDocumentNumber('REC', payment.paymentDate);
+    const auditStatement = createAuditOutboxStatement(dbFinance, {
+      actorUserId: actorSession.userId,
+      action: 'CREATE',
+      entityType: 'RECEIPT',
+      entityId: receiptId,
+      onlyIfChanged: true,
+      newValues: {
+        paymentId,
+        studentId: payment.studentId,
+        receiptNumber,
+        issuedDate: payment.paymentDate,
+      },
+      ipAddress: extractAuditIp(meta),
+      requestId: meta?.requestId ?? null,
+      createdAt: timestamp,
+    });
+
+    try {
+      const [insertRes] = await createReceiptBatch(dbFinance, {
+        receipt: {
+          id: receiptId,
+          receiptNumber,
+          issuedDate: payment.paymentDate,
+          createdAt: timestamp,
+        },
+        paymentId,
+        auditStatement,
+      });
+
+      if (Number(insertRes?.meta?.changes ?? 0) === 0) {
+        const refreshed = await findPaymentById(dbFinance, paymentId);
+        if (refreshed?.status !== 'POSTED') {
+          throw new FinanceServiceError(
+            'CONFLICT',
+            'Cannot issue a receipt for a reversed payment.',
+            409
+          );
+        }
+        if (refreshed?.receipt) {
+          const existing = await findReceiptById(dbFinance, refreshed.receipt.id);
+          if (existing) return markIdempotentReplay(existing);
+        }
+        throw new FinanceServiceError('CONFLICT', 'Unable to issue receipt for payment.', 409);
+      }
+
+      return await findReceiptById(dbFinance, receiptId);
+    } catch (err) {
+      if (isUniqueConstraintError(err, 'receipts.receipt_number') && attempt < 2) {
+        continue;
+      }
+      if (isUniqueConstraintError(err, 'receipts.payment_id')) {
+        const refreshed = await findPaymentById(dbFinance, paymentId);
+        if (refreshed?.receipt) {
+          const existing = await findReceiptById(dbFinance, refreshed.receipt.id);
+          if (existing) return markIdempotentReplay(existing);
+        }
+      }
+      if (isUniqueConstraintError(err)) {
+        throw new FinanceServiceError(
+          'CONFLICT',
+          'Unable to allocate a unique receipt number for payment.',
+          409
+        );
+      }
+      throw err;
+    }
+  }
+
+  throw new FinanceServiceError(
+    'CONFLICT',
+    'Unable to allocate a unique receipt number for payment.',
+    409
+  );
+}
+
 export async function getStudentBalanceService(dbFinance, workerEnv, studentId) {
   await validateStudentExists(workerEnv, studentId);
   return await getStudentBalanceAggregate(dbFinance, studentId);
+}
+
+/**
+ * Fetch a unified student fee ledger (`balance`, `invoices`, `payments`, `adjustments`).
+ * When `academicSessionId` is provided, `invoices` and `adjustments` are scoped to the
+ * student's enrollments in that session; `balance` and `payments` remain student-wide
+ * because `payments` has no `academic_session_id` column.
+ * Caller routes must enforce Admin or verified Parent RBAC (`403` for Student/Teacher).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbFinance
+ * @param {Record<string, unknown> | undefined} workerEnv
+ * @param {string} studentId
+ * @param {{ academicSessionId?: string }} [options]
+ */
+export async function getStudentFeeLedgerService(
+  dbFinance,
+  workerEnv,
+  studentId,
+  { academicSessionId } = {}
+) {
+  await validateStudentExists(workerEnv, studentId);
+
+  let enrollmentIds;
+  if (academicSessionId) {
+    const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
+    const enrRes = await dbStudents
+      .prepare('SELECT id FROM enrollments WHERE student_id = ? AND academic_session_id = ?')
+      .bind(studentId, academicSessionId)
+      .all();
+    enrollmentIds = (enrRes.results || []).map((r) => r.id);
+  }
+
+  const [balance, invoicesRes, paymentsRes, adjustmentsRes, studentMap] = await Promise.all([
+    getStudentBalanceAggregate(dbFinance, studentId),
+    listInvoicesPaginated(dbFinance, {
+      studentId,
+      enrollmentIds,
+      limit: 200,
+      offset: 0,
+    }),
+    listPaymentsPaginated(dbFinance, {
+      studentId,
+      limit: 200,
+      offset: 0,
+    }),
+    listAdjustmentsPaginated(dbFinance, {
+      studentId,
+      enrollmentIds,
+      limit: 200,
+      offset: 0,
+    }),
+    hydrateStudentProfiles(workerEnv, [studentId]),
+  ]);
+
+  const enrollmentMeta = await hydrateEnrollmentMetadata(
+    workerEnv,
+    invoicesRes.invoices.map((i) => i.enrollmentId)
+  );
+  const student = studentMap.get(studentId);
+
+  return {
+    balance,
+    invoices: invoicesRes.invoices.map((inv) => {
+      const enr = enrollmentMeta.get(inv.enrollmentId);
+      return {
+        ...inv,
+        studentName: student?.fullName ?? null,
+        admissionNumber: student?.admissionNumber ?? null,
+        classId: enr?.classId ?? null,
+        className: enr?.className ?? null,
+      };
+    }),
+    payments: attachStudentFields(paymentsRes.payments, studentMap),
+    adjustments: attachStudentFields(adjustmentsRes.adjustments, studentMap),
+  };
 }
 
 // ============================================================================
@@ -1326,32 +2014,48 @@ export async function getStudentBalanceService(dbFinance, workerEnv, studentId) 
 // ============================================================================
 
 async function hydrateTeacherProfiles(workerEnv, teacherProfileIds) {
-  const uniqueIds = [...new Set((teacherProfileIds || []).filter(Boolean))];
   const map = new Map();
+  const uniqueIds = [...new Set((teacherProfileIds || []).filter(Boolean))];
   if (uniqueIds.length === 0) return map;
 
-  const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
-  for (let i = 0; i < uniqueIds.length; i += MAX_IN_BIND_PARAMS) {
-    const chunk = uniqueIds.slice(i, i + MAX_IN_BIND_PARAMS);
-    const placeholders = chunk.map(() => '?').join(', ');
-    const { results } = await dbAcademics
-      .prepare(
-        `SELECT id, full_name, employee_code, employment_status
-         FROM teacher_profiles
-         WHERE id IN (${placeholders})`
-      )
-      .bind(...chunk)
-      .all();
-    for (const row of results || []) {
-      map.set(row.id, {
-        id: row.id,
-        fullName: row.full_name,
-        employeeCode: row.employee_code,
-        employmentStatus: row.employment_status,
-      });
-    }
+  const dbAcademics = await resolveOptionalDb(workerEnv, D1_BINDINGS.ACADEMICS);
+  if (!dbAcademics) return map;
+
+  const rows = await chunkedInQuery(dbAcademics, {
+    ids: uniqueIds,
+    chunkSize: MAX_IN_BIND_PARAMS,
+    buildStatement: (chunk, placeholders) =>
+      dbAcademics
+        .prepare(
+          `SELECT id, full_name, employee_code, employment_status
+           FROM teacher_profiles
+           WHERE id IN (${placeholders})`
+        )
+        .bind(...chunk),
+  });
+  for (const row of rows) {
+    map.set(row.id, {
+      id: row.id,
+      fullName: row.full_name,
+      employeeCode: row.employee_code,
+      employmentStatus: row.employment_status,
+    });
   }
   return map;
+}
+
+export async function getTeacherPaymentByIdService(dbFinance, workerEnv, teacherPaymentId) {
+  const payment = await findTeacherPaymentById(dbFinance, teacherPaymentId);
+  if (!payment) {
+    throw new FinanceServiceError('NOT_FOUND', 'Teacher payment not found.', 404);
+  }
+  const teacherMap = await hydrateTeacherProfiles(workerEnv, [payment.teacherProfileId]);
+  const teacher = teacherMap.get(payment.teacherProfileId) ?? null;
+  return {
+    ...payment,
+    teacherName: teacher?.fullName ?? null,
+    teacherEmployeeCode: teacher?.employeeCode ?? null,
+  };
 }
 
 function assertTeacherPaymentIdempotencyMatches(existing, input) {
@@ -1532,7 +2236,19 @@ export async function reverseTeacherPaymentService(dbFinance, workerEnv, actorSe
       action: 'REVERSAL',
       entityType: 'TEACHER_PAYMENT',
       entityId: id,
-      newValues: { status: 'REVERSED' },
+      oldValues: {
+        status: existing.status,
+        voucherNumber: existing.voucherNumber,
+        amountPaise: existing.amountPaise,
+        teacherProfileId: existing.teacherProfileId,
+      },
+      newValues: {
+        status: 'REVERSED',
+        reason: input.reason,
+        voucherNumber: existing.voucherNumber,
+        amountPaise: existing.amountPaise,
+        teacherProfileId: existing.teacherProfileId,
+      },
       ipAddress: extractAuditIp(meta),
       requestId: meta.requestId,
       createdAt: reversedAt,

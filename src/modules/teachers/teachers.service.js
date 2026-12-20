@@ -36,6 +36,23 @@ export class TeachersServiceError extends Error {
   }
 }
 
+/**
+ * Derive a field-specific conflict message from a SQLite UNIQUE constraint error.
+ *
+ * @param {unknown} error
+ * @returns {string}
+ */
+function resolveTeacherUniqueConflictMessage(error) {
+  const message = String(error?.message || '').toLowerCase();
+  if (message.includes('employee_code')) {
+    return 'A teacher with this employee code already exists.';
+  }
+  if (message.includes('user_id')) {
+    return 'A teacher profile is already linked to this user.';
+  }
+  return 'A teacher profile with this employee code or linked user already exists.';
+}
+
 async function resolveActiveTeacherUserId(workerEnv, { userId, loginPhone }) {
   const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
 
@@ -183,12 +200,21 @@ export async function createTeacherService(dbAcademics, workerEnv, _actorSession
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
       throw new TeachersServiceError(
         'CONFLICT',
-        'A teacher profile with this employee code or linked user already exists.',
+        resolveTeacherUniqueConflictMessage(error),
         409
       );
     }
     throw error;
   }
+
+  const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
+  await dbIdentity
+    .prepare(
+      `INSERT OR IGNORE INTO user_roles (id, user_id, role_id)
+       SELECT ?, ?, r.id FROM roles r WHERE r.name = 'TEACHER'`
+    )
+    .bind(crypto.randomUUID(), resolvedUserId)
+    .run();
 
   return toTeacherDetailDto(await findTeacherById(dbAcademics, teacherId));
 }
@@ -238,7 +264,7 @@ export async function updateTeacherService(
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
       throw new TeachersServiceError(
         'CONFLICT',
-        'A teacher profile with this employee code already exists.',
+        resolveTeacherUniqueConflictMessage(error),
         409
       );
     }

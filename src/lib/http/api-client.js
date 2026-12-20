@@ -38,6 +38,18 @@ function isJsonSerializableBody(body) {
   return true;
 }
 
+let unauthorizedHandler = null;
+
+/**
+ * Register a global callback invoked when a non-auth API request responds with 401.
+ * Passing `null` or a non-function clears the handler.
+ *
+ * @param {((info: { url: string, status: number }) => void) | null} fn
+ */
+export function setUnauthorizedHandler(fn) {
+  unauthorizedHandler = typeof fn === 'function' ? fn : null;
+}
+
 /**
  * Fetch JSON from an internal `/api/v1/*` route.
  *
@@ -47,24 +59,41 @@ function isJsonSerializableBody(body) {
  * @returns {Promise<{ data: T, pagination?: { page: number, pageSize: number, total: number, totalPages: number }, meta?: { requestId?: string } }>}
  */
 export async function apiFetch(url, options = {}) {
-  const hasBody = options.body !== undefined;
-  const body = isJsonSerializableBody(options.body) ? JSON.stringify(options.body) : options.body;
+  const { signal, ...restOptions } = options;
+  const hasBody = restOptions.body !== undefined;
+  const body = isJsonSerializableBody(restOptions.body)
+    ? JSON.stringify(restOptions.body)
+    : restOptions.body;
 
-  const headers = new Headers(options.headers);
+  const headers = new Headers(restOptions.headers);
   if (hasBody && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
   const response = await fetch(url, {
     credentials: 'include',
-    ...options,
+    ...restOptions,
     body,
     headers,
+    ...(signal !== undefined ? { signal } : {}),
   });
 
   const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
+    if (
+      response.status === 401 &&
+      unauthorizedHandler &&
+      typeof url === 'string' &&
+      !url.startsWith('/api/v1/auth/')
+    ) {
+      try {
+        unauthorizedHandler({ url, status: response.status });
+      } catch {
+        // Never allow handler errors to mask the 401 ApiClientError.
+      }
+    }
+
     const message =
       payload?.error?.message ||
       (response.status === 401

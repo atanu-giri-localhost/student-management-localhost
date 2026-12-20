@@ -69,6 +69,8 @@ export async function findLatestPendingOtpChallengeByPhone(db, phoneNormalized) 
 /**
  * Atomically insert a newly created OTP challenge while enforcing per-IP hourly and
  * per-phone cooldown limits in SQL. Prior unconsumed OTPs are invalidated once delivery completes.
+ * When `skipRateLimitGuard` is `true`, inserts directly into `otp_challenges` (`PENDING`)
+ * assuming `auth_rate_limits` and `otp_rate_limits` have already enforced throttling atomically.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
  * @param {{
@@ -81,14 +83,36 @@ export async function findLatestPendingOtpChallengeByPhone(db, phoneNormalized) 
  *   oneHourAgoIso?: string,
  *   maxPerHourIp?: number,
  *   cooldownSinceIso?: string,
+ *   skipRateLimitGuard?: boolean,
  * }} challenge
  */
 export async function insertOtpChallenge(db, challenge) {
+  const requestIp = challenge.requestIp ?? null;
+
+  if (challenge.skipRateLimitGuard === true) {
+    return await db
+      .prepare(
+        `INSERT INTO otp_challenges (
+          id, phone_normalized, otp_hash, expires_at, attempts, consumed_at,
+          delivery_status, request_ip, provider_job_id, created_at
+        )
+        VALUES (?, ?, ?, ?, 0, NULL, 'PENDING', ?, NULL, ?)`
+      )
+      .bind(
+        challenge.id,
+        challenge.phoneNormalized,
+        challenge.otpHash,
+        challenge.expiresAt,
+        requestIp,
+        challenge.createdAt
+      )
+      .run();
+  }
+
   const createdMs = Date.parse(challenge.createdAt) || Date.now();
   const oneHourAgoIso = challenge.oneHourAgoIso ?? new Date(createdMs - 3600_000).toISOString();
   const cooldownSinceIso = challenge.cooldownSinceIso ?? new Date(createdMs - 60_000).toISOString();
   const maxPerHourIp = challenge.maxPerHourIp ?? 5;
-  const requestIp = challenge.requestIp ?? null;
 
   return await db
     .prepare(
@@ -128,7 +152,8 @@ export async function insertOtpChallenge(db, challenge) {
 }
 
 /**
- * Atomically update challenge delivery outcome and invalidate prior unconsumed OTPs for the phone.
+ * Atomically update challenge delivery outcome and invalidate prior unconsumed OTPs for the phone
+ * created at or before this challenge (never killing a newer challenge).
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
  * @param {{
@@ -157,9 +182,10 @@ export async function completeOtpChallengeOutcome(
          SET consumed_at = ?
          WHERE phone_normalized = ?
            AND id != ?
-           AND consumed_at IS NULL`
+           AND consumed_at IS NULL
+           AND created_at <= (SELECT created_at FROM otp_challenges WHERE id = ?)`
       )
-      .bind(completedAtIso, phoneNormalized, challengeId),
+      .bind(completedAtIso, phoneNormalized, challengeId, challengeId),
   ]);
 }
 
@@ -186,12 +212,13 @@ export async function deleteOtpChallengeById(db, challengeId) {
  * Atomically record and enforce a sliding-window per-IP rate limit in `DB_IDENTITY.auth_rate_limits`.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
- * @param {{ scope: string, ipAddress: string, sinceIso: string, maxRequests: number, createdAt: string }} params
+ * @param {{ id?: string | null, scope: string, ipAddress: string, sinceIso: string, maxRequests: number, createdAt: string }} params
  */
 export async function consumeIpRateLimitAttempt(
   db,
-  { scope, ipAddress, sinceIso, maxRequests, createdAt }
+  { id = null, scope, ipAddress, sinceIso, maxRequests, createdAt }
 ) {
+  const rowId = id || crypto.randomUUID();
   return await db
     .prepare(
       `INSERT INTO auth_rate_limits (id, scope, ip_address, created_at)
@@ -205,7 +232,7 @@ export async function consumeIpRateLimitAttempt(
        ) < ?`
     )
     .bind(
-      crypto.randomUUID(),
+      rowId,
       scope,
       ipAddress,
       createdAt,
@@ -214,6 +241,136 @@ export async function consumeIpRateLimitAttempt(
       sinceIso,
       maxRequests
     )
+    .run();
+}
+
+/**
+ * Delete a single IP rate-limit row by ID (e.g. refund when blocked by per-phone cooldown/cap).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {string} id
+ */
+export async function deleteIpRateLimitById(db, id) {
+  return await db
+    .prepare(
+      `DELETE FROM auth_rate_limits
+       WHERE id = ?`
+    )
+    .bind(id)
+    .run();
+}
+
+/**
+ * Atomically enforce per-phone cooldown plus rolling hourly and daily OTP request caps
+ * in `DB_IDENTITY.otp_rate_limits` using a keyed HMAC-SHA-256 phone hash.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {{
+ *   id: string,
+ *   phoneHash: string,
+ *   nowIso: string,
+ *   cooldownSinceIso: string,
+ *   hourSinceIso: string,
+ *   daySinceIso: string,
+ *   maxPerHour: number,
+ *   maxPerDay: number,
+ * }} params
+ * @returns {Promise<boolean>}
+ */
+export async function consumeOtpPhoneRateLimitAttempt(
+  db,
+  { id, phoneHash, nowIso, cooldownSinceIso, hourSinceIso, daySinceIso, maxPerHour, maxPerDay }
+) {
+  const res = await db
+    .prepare(
+      `INSERT INTO otp_rate_limits (id, phone_hash, created_at)
+       SELECT ?, ?, ?
+       WHERE NOT EXISTS (
+         SELECT 1
+         FROM otp_rate_limits
+         WHERE phone_hash = ?
+           AND created_at >= ?
+       )
+       AND (
+         SELECT COUNT(*)
+         FROM otp_rate_limits
+         WHERE phone_hash = ?
+           AND created_at >= ?
+       ) < ?
+       AND (
+         SELECT COUNT(*)
+         FROM otp_rate_limits
+         WHERE phone_hash = ?
+           AND created_at >= ?
+       ) < ?`
+    )
+    .bind(
+      id,
+      phoneHash,
+      nowIso,
+      phoneHash,
+      cooldownSinceIso,
+      phoneHash,
+      hourSinceIso,
+      maxPerHour,
+      phoneHash,
+      daySinceIso,
+      maxPerDay
+    )
+    .run();
+
+  return Boolean(res?.meta?.changes === 1);
+}
+
+/**
+ * Return the most recent OTP rate-limit timestamp for a keyed HMAC phone hash.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {string} phoneHash
+ * @returns {Promise<{ created_at: string } | null>}
+ */
+export async function findLatestOtpPhoneRateLimit(db, phoneHash) {
+  return await db
+    .prepare(
+      `SELECT created_at
+       FROM otp_rate_limits
+       WHERE phone_hash = ?
+       ORDER BY created_at DESC
+       LIMIT 1`
+    )
+    .bind(phoneHash)
+    .first();
+}
+
+/**
+ * Delete a single OTP phone rate-limit row by ID (e.g. rollback on confirmed upstream outage).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {string} id
+ */
+export async function deleteOtpPhoneRateLimitById(db, id) {
+  return await db
+    .prepare(
+      `DELETE FROM otp_rate_limits
+       WHERE id = ?`
+    )
+    .bind(id)
+    .run();
+}
+
+/**
+ * Purge OTP phone rate-limit rows older than `cutoffIso`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {string} cutoffIso
+ */
+export async function purgeExpiredOtpRateLimits(db, cutoffIso) {
+  return await db
+    .prepare(
+      `DELETE FROM otp_rate_limits
+       WHERE created_at < ?`
+    )
+    .bind(cutoffIso)
     .run();
 }
 
@@ -316,6 +473,31 @@ export async function findUserRolesByUserId(identityDb, userId) {
  * }} params
  */
 export async function consumeOtpAndCreateSessionBatch(db, { challengeId, nowIso, maxAttempts, session }) {
+  const activeRole = session.activeRole ?? null;
+  const roleExistsSql =
+    activeRole !== null
+      ? `EXISTS (
+           SELECT 1
+           FROM user_roles ur
+           INNER JOIN roles r ON r.id = ur.role_id
+           WHERE ur.user_id = ?
+             AND r.name = ?
+         )`
+      : `EXISTS (
+           SELECT 1
+           FROM user_roles ur
+           WHERE ur.user_id = ?
+         )`;
+  const accountGuardSql = `EXISTS (
+           SELECT 1
+           FROM users u
+           WHERE u.id = ?
+             AND u.is_active = 1
+         )
+         AND ${roleExistsSql}`;
+  const accountGuardBinds =
+    activeRole !== null ? [session.userId, session.userId, activeRole] : [session.userId, session.userId];
+
   return await db.batch([
     db
       .prepare(
@@ -324,26 +506,29 @@ export async function consumeOtpAndCreateSessionBatch(db, { challengeId, nowIso,
          WHERE id = ?
            AND consumed_at IS NULL
            AND attempts < ?
-           AND expires_at > ?`
+           AND expires_at > ?
+           AND ${accountGuardSql}`
       )
-      .bind(nowIso, challengeId, maxAttempts, nowIso),
+      .bind(nowIso, challengeId, maxAttempts, nowIso, ...accountGuardBinds),
     db
       .prepare(
         `INSERT INTO sessions (
           id, user_id, token_hash, active_role, expires_at, revoked_at, user_agent, ip_address, created_at
         )
         SELECT ?, ?, ?, ?, ?, NULL, ?, ?, ?
-        WHERE changes() = 1`
+        WHERE changes() = 1
+          AND ${accountGuardSql}`
       )
       .bind(
         session.id,
         session.userId,
         session.tokenHash,
-        session.activeRole ?? null,
+        activeRole,
         session.expiresAt,
         session.userAgent ?? null,
         session.ipAddress ?? null,
-        nowIso
+        nowIso,
+        ...accountGuardBinds
       ),
     db
       .prepare(

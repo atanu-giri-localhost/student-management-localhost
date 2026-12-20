@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
+import { StudentPicker } from '@/components/finance/StudentPicker';
 import { FORM_FOOTER, formatEnumLabel } from '@/components/finance/finance-helpers';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -88,7 +89,6 @@ function PaymentModalForm({
     setAllocationInputs({});
     setFetchedInvoices([]);
     setLoadingInvoices(Boolean(nextStudentId) && !Array.isArray(providedInvoices));
-    setIdempotencyKey(crypto.randomUUID());
     setError('');
   }
 
@@ -97,7 +97,6 @@ function PaymentModalForm({
     if (initialInvoiceId && Object.keys(allocationInputs).length <= 1) {
       setAllocationInputs(nextAmount.trim() ? { [initialInvoiceId]: nextAmount.trim() } : {});
     }
-    setIdempotencyKey(crypto.randomUUID());
   }
 
   function handleAllocationChange(invoiceId, val) {
@@ -110,7 +109,6 @@ function PaymentModalForm({
       }
       return next;
     });
-    setIdempotencyKey(crypto.randomUUID());
   }
 
   async function handleSubmit(event) {
@@ -247,19 +245,26 @@ function PaymentModalForm({
         {!initialStudentId ? (
           <div className="space-y-1.5">
             <Label htmlFor="pay-student" required>Student</Label>
-            <Select
+            <StudentPicker
               id="pay-student"
               value={selectedStudentId}
-              onChange={(e) => handleStudentChange(e.target.value)}
+              selectedLabel={
+                selectedStudentId && students.length > 0
+                  ? (() => {
+                      const matched = students.find((st) => st.id === selectedStudentId);
+                      if (!matched) return '';
+                      return matched.admissionNumber
+                        ? `${matched.fullName} (${matched.admissionNumber})`
+                        : matched.fullName || '';
+                    })()
+                  : ''
+              }
+              onChange={(nextId) => handleStudentChange(nextId)}
+              placeholder="Search student…"
+              aria-label="Select student for payment"
+              inputClassName="h-10 sm:h-9"
               required
-            >
-              <option value="">Select student…</option>
-              {students.map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.fullName} ({st.admissionNumber})
-                </option>
-              ))}
-            </Select>
+            />
           </div>
         ) : null}
 
@@ -282,7 +287,6 @@ function PaymentModalForm({
               value={method}
               onChange={(e) => {
                 setMethod(e.target.value);
-                setIdempotencyKey(crypto.randomUUID());
                 setError('');
               }}
               required
@@ -300,7 +304,6 @@ function PaymentModalForm({
               value={paymentDate}
               onChange={(e) => {
                 setPaymentDate(e.target.value);
-                setIdempotencyKey(crypto.randomUUID());
               }}
               required
             />
@@ -314,7 +317,6 @@ function PaymentModalForm({
               value={reference}
               onChange={(e) => {
                 setReference(e.target.value);
-                setIdempotencyKey(crypto.randomUUID());
               }}
               required={requiresReference}
               maxLength={150}

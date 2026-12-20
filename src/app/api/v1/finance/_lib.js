@@ -156,6 +156,11 @@ export function handleFinanceError(err, requestId) {
   if (err instanceof FinanceServiceError) {
     return jsonError(err.code, err.message, {
       status: err.status,
+      details: Array.isArray(err.details)
+        ? err.details
+        : err.details !== undefined
+          ? [err.details]
+          : [],
       requestId,
     });
   }

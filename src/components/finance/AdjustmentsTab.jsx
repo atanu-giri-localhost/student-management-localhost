@@ -1,8 +1,10 @@
 'use client';
 
+import { useMemo } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { StudentPicker } from '@/components/finance/StudentPicker';
 import {
   ADJUSTMENT_TYPE_LABELS,
   formatDateShort,
@@ -10,6 +12,7 @@ import {
   formatFinanceLabel,
   lookupInvoiceNumber,
   lookupStudentLabel,
+  resolveStudentDisplay,
 } from '@/components/finance/finance-helpers';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { Badge } from '@/components/ui/badge';
@@ -78,6 +81,19 @@ export function AdjustmentsTab({
   const studentIdValue = filter?.studentId || '';
   const activeFilterCount = Number(Boolean(statusValue)) + Number(Boolean(studentIdValue));
 
+  const fallbackStudentMap = useMemo(() => {
+    const map = new Map();
+    for (const st of students) {
+      if (st?.id) map.set(st.id, st);
+    }
+    return map;
+  }, [students]);
+  const resolvedStudentMap = studentMap ?? fallbackStudentMap;
+  const filterStudentLabelRaw = studentIdValue
+    ? lookupStudentLabel(resolvedStudentMap, studentIdValue)
+    : '';
+  const filterStudentLabel = filterStudentLabelRaw !== '—' ? filterStudentLabelRaw : '';
+
   function handleClearFilters() {
     onFilterChange({ status: '', studentId: '' });
   }
@@ -116,20 +132,14 @@ export function AdjustmentsTab({
                 </option>
               ))}
             </Select>
-            <Select
+            <StudentPicker
               value={studentIdValue}
-              onChange={(e) => onFilterChange({ ...filter, studentId: e.target.value })}
-              className="h-9 w-full sm:w-52"
+              selectedLabel={filterStudentLabel}
+              onChange={(nextId) => onFilterChange({ ...filter, studentId: nextId })}
+              placeholder="All students"
               aria-label="Filter adjustments by student"
-            >
-              <option value="">All students</option>
-              {students.map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.fullName}
-                  {st.admissionNumber ? ` (${st.admissionNumber})` : ''}
-                </option>
-              ))}
-            </Select>
+              className="w-full sm:w-56"
+            />
           </>
         }
         activeFilterCount={activeFilterCount}
@@ -187,15 +197,19 @@ export function AdjustmentsTab({
             </TableHeader>
             <TableBody>
               {adjustments.data.map((adj, index) => {
-                const invoiceNumber = lookupInvoiceNumber(invoiceMap, adj.invoiceId);
+                const hydratedInvoiceNumber =
+                  typeof adj.invoiceNumber === 'string' ? adj.invoiceNumber.trim() : '';
+                const invoiceNumber =
+                  hydratedInvoiceNumber || lookupInvoiceNumber(invoiceMap, adj.invoiceId);
                 const hasInvoiceNumber = Boolean(invoiceNumber && invoiceNumber !== '—');
+                const studentDisplay = resolveStudentDisplay(adj, resolvedStudentMap);
                 return (
                   <TableRow key={adj.id}>
                     <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
                       {(adjustments.page - 1) * adjustments.pageSize + index + 1}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-fk-ink">
-                      {lookupStudentLabel(studentMap, adj.studentId)}
+                      {studentDisplay}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {adj.invoiceId ? (

@@ -25,20 +25,24 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
-import { useSession } from '@/lib/auth/use-session';
+import { resetClientSessionCache, useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
-const ALL_ROLES = [
-  { value: 'SUPER_ADMIN', label: 'Super Admin' },
+const ADMIN_CREATION_ROLES = [
   { value: 'COACHING_ADMIN', label: 'Coaching Admin' },
-  { value: 'TEACHER', label: 'Teacher' },
-  { value: 'PARENT', label: 'Parent' },
-  { value: 'STUDENT', label: 'Student' },
+  { value: 'SUPER_ADMIN', label: 'Super Admin' },
 ];
+
+const ADMIN_ROLE_VALUES = new Set(ADMIN_CREATION_ROLES.map((r) => r.value));
+
+const NON_ADMIN_ROLE_META = {
+  TEACHER: { label: 'Teacher', managedIn: 'Teachers' },
+  PARENT: { label: 'Parent', managedIn: 'Parents' },
+  STUDENT: { label: 'Student', managedIn: 'Students' },
+};
 
 const EMPTY_FORM = { phone: '', email: '', roles: ['COACHING_ADMIN'], isActive: true };
 
@@ -55,29 +59,48 @@ function sameRoles(a, b) {
   return left.every((val, idx) => val === right[idx]);
 }
 
-function RoleCheckboxes({ selectedRoles, onToggle, idPrefix }) {
+function extractAdminRoles(roles) {
+  return [...new Set((Array.isArray(roles) ? roles : []).filter((r) => ADMIN_ROLE_VALUES.has(r)))];
+}
+
+function extractOtherRoles(roles) {
+  return [...new Set((Array.isArray(roles) ? roles : []).filter((r) => !ADMIN_ROLE_VALUES.has(r)))];
+}
+
+function AdminRoleCheckboxes({ selectedRoles, onToggle, idPrefix }) {
+  const superAdminSelected = selectedRoles.includes('SUPER_ADMIN');
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {ALL_ROLES.map((role) => {
-        const checked = selectedRoles.includes(role.value);
-        const inputId = `${idPrefix}-${role.value.toLowerCase()}`;
-        return (
-          <label
-            key={role.value}
-            htmlFor={inputId}
-            className="flex cursor-pointer items-center gap-2 rounded-lg border border-fk-border px-3 py-2 text-xs font-medium text-fk-ink transition-colors hover:bg-fk-canvas   "
-          >
-            <input
-              id={inputId}
-              type="checkbox"
-              checked={checked}
-              onChange={() => onToggle(role.value)}
-              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-            />
-            <span>{role.label}</span>
-          </label>
-        );
-      })}
+    <div className="space-y-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {ADMIN_CREATION_ROLES.map((role) => {
+          const checked = selectedRoles.includes(role.value);
+          const inputId = `${idPrefix}-${role.value.toLowerCase()}`;
+          return (
+            <label
+              key={role.value}
+              htmlFor={inputId}
+              className="flex cursor-pointer items-center gap-2 rounded-lg border border-fk-border px-3 py-2 text-xs font-medium text-fk-ink transition-colors hover:bg-fk-canvas"
+            >
+              <input
+                id={inputId}
+                type="checkbox"
+                checked={checked}
+                onChange={() => onToggle(role.value)}
+                className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+              />
+              <span>{role.label}</span>
+            </label>
+          );
+        })}
+      </div>
+      {superAdminSelected ? (
+        <p
+          role="note"
+          className="rounded-lg border border-fk-gold/50 bg-fk-gold/10 px-3 py-2 text-xs text-gold-text"
+        >
+          Super Admins have full system access, including payment reversals and managing other admins.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -92,26 +115,28 @@ function RegisterUserDialog({ open, onClose, onCreated }) {
   }
 
   function handleRoleToggle(roleValue) {
+    if (!ADMIN_ROLE_VALUES.has(roleValue)) return;
     setValidationMsg('');
-    setForm((f) => ({ ...f, roles: toggleRoleValue(f.roles, roleValue) }));
+    setForm((f) => ({ ...f, roles: toggleRoleValue(extractAdminRoles(f.roles), roleValue) }));
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (form.roles.length === 0) {
-      setValidationMsg('Select at least one role.');
+    const adminRoles = extractAdminRoles(form.roles);
+    if (adminRoles.length === 0) {
+      setValidationMsg('Select at least one admin role.');
       return;
     }
     try {
       await submit('/api/v1/users', {
         phone: form.phone.trim(),
         email: form.email.trim() || null,
-        roles: form.roles,
+        roles: adminRoles,
         isActive: form.isActive,
       });
       setForm(EMPTY_FORM);
       setValidationMsg('');
-      onCreated('User account created.');
+      onCreated('Admin account created.');
       onClose();
     } catch {
       /* error shown inline */
@@ -122,13 +147,13 @@ function RegisterUserDialog({ open, onClose, onCreated }) {
     <Dialog
       open={open}
       onClose={onClose}
-      title="Create User"
+      title="Create Admin"
       titleClassName="text-base"
-      description="Register a login account and assign one or more portal roles."
+      description="Create a Coaching Admin or Super Admin login. To add Teachers, Parents, or Students, use their dedicated pages."
     >
       <form onSubmit={handleSubmit} className="space-y-6">
         {validationMsg || errorMsg ? (
-          <ErrorBanner title="Could not create user" message={validationMsg || errorMsg} />
+          <ErrorBanner title="Could not create admin" message={validationMsg || errorMsg} />
         ) : null}
 
         <section className="space-y-3">
@@ -160,11 +185,11 @@ function RegisterUserDialog({ open, onClose, onCreated }) {
         <div className="border-t border-fk-border" />
 
         <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-fk-ink">Roles &amp; status</h3>
+          <h3 className="text-sm font-semibold text-fk-ink">Admin roles &amp; status</h3>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label required>Assigned Roles</Label>
-              <RoleCheckboxes
+              <Label required>Admin Roles</Label>
+              <AdminRoleCheckboxes
                 selectedRoles={form.roles}
                 onToggle={handleRoleToggle}
                 idPrefix="create-role"
@@ -189,7 +214,7 @@ function RegisterUserDialog({ open, onClose, onCreated }) {
             Cancel
           </Button>
           <Button type="submit" disabled={loading || form.roles.length === 0}>
-            {loading ? 'Creating…' : 'Create User'}
+            {loading ? 'Creating…' : 'Create Admin'}
           </Button>
         </div>
       </form>
@@ -197,11 +222,12 @@ function RegisterUserDialog({ open, onClose, onCreated }) {
   );
 }
 
-function EditUserDialog({ user, open, onClose, onSaved }) {
+function EditUserDialog({ user, isSelf, open, onClose, onSaved }) {
+  const [lockedOtherRoles] = useState(() => extractOtherRoles(user?.roles));
   const [form, setForm] = useState(() => ({
     phone: user?.phoneNormalized || '',
     email: user?.email || '',
-    roles: Array.isArray(user?.roles) ? [...user.roles] : [],
+    roles: [...extractAdminRoles(user?.roles), ...extractOtherRoles(user?.roles)],
   }));
   const [validationMsg, setValidationMsg] = useState('');
   const { submit, loading, errorMsg } = useApiSubmit('PATCH');
@@ -211,24 +237,29 @@ function EditUserDialog({ user, open, onClose, onSaved }) {
     setForm((f) => ({ ...f, [field]: value }));
   }
 
-  function handleRoleToggle(roleValue) {
+  function handleAdminRoleToggle(roleValue) {
+    if (!ADMIN_ROLE_VALUES.has(roleValue)) return;
     setValidationMsg('');
-    setForm((f) => ({ ...f, roles: toggleRoleValue(f.roles, roleValue) }));
+    setForm((f) => {
+      const nextAdminRoles = toggleRoleValue(extractAdminRoles(f.roles), roleValue);
+      return { ...f, roles: [...nextAdminRoles, ...lockedOtherRoles] };
+    });
   }
 
   const nextPhone = form.phone.trim();
   const nextEmail = form.email.trim() || null;
+  const nextRoles = [...extractAdminRoles(form.roles), ...lockedOtherRoles];
   const origPhone = user?.phoneNormalized || '';
   const origEmail = user?.email || null;
   const phoneChanged = nextPhone !== origPhone;
   const emailChanged = nextEmail !== origEmail;
-  const rolesChanged = !sameRoles(form.roles, user?.roles);
+  const rolesChanged = !sameRoles(nextRoles, user?.roles);
   const willRevokeSessions = phoneChanged || rolesChanged;
 
   async function handleSubmit(event) {
     event.preventDefault();
     if (!user?.id) return;
-    if (form.roles.length === 0) {
+    if (nextRoles.length === 0) {
       setValidationMsg('Select at least one role.');
       return;
     }
@@ -236,7 +267,7 @@ function EditUserDialog({ user, open, onClose, onSaved }) {
     const payload = {};
     if (phoneChanged) payload.phone = nextPhone;
     if (emailChanged) payload.email = nextEmail;
-    if (rolesChanged) payload.roles = form.roles;
+    if (rolesChanged) payload.roles = nextRoles;
 
     if (Object.keys(payload).length === 0) {
       setValidationMsg('No changes made.');
@@ -245,6 +276,11 @@ function EditUserDialog({ user, open, onClose, onSaved }) {
 
     try {
       await submit(`/api/v1/users/${user.id}`, payload);
+      if (isSelf && willRevokeSessions) {
+        resetClientSessionCache();
+        window.location.assign('/login');
+        return;
+      }
       onSaved?.(
         willRevokeSessions
           ? `Updated ${nextPhone} and revoked active sessions.`
@@ -262,7 +298,7 @@ function EditUserDialog({ user, open, onClose, onSaved }) {
       onClose={onClose}
       title="Edit User & Roles"
       titleClassName="text-base"
-      description={user ? `Update login details and assigned roles for ${user.phoneNormalized}.` : ''}
+      description={user ? `Update login details and admin roles for ${user.phoneNormalized}.` : ''}
     >
       <form onSubmit={handleSubmit} className="space-y-6">
         {validationMsg || errorMsg ? (
@@ -300,13 +336,40 @@ function EditUserDialog({ user, open, onClose, onSaved }) {
         <section className="space-y-3">
           <h3 className="text-sm font-semibold text-fk-ink">Assigned roles</h3>
           <div className="space-y-1.5">
-            <Label required>Assigned Roles</Label>
-            <RoleCheckboxes
-              selectedRoles={form.roles}
-              onToggle={handleRoleToggle}
+            <Label required={lockedOtherRoles.length === 0}>Admin Roles</Label>
+            <AdminRoleCheckboxes
+              selectedRoles={nextRoles}
+              onToggle={handleAdminRoleToggle}
               idPrefix="edit-role"
             />
           </div>
+          {lockedOtherRoles.length > 0 ? (
+            <div className="space-y-1.5">
+              <Label>Other Portal Roles</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {lockedOtherRoles.map((role) => {
+                  const meta = NON_ADMIN_ROLE_META[role];
+                  const chipLabel = meta
+                    ? `${meta.label} (managed in ${meta.managedIn})`
+                    : `${role} (read-only)`;
+                  return (
+                    <span
+                      key={role}
+                      className="inline-flex items-center rounded-full border border-fk-border bg-fk-canvas px-2.5 py-0.5 text-xs font-medium text-fk-muted"
+                    >
+                      {chipLabel}
+                    </span>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-fk-muted">
+                These roles are preserved automatically when you update admin access.
+              </p>
+            </div>
+          ) : null}
+          {nextRoles.length === 0 ? (
+            <p className="text-xs text-fk-danger">Select at least one role to save changes.</p>
+          ) : null}
           <p className="text-xs text-gold-text">
             {willRevokeSessions
               ? 'Phone or role changes will immediately revoke all active sessions for this user.'
@@ -318,7 +381,7 @@ function EditUserDialog({ user, open, onClose, onSaved }) {
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={loading || form.roles.length === 0}>
+          <Button type="submit" disabled={loading || nextRoles.length === 0}>
             {loading ? 'Saving…' : 'Save Changes'}
           </Button>
         </div>
@@ -426,6 +489,11 @@ function RevokeSessionsDialog({ user, isSelf, open, onClose, onRevoked }) {
     if (!user?.id) return;
     try {
       const res = await submit('/api/v1/auth/session/revoke', { userId: user.id });
+      if (isSelf) {
+        resetClientSessionCache();
+        window.location.assign('/login');
+        return;
+      }
       const count = res?.data?.revokedCount ?? 0;
       onRevoked?.(`Revoked ${count} active session(s) for ${user.phoneNormalized}.`);
       onClose();
@@ -619,8 +687,6 @@ export default function AdminUsersPage() {
     pageSize: 25,
     filters,
   });
-  const activeCount = useApiList(isAuthorized ? '/api/v1/users?isActive=1&pageSize=1' : null);
-  const inactiveCount = useApiList(isAuthorized ? '/api/v1/users?isActive=0&pageSize=1' : null);
 
   const users = list.data;
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -637,8 +703,6 @@ export default function AdminUsersPage() {
   function handleMutationSuccess(msg) {
     setStatusMsg(msg || '');
     list.reload();
-    activeCount.reload();
-    inactiveCount.reload();
   }
 
   if (sessionLoading) {
@@ -695,12 +759,14 @@ export default function AdminUsersPage() {
           <Card>
             <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
               <div className="min-w-0">
-                <CardTitle>All Users</CardTitle>
-                <CardDescription className="text-xs sm:text-sm">Login accounts, assigned roles, and session controls.</CardDescription>
+                <CardTitle>Admin &amp; User Accounts</CardTitle>
+                <CardDescription className="text-xs sm:text-sm">
+                  New admins are created here. Teachers, Parents, and Students are added from their own pages.
+                </CardDescription>
               </div>
               <span className="hidden lg:inline-flex">
                 <Button onClick={() => setDialogOpen(true)} size="sm" className="shrink-0">
-                  Create User
+                  Create Admin
                 </Button>
               </span>
             </CardHeader>
@@ -713,7 +779,7 @@ export default function AdminUsersPage() {
                     className="h-9 w-full sm:w-40"
                     aria-label="Filter by role"
                   >
-                    <option value="">All roles</option>
+                    <option value="">All accounts</option>
                     <option>SUPER_ADMIN</option>
                     <option>COACHING_ADMIN</option>
                     <option>TEACHER</option>
@@ -849,15 +915,18 @@ export default function AdminUsersPage() {
         </div>
       )}
 
-      <RegisterUserDialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        onCreated={handleMutationSuccess}
-      />
+      {dialogOpen ? (
+        <RegisterUserDialog
+          open
+          onClose={() => setDialogOpen(false)}
+          onCreated={handleMutationSuccess}
+        />
+      ) : null}
       {editTarget ? (
         <EditUserDialog
           key={editTarget.id}
           user={editTarget}
+          isSelf={editTarget.id === sessionData?.user?.id}
           open
           onClose={() => setEditTarget(null)}
           onSaved={handleMutationSuccess}
@@ -891,7 +960,7 @@ export default function AdminUsersPage() {
         <button
           type="button"
           onClick={() => setDialogOpen(true)}
-          aria-label="Create User"
+          aria-label="Create Admin"
           className="fixed bottom-24 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 lg:hidden"
         >
           <PlusIcon className="h-6 w-6" />

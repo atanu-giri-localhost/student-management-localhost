@@ -29,6 +29,23 @@ export class UsersServiceError extends Error {
 }
 
 /**
+ * Derive a field-specific conflict message from a SQLite UNIQUE constraint error.
+ *
+ * @param {unknown} error
+ * @returns {string}
+ */
+function resolveUserUniqueConflictMessage(error) {
+  const message = String(error?.message || '').toLowerCase();
+  if (message.includes('phone_normalized') || message.includes('phone')) {
+    return 'A user with this phone number already exists.';
+  }
+  if (message.includes('email')) {
+    return 'A user with this email address already exists.';
+  }
+  return 'A user with this phone number or email already exists.';
+}
+
+/**
  * List users with pagination and filters.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
@@ -106,7 +123,7 @@ export async function createUserService(db, actorSession, input, meta) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
       throw new UsersServiceError(
         'CONFLICT',
-        'A user with this phone number or email already exists.',
+        resolveUserUniqueConflictMessage(error),
         409
       );
     }
@@ -234,7 +251,7 @@ export async function updateUserService(db, actorSession, targetUserId, input, m
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
       throw new UsersServiceError(
         'CONFLICT',
-        'A user with this phone number or email already exists.',
+        resolveUserUniqueConflictMessage(error),
         409
       );
     }

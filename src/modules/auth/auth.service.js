@@ -19,10 +19,12 @@ import {
   completeOtpChallengeOutcome,
   consumeIpRateLimitAttempt,
   consumeOtpAndCreateSessionBatch,
-  countRecentOtpRequestsByIp,
+  consumeOtpPhoneRateLimitAttempt,
+  deleteIpRateLimitById,
   deleteOtpChallengeById,
+  deleteOtpPhoneRateLimitById,
   findActiveSessionByTokenHash,
-  findLatestOtpChallengeByPhone,
+  findLatestOtpPhoneRateLimit,
   findLatestPendingOtpChallengeByPhone,
   findUserForAuthByPhone,
   findUserPasswordAuthById,
@@ -40,6 +42,23 @@ import {
 
 const GENERIC_OTP_RESPONSE_MESSAGE =
   'If the phone number is registered, an OTP has been dispatched via WhatsApp.';
+
+const OTP_COOLDOWN_SECONDS = 60;
+const OTP_MAX_IP_PER_HOUR = 5;
+const OTP_MAX_PHONE_PER_HOUR = 5;
+const OTP_MAX_PHONE_PER_DAY = 10;
+const OTP_REQUEST_IP_SCOPE = 'OTP_REQUEST_IP';
+const DUMMY_OTP_HASH_HEX = '0'.repeat(64);
+
+function logAuthWarn(event, details = {}) {
+  console.warn(
+    JSON.stringify({
+      level: 'WARN',
+      event,
+      ...details,
+    })
+  );
+}
 
 const TENANT_OUTAGE_ERROR_CODES = new Set([
   'WHATSAPP_NOT_READY',
@@ -83,16 +102,29 @@ export class AuthServiceError extends Error {
 }
 
 /**
- * Request a WhatsApp OTP challenge with D1-backed throttling and strict anti-enumeration.
+ * Request a WhatsApp OTP challenge with decoupled D1-backed throttling,
+ * active/portal eligibility pre-checks, and strict anti-enumeration.
  *
  * @param {import('@cloudflare/workers-types').D1Database} db
  * @param {Record<string, unknown>} workerEnv
- * @param {{ phoneNormalized: string, clientIp: string, nowDate?: Date }} params
+ * @param {{
+ *   phoneNormalized: string,
+ *   portal?: string | null,
+ *   clientIp: string | null,
+ *   requestId?: string | null,
+ *   nowDate?: Date,
+ * }} params
  */
-export async function requestOtpService(db, workerEnv, { phoneNormalized, clientIp, nowDate = new Date() }) {
+export async function requestOtpService(
+  db,
+  workerEnv,
+  { phoneNormalized, portal = null, clientIp = null, requestId = null, nowDate = new Date() }
+) {
   const expiryMinutes = parsePositiveInt(readConfigString(workerEnv, 'OTP_EXPIRY_MINUTES'), 5);
-  const cooldownSeconds = parsePositiveInt(readConfigString(workerEnv, 'OTP_RESEND_COOLDOWN_SECONDS'), 60);
-  const maxPerHourIp = 5;
+  const cooldownSeconds = parsePositiveInt(
+    readConfigString(workerEnv, 'OTP_RESEND_COOLDOWN_SECONDS'),
+    OTP_COOLDOWN_SECONDS
+  );
   const environment = String(
     readConfigString(workerEnv, 'ENVIRONMENT', readConfigString(workerEnv, 'NODE_ENV', 'development')) ||
       'development'
@@ -130,12 +162,31 @@ export async function requestOtpService(db, workerEnv, { phoneNormalized, client
 
   const currentIso = nowIso(nowDate);
   const oneHourAgoIso = addMinutesIso(-60, nowDate);
+  const oneDayAgoIso = addDaysIso(-1, nowDate);
   const cooldownSinceIso = new Date(nowDate.getTime() - cooldownSeconds * 1000).toISOString();
+  const sessionSecret = getSessionSecret(workerEnv);
+  const phoneHash = await hashOtp(sessionSecret, 'otp-rl', phoneNormalized, 'v1');
+  const phoneHashPrefix = phoneHash.slice(0, 12);
 
-  // 1. Fast pre-check for per-IP hourly rate limit.
+  // 1. Enforce atomic per-IP hourly limit in auth_rate_limits before user lookup.
+  let ipRlId = null;
   if (clientIp) {
-    const ipRequestCount = await countRecentOtpRequestsByIp(db, clientIp, oneHourAgoIso);
-    if (ipRequestCount >= maxPerHourIp) {
+    ipRlId = crypto.randomUUID();
+    const ipLimitRes = await consumeIpRateLimitAttempt(db, {
+      id: ipRlId,
+      scope: OTP_REQUEST_IP_SCOPE,
+      ipAddress: clientIp,
+      sinceIso: oneHourAgoIso,
+      maxRequests: OTP_MAX_IP_PER_HOUR,
+      createdAt: currentIso,
+    });
+    if (Number(ipLimitRes?.meta?.changes ?? 0) !== 1) {
+      logAuthWarn('OTP_REQUEST_RATE_LIMITED', {
+        reason: 'IP_HOUR_LIMIT',
+        requestId,
+        portal: portal || null,
+        phoneHashPrefix,
+      });
       throw new AuthServiceError(
         'RATE_LIMITED',
         'Too many OTP requests from this network. Please wait before trying again.',
@@ -145,26 +196,84 @@ export async function requestOtpService(db, workerEnv, { phoneNormalized, client
     }
   }
 
-  // 2. Fast pre-check for per-phone resend cooldown (60 seconds).
-  const latestForPhone = await findLatestOtpChallengeByPhone(db, phoneNormalized);
-  if (latestForPhone?.created_at) {
-    const elapsedMs = nowDate.getTime() - Date.parse(latestForPhone.created_at);
-    const cooldownMs = cooldownSeconds * 1000;
-    if (Number.isFinite(elapsedMs) && elapsedMs < cooldownMs) {
-      const retryAfterSeconds = Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000));
-      throw new AuthServiceError(
-        'RATE_LIMITED',
-        `Please wait ${retryAfterSeconds} seconds before requesting another OTP.`,
-        429,
-        { retryAfterSeconds }
-      );
+  // 2. Enforce atomic per-phone cooldown + hourly/daily caps via keyed HMAC phone hash.
+  const phoneRlId = crypto.randomUUID();
+  const phoneLimitAllowed = await consumeOtpPhoneRateLimitAttempt(db, {
+    id: phoneRlId,
+    phoneHash,
+    nowIso: currentIso,
+    cooldownSinceIso,
+    hourSinceIso: oneHourAgoIso,
+    daySinceIso: oneDayAgoIso,
+    maxPerHour: OTP_MAX_PHONE_PER_HOUR,
+    maxPerDay: OTP_MAX_PHONE_PER_DAY,
+  });
+  if (!phoneLimitAllowed) {
+    if (ipRlId) {
+      await deleteIpRateLimitById(db, ipRlId);
     }
+    const latestPhoneLimit = await findLatestOtpPhoneRateLimit(db, phoneHash);
+    let withinCooldown = false;
+    let retryAfterSeconds = 60;
+    if (latestPhoneLimit?.created_at) {
+      const elapsedMs = nowDate.getTime() - Date.parse(latestPhoneLimit.created_at);
+      const cooldownMs = cooldownSeconds * 1000;
+      if (Number.isFinite(elapsedMs) && elapsedMs < cooldownMs) {
+        withinCooldown = true;
+        retryAfterSeconds = Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000));
+      }
+    }
+    logAuthWarn('OTP_REQUEST_RATE_LIMITED', {
+      reason: 'PHONE_LIMIT',
+      requestId,
+      portal: portal || null,
+      phoneHashPrefix,
+    });
+    throw new AuthServiceError(
+      'RATE_LIMITED',
+      withinCooldown
+        ? `Please wait ${retryAfterSeconds} seconds before requesting another OTP.`
+        : 'Too many OTP requests for this phone number. Please wait before trying again.',
+      429,
+      { retryAfterSeconds }
+    );
   }
 
-  // 3. Atomically insert challenge (enforcing both limits in SQL) and invalidate prior unconsumed OTPs.
+  // 3. Pre-check user existence, active status, roles, and portal before creating otp_challenges or calling WhatsApp.
+  const user = await findUserForAuthByPhone(db, phoneNormalized);
+  let userRoles = [];
+  if (user && user.is_active === 1) {
+    userRoles = await findUserRolesByUserId(db, user.id);
+  }
+
+  let suppressReason = null;
+  if (!user) {
+    suppressReason = 'UNREGISTERED';
+  } else if (user.is_active !== 1) {
+    suppressReason = 'INACTIVE';
+  } else if (userRoles.length === 0) {
+    suppressReason = 'NO_ROLES';
+  } else if (portal && !resolveRoleForPortal(portal, userRoles)) {
+    suppressReason = 'PORTAL_MISMATCH';
+  }
+
+  if (suppressReason) {
+    await hashOtp(sessionSecret, 'dummy-suppress', phoneNormalized, '000000');
+    logAuthWarn('OTP_REQUEST_SUPPRESSED', {
+      reason: suppressReason,
+      portal: portal || null,
+      requestId,
+      phoneHashPrefix,
+    });
+    return {
+      message: GENERIC_OTP_RESPONSE_MESSAGE,
+      cooldownSeconds,
+    };
+  }
+
+  // 4. Eligible account: persist pending OTP challenge (guards already enforced above) and dispatch.
   const challengeId = crypto.randomUUID();
   const otpCode = generateOtpCode();
-  const sessionSecret = getSessionSecret(workerEnv);
   const otpHash = await hashOtp(sessionSecret, challengeId, phoneNormalized, otpCode);
   const expiresAt = addMinutesIso(expiryMinutes, nowDate);
 
@@ -175,116 +284,90 @@ export async function requestOtpService(db, workerEnv, { phoneNormalized, client
     expiresAt,
     requestIp: clientIp ?? null,
     createdAt: currentIso,
-    oneHourAgoIso,
-    maxPerHourIp,
-    cooldownSinceIso,
+    skipRateLimitGuard: true,
   });
 
   if (Number(insertRes?.meta?.changes ?? 0) !== 1) {
-    if (clientIp) {
-      const ipCount = await countRecentOtpRequestsByIp(db, clientIp, oneHourAgoIso);
-      if (ipCount >= maxPerHourIp) {
-        throw new AuthServiceError(
-          'RATE_LIMITED',
-          'Too many OTP requests from this network. Please wait before trying again.',
-          429,
-          { retryAfterSeconds: 3600 }
-        );
-      }
-    }
+    await deleteOtpPhoneRateLimitById(db, phoneRlId);
     throw new AuthServiceError(
-      'RATE_LIMITED',
-      `Please wait ${cooldownSeconds} seconds before requesting another OTP.`,
-      429,
-      { retryAfterSeconds: cooldownSeconds }
+      'WHATSAPP_PROVIDER_UNAVAILABLE',
+      'WhatsApp OTP delivery is temporarily unavailable. Please try again in a few moments.',
+      503
     );
   }
 
-  // 4. Only dispatch to external WhatsApp provider when an active user exists.
-  const user = await findUserForAuthByPhone(db, phoneNormalized);
-  if (user && user.is_active === 1) {
-    let delivery = null;
-    try {
-      delivery = await whatsapp.sendOtp({
-        phoneNormalized,
-        otpCode,
+  let delivery = null;
+  try {
+    delivery = await whatsapp.sendOtp({
+      phoneNormalized,
+      otpCode,
+      challengeId,
+      expiryMinutes,
+    });
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'ERROR',
+        event: 'WHATSAPP_OTP_DISPATCH_ERROR',
         challengeId,
-        expiryMinutes,
+        errorName: error?.name ?? 'Error',
+        message: String(error?.message || 'WhatsApp dispatch error').slice(0, 200),
+      })
+    );
+    await deleteOtpChallengeById(db, challengeId);
+    await deleteOtpPhoneRateLimitById(db, phoneRlId);
+    throw new AuthServiceError(
+      'WHATSAPP_PROVIDER_UNAVAILABLE',
+      'WhatsApp OTP delivery is temporarily unavailable. Please try again in a few moments.',
+      503
+    );
+  }
+
+  if (delivery?.ok) {
+    await completeOtpChallengeOutcome(db, {
+      challengeId,
+      phoneNormalized,
+      deliveryStatus: 'DELIVERED',
+      providerJobId: delivery.providerJobId ?? null,
+      nowIso: currentIso,
+    });
+  } else {
+    logAuthWarn('WHATSAPP_OTP_DELIVERY_FAILED', {
+      challengeId,
+      errorCode: delivery?.errorCode ?? 'DELIVERY_FAILED',
+      httpStatus: delivery?.httpStatus ?? null,
+    });
+
+    if (isRecipientRejectionFailure(delivery)) {
+      await completeOtpChallengeOutcome(db, {
+        challengeId,
+        phoneNormalized,
+        deliveryStatus: 'FAILED',
+        providerJobId: null,
+        nowIso: currentIso,
       });
-    } catch (error) {
-      console.error(
-        JSON.stringify({
-          level: 'ERROR',
-          event: 'WHATSAPP_OTP_DISPATCH_ERROR',
-          challengeId,
-          errorName: error?.name ?? 'Error',
-          message: String(error?.message || 'WhatsApp dispatch error').slice(0, 200),
-        })
+    } else if (delivery?.status === 'unknown') {
+      // Unknown outcome (e.g., 12s timeout after POST): keep record for delayed arrival verification,
+      // avoid invalidating earlier unconsumed challenges, and surface 503 instead of a fake 200.
+      await updateOtpChallengeDelivery(db, challengeId, 'FAILED', null);
+      throw new AuthServiceError(
+        'WHATSAPP_PROVIDER_UNAVAILABLE',
+        'WhatsApp OTP delivery timed out. Please wait a moment or try requesting again.',
+        503
       );
+    } else {
+      // Confirmed outage: remove unsent challenge and phone cooldown row while keeping IP limit consumed.
       await deleteOtpChallengeById(db, challengeId);
+      await deleteOtpPhoneRateLimitById(db, phoneRlId);
       throw new AuthServiceError(
         'WHATSAPP_PROVIDER_UNAVAILABLE',
         'WhatsApp OTP delivery is temporarily unavailable. Please try again in a few moments.',
         503
       );
     }
-
-    if (delivery?.ok) {
-      await completeOtpChallengeOutcome(db, {
-        challengeId,
-        phoneNormalized,
-        deliveryStatus: 'DELIVERED',
-        providerJobId: delivery.providerJobId ?? null,
-        nowIso: currentIso,
-      });
-    } else {
-      console.warn(
-        JSON.stringify({
-          level: 'WARN',
-          event: 'WHATSAPP_OTP_DELIVERY_FAILED',
-          challengeId,
-          errorCode: delivery?.errorCode ?? 'DELIVERY_FAILED',
-          httpStatus: delivery?.httpStatus ?? null,
-        })
-      );
-
-      if (isRecipientRejectionFailure(delivery)) {
-        await completeOtpChallengeOutcome(db, {
-          challengeId,
-          phoneNormalized,
-          deliveryStatus: 'FAILED',
-          providerJobId: null,
-          nowIso: currentIso,
-        });
-      } else if (delivery?.status === 'unknown') {
-        // Unknown outcome (e.g., 12s timeout after POST): keep record for delayed arrival verification,
-        // avoid invalidating earlier unconsumed challenges, and surface 503 instead of a fake 200.
-        await updateOtpChallengeDelivery(db, challengeId, 'FAILED', null);
-        throw new AuthServiceError(
-          'WHATSAPP_PROVIDER_UNAVAILABLE',
-          'WhatsApp OTP delivery timed out. Please wait a moment or try requesting again.',
-          503
-        );
-      } else {
-        await deleteOtpChallengeById(db, challengeId);
-        throw new AuthServiceError(
-          'WHATSAPP_PROVIDER_UNAVAILABLE',
-          'WhatsApp OTP delivery is temporarily unavailable. Please try again in a few moments.',
-          503
-        );
-      }
-    }
-  } else {
-    await completeOtpChallengeOutcome(db, {
-      challengeId,
-      phoneNormalized,
-      deliveryStatus: 'FAILED',
-      providerJobId: null,
-      nowIso: currentIso,
-    });
   }
 
-  // Always return identical payload for healthy or non-existent user outcomes.
+  // Always return identical payload for healthy or suppressed outcomes.
   return {
     message: GENERIC_OTP_RESPONSE_MESSAGE,
     cooldownSeconds,
@@ -302,14 +385,15 @@ export async function requestOtpService(db, workerEnv, { phoneNormalized, client
  *   otp: string,
  *   portal?: string | null,
  *   userAgent: string | null,
- *   clientIp: string,
+ *   clientIp: string | null,
+ *   requestId?: string | null,
  *   nowDate?: Date,
  * }} params
  */
 export async function verifyOtpService(
   db,
   workerEnv,
-  { phoneNormalized, otp, portal = null, userAgent, clientIp, nowDate = new Date() }
+  { phoneNormalized, otp, portal = null, userAgent, clientIp, requestId = null, nowDate = new Date() }
 ) {
   const maxAttempts = parsePositiveInt(readConfigString(workerEnv, 'OTP_MAX_ATTEMPTS'), 3);
   const maxVerifyPerIp = parsePositiveInt(readConfigString(workerEnv, 'OTP_VERIFY_MAX_PER_IP'), 15);
@@ -330,6 +414,9 @@ export async function verifyOtpService(
   }
 
   const currentIso = nowIso(nowDate);
+  const sessionSecret = getSessionSecret(workerEnv);
+  const phoneHash = await hashOtp(sessionSecret, 'otp-rl', phoneNormalized, 'v1');
+  const phoneHashPrefix = phoneHash.slice(0, 12);
 
   if (clientIp) {
     const windowSinceIso = addMinutesIso(-verifyWindowMinutes, nowDate);
@@ -341,6 +428,12 @@ export async function verifyOtpService(
       createdAt: currentIso,
     });
     if (Number(limitRes?.meta?.changes ?? 0) !== 1) {
+      logAuthWarn('OTP_VERIFY_RATE_LIMITED', {
+        reason: 'IP_WINDOW_LIMIT',
+        portal: portal || null,
+        requestId,
+        phoneHashPrefix,
+      });
       throw new AuthServiceError(
         'RATE_LIMITED',
         'Too many OTP verification attempts from this network. Please wait before trying again.',
@@ -352,33 +445,97 @@ export async function verifyOtpService(
 
   const challenge = await findLatestPendingOtpChallengeByPhone(db, phoneNormalized);
   if (!challenge) {
+    const dummyHash = await hashOtp(sessionSecret, 'dummy-verify', phoneNormalized, otp);
+    timingSafeEqualHex(dummyHash, DUMMY_OTP_HASH_HEX);
+    logAuthWarn('INVALID_OTP', {
+      reason: 'NO_PENDING_CHALLENGE',
+      portal: portal || null,
+      requestId,
+      phoneHashPrefix,
+    });
     throw new AuthServiceError('INVALID_OTP', 'Invalid or expired verification code.', 401);
   }
   if (challenge.consumed_at !== null || challenge.attempts >= maxAttempts || isExpiredIso(challenge.expires_at, nowDate)) {
+    const dummyHash = await hashOtp(sessionSecret, 'dummy-verify', phoneNormalized, otp);
+    timingSafeEqualHex(dummyHash, DUMMY_OTP_HASH_HEX);
+    if (challenge.attempts >= maxAttempts) {
+      logAuthWarn('ATTEMPTS_EXHAUSTED', {
+        reason: 'ALREADY_EXHAUSTED',
+        portal: portal || null,
+        requestId,
+        phoneHashPrefix,
+      });
+    } else {
+      logAuthWarn('INVALID_OTP', {
+        reason: challenge.consumed_at !== null ? 'ALREADY_CONSUMED' : 'EXPIRED',
+        portal: portal || null,
+        requestId,
+        phoneHashPrefix,
+      });
+    }
     throw new AuthServiceError('INVALID_OTP', 'Invalid or expired verification code.', 401);
   }
 
-  const sessionSecret = getSessionSecret(workerEnv);
   const candidateHash = await hashOtp(sessionSecret, challenge.id, phoneNormalized, otp);
   const isMatch = timingSafeEqualHex(candidateHash, challenge.otp_hash);
 
   if (!isMatch) {
     await incrementOtpChallengeAttempts(db, challenge.id, maxAttempts);
+    if (challenge.attempts + 1 >= maxAttempts) {
+      logAuthWarn('ATTEMPTS_EXHAUSTED', {
+        reason: 'MAX_ATTEMPTS_REACHED',
+        portal: portal || null,
+        requestId,
+        phoneHashPrefix,
+      });
+    } else {
+      logAuthWarn('INVALID_OTP', {
+        reason: 'CODE_MISMATCH',
+        portal: portal || null,
+        requestId,
+        phoneHashPrefix,
+      });
+    }
     throw new AuthServiceError('INVALID_OTP', 'Invalid or expired verification code.', 401);
   }
 
   const user = await findUserForAuthByPhone(db, phoneNormalized);
   if (!user || user.is_active !== 1) {
     await incrementOtpChallengeAttempts(db, challenge.id, maxAttempts);
+    logAuthWarn('INVALID_OTP', {
+      reason: !user ? 'USER_NOT_FOUND' : 'USER_INACTIVE',
+      portal: portal || null,
+      requestId,
+      phoneHashPrefix,
+    });
     throw new AuthServiceError('INVALID_OTP', 'Invalid or expired verification code.', 401);
   }
 
   const userRoles = await findUserRolesByUserId(db, user.id);
+  if (userRoles.length === 0) {
+    logAuthWarn('PORTAL_FORBIDDEN', {
+      reason: 'NO_ROLES',
+      portal: portal || null,
+      requestId,
+      phoneHashPrefix,
+    });
+    throw new AuthServiceError(
+      'PORTAL_FORBIDDEN',
+      'Your account does not have access to the selected portal.',
+      403
+    );
+  }
 
   let activeRole = null;
   if (portal) {
     const resolvedRole = resolveRoleForPortal(portal, userRoles);
     if (!resolvedRole) {
+      logAuthWarn('PORTAL_FORBIDDEN', {
+        reason: 'PORTAL_MISMATCH',
+        portal,
+        requestId,
+        phoneHashPrefix,
+      });
       throw new AuthServiceError(
         'PORTAL_FORBIDDEN',
         'Your account does not have access to the selected portal.',
@@ -415,6 +572,12 @@ export async function verifyOtpService(
     Number(batchResults?.[1]?.meta?.changes ?? 0) !== 1
   ) {
     await revokeSessionById(db, sessionId, nowIso(nowDate));
+    logAuthWarn('INVALID_OTP', {
+      reason: 'BATCH_CONFLICT',
+      portal: portal || null,
+      requestId,
+      phoneHashPrefix,
+    });
     throw new AuthServiceError('INVALID_OTP', 'Invalid or expired verification code.', 401);
   }
 

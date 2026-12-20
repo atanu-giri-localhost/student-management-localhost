@@ -95,28 +95,28 @@ function AdminFinanceContent() {
   const currentViewKey = activeTab === 'invoices' ? studentFeesView : activeTab;
 
   const [visitedViews, setVisitedViews] = useState(() => new Set([currentViewKey]));
-  if (!visitedViews.has(currentViewKey)) {
-    const next = new Set(visitedViews);
-    next.add(currentViewKey);
-    setVisitedViews(next);
-  }
+  const markVisited = useCallback((viewKey) => {
+    setVisitedViews((prev) => {
+      if (prev.has(viewKey)) return prev;
+      const next = new Set(prev);
+      next.add(viewKey);
+      return next;
+    });
+  }, []);
 
-  const billsVisited = visitedViews.has('bills');
-  const adjustmentsVisited = visitedViews.has('adjustments');
-  const paymentsVisited = visitedViews.has('payments');
-  const setupVisited = visitedViews.has('setup');
+  const billsVisited = currentViewKey === 'bills' || visitedViews.has('bills');
+  const adjustmentsVisited = currentViewKey === 'adjustments' || visitedViews.has('adjustments');
+  const paymentsVisited = currentViewKey === 'payments' || visitedViews.has('payments');
+  const setupVisited = currentViewKey === 'setup' || visitedViews.has('setup');
   const needsSharedCatalogs =
     billsVisited || adjustmentsVisited || paymentsVisited || setupVisited;
 
-  // Shared reference lists (lazy: skipped while only Teacher Salaries has been visited)
+  // Shared reference lists (`students` removed — dialogs/filters use async StudentPicker and rows hydrate server-side)
   const sessions = useApiList(
-    isAuthorized && needsSharedCatalogs ? '/api/v1/academic-sessions?pageSize=100' : null
+    isAuthorized ? '/api/v1/academic-sessions?pageSize=100' : null
   );
   const classes = useApiList(
     isAuthorized && needsSharedCatalogs ? '/api/v1/classes?pageSize=100' : null
-  );
-  const students = useApiList(
-    isAuthorized && needsSharedCatalogs ? '/api/v1/students?pageSize=100' : null
   );
   const components = useApiList(
     isAuthorized && needsSharedCatalogs ? '/api/v1/finance/fee-components?pageSize=100' : null
@@ -208,10 +208,9 @@ function AdminFinanceContent() {
 
   const studentMap = useMemo(() => {
     const map = new Map();
-    for (const s of students.data) map.set(s.id, s);
     for (const s of balanceStudentOptions) map.set(s.id, s);
     return map;
-  }, [students.data, balanceStudentOptions]);
+  }, [balanceStudentOptions]);
 
   const sessionMap = useMemo(() => {
     const map = new Map();
@@ -273,28 +272,44 @@ function AdminFinanceContent() {
   const reloadReversals = reversals.reload;
   const reloadAdjustments = adjustments.reload;
 
-  const reloadFinanceLedger = useCallback(() => {
-    if (billsVisited) reloadInvoices();
-    if (paymentsVisited) {
-      reloadPayments();
-      reloadReceipts();
-      reloadReversals();
-    }
-    if (adjustmentsVisited || (activeTab === 'invoices' && studentFeesView === 'adjustments')) {
-      reloadAdjustments();
-    }
-  }, [
-    activeTab,
-    studentFeesView,
-    billsVisited,
-    paymentsVisited,
-    adjustmentsVisited,
-    reloadInvoices,
-    reloadPayments,
-    reloadReceipts,
-    reloadReversals,
-    reloadAdjustments,
-  ]);
+  const reloadFinanceLedger = useCallback(
+    (scope = 'all') => {
+      if (
+        billsVisited &&
+        (scope === 'all' ||
+          scope === 'payment' ||
+          scope === 'allocation' ||
+          scope === 'reversal' ||
+          scope === 'adjustment' ||
+          scope === 'invoice')
+      ) {
+        reloadInvoices();
+      }
+      if (
+        paymentsVisited &&
+        (scope === 'all' || scope === 'payment' || scope === 'allocation' || scope === 'reversal')
+      ) {
+        reloadPayments();
+        reloadReceipts();
+        if (scope === 'all' || scope === 'reversal') {
+          reloadReversals();
+        }
+      }
+      if (adjustmentsVisited && (scope === 'all' || scope === 'adjustment')) {
+        reloadAdjustments();
+      }
+    },
+    [
+      billsVisited,
+      paymentsVisited,
+      adjustmentsVisited,
+      reloadInvoices,
+      reloadPayments,
+      reloadReceipts,
+      reloadReversals,
+      reloadAdjustments,
+    ]
+  );
 
   async function openReceiptViewer({ receiptId, paymentId }) {
     setReceiptLoading(true);
@@ -302,16 +317,23 @@ function AdminFinanceContent() {
     try {
       let receipt = null;
       let payment = null;
-      if (paymentId) {
-        const payRes = await apiFetch(`/api/v1/finance/payments/${paymentId}`);
+      if (receiptId && paymentId) {
+        const [recRes, payRes] = await Promise.all([
+          apiFetch(`/api/v1/finance/receipts/${receiptId}`),
+          apiFetch(`/api/v1/finance/payments/${paymentId}`),
+        ]);
+        receipt = recRes?.data ?? null;
         payment = payRes?.data ?? null;
-      }
-      if (receiptId) {
+      } else if (receiptId) {
         const recRes = await apiFetch(`/api/v1/finance/receipts/${receiptId}`);
         receipt = recRes?.data ?? null;
-      } else if (payment?.receipt?.id) {
-        const recRes = await apiFetch(`/api/v1/finance/receipts/${payment.receipt.id}`);
-        receipt = recRes?.data ?? null;
+      } else if (paymentId) {
+        const payRes = await apiFetch(`/api/v1/finance/payments/${paymentId}`);
+        payment = payRes?.data ?? null;
+        if (payment?.receipt?.id) {
+          const recRes = await apiFetch(`/api/v1/finance/receipts/${payment.receipt.id}`);
+          receipt = recRes?.data ?? null;
+        }
       }
       if (!receipt && payment?.receipt) {
         receipt = {
@@ -330,10 +352,10 @@ function AdminFinanceContent() {
       const st = studentMap.get(receipt.studentId);
       setReceiptModalData({
         receipt,
-        studentName: st?.fullName,
-        admissionNumber: st?.admissionNumber,
-        transactionReference: payment?.transactionReference ?? null,
-        allocations: payment?.allocations ?? [],
+        studentName: receipt.studentName || payment?.studentName || st?.fullName,
+        admissionNumber: receipt.admissionNumber || payment?.admissionNumber || st?.admissionNumber,
+        transactionReference: receipt.transactionReference ?? payment?.transactionReference ?? null,
+        allocations: receipt.allocations ?? payment?.allocations ?? [],
       });
     } catch (err) {
       setReceiptModalData({ error: err?.message || 'Unable to load receipt.' });
@@ -442,7 +464,7 @@ function AdminFinanceContent() {
   const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
   const todayIso = todayIsoDate();
   const activeSession = sessions.data.find((s) => s.isActive) || sessions.data[0] || null;
-  const studentChoices = balanceStudentOptions.length > 0 ? balanceStudentOptions : students.data;
+  const studentChoices = balanceStudentOptions;
 
   async function handleReverse() {
     if (!isSuperAdmin || !reverseTarget) return;
@@ -454,7 +476,7 @@ function AdminFinanceContent() {
       });
       setReverseTarget(null);
       setReverseReason('');
-      reloadFinanceLedger();
+      reloadFinanceLedger('reversal');
       if (balanceStudentId) loadStudentBalance(balanceStudentId);
       showToast({
         variant: 'success',
@@ -501,7 +523,7 @@ function AdminFinanceContent() {
     Boolean(overrideDialog);
 
   const mobileFabConfig =
-    !anyDialogOpen && isSuperAdmin
+    !anyDialogOpen && isAuthorized
       ? activeTab === 'invoices' && studentFeesView === 'bills'
         ? {
             label: 'Make Monthly Bills',
@@ -565,11 +587,15 @@ function AdminFinanceContent() {
                   aria-selected={isSelected}
                   aria-controls={`finance-panel-${tab.id}`}
                   tabIndex={isSelected ? 0 : -1}
-                  onClick={() => router.push(`/admin/finance?tab=${tab.id}`)}
+                  onClick={() => {
+                    markVisited(tab.id === 'invoices' ? 'bills' : tab.id);
+                    router.push(`/admin/finance?tab=${tab.id}`);
+                  }}
                   onKeyDown={(e) =>
-                    handleRovingKeyDown(e, FINANCE_TABS, activeTab, mobileTabRefs, (next) =>
-                      router.push(`/admin/finance?tab=${next.id}`)
-                    )
+                    handleRovingKeyDown(e, FINANCE_TABS, activeTab, mobileTabRefs, (next) => {
+                      markVisited(next.id === 'invoices' ? 'bills' : next.id);
+                      router.push(`/admin/finance?tab=${next.id}`);
+                    })
                   }
                   className={
                     isSelected
@@ -583,7 +609,7 @@ function AdminFinanceContent() {
             })}
           </div>
 
-          {isSuperAdmin && activeTab !== 'teachers' ? (
+          {isAuthorized && activeTab !== 'teachers' ? (
             <div className="hidden items-center justify-end gap-2 lg:flex">
               <Button
                 variant="outline"
@@ -607,7 +633,7 @@ function AdminFinanceContent() {
             aria-labelledby={`finance-tab-${activeTab}`}
           >
             {activeTab === 'teachers' ? (
-              <TeacherPaymentsPanel isSuperAdmin={isSuperAdmin} />
+              <TeacherPaymentsPanel isSuperAdmin={isSuperAdmin} sessions={sessions.data} />
             ) : activeTab === 'invoices' ? (
               <div className="space-y-3.5 sm:space-y-5">
                 <div
@@ -629,14 +655,20 @@ function AdminFinanceContent() {
                         aria-selected={isSelected}
                         aria-controls={`student-fees-panel-${view.id}`}
                         tabIndex={isSelected ? 0 : -1}
-                        onClick={() => router.push(`/admin/finance?tab=${view.tab}`)}
+                        onClick={() => {
+                          markVisited(view.id);
+                          router.push(`/admin/finance?tab=${view.tab}`);
+                        }}
                         onKeyDown={(e) =>
                           handleRovingKeyDown(
                             e,
                             STUDENT_FEES_VIEWS,
                             studentFeesView,
                             studentViewRefs,
-                            (next) => router.push(`/admin/finance?tab=${next.tab}`)
+                            (next) => {
+                              markVisited(next.id);
+                              router.push(`/admin/finance?tab=${next.tab}`);
+                            }
                           )
                         }
                         className={
@@ -661,7 +693,6 @@ function AdminFinanceContent() {
                       adjustments={adjustments}
                       filter={adjustmentFilter}
                       onFilterChange={setAdjustmentFilter}
-                      students={students.data}
                       studentMap={studentMap}
                       invoiceMap={invoiceMap}
                       onAddAdjustment={() => setAdjustmentModalCtx({})}
@@ -675,11 +706,11 @@ function AdminFinanceContent() {
                   ) : (
                     <InvoicesTab
                       invoices={invoices}
+                      totalOutstandingPaise={invoices.meta?.totalOutstandingPaise}
                       filters={invoiceFilter}
                       onFiltersChange={setInvoiceFilter}
                       onClearFilters={() => setInvoiceFilter({ ...EMPTY_INVOICE_FILTERS })}
                       classes={classes.data}
-                      students={students.data}
                       studentMap={studentMap}
                       classMap={classMap}
                       todayIso={todayIso}
@@ -693,13 +724,13 @@ function AdminFinanceContent() {
             ) : activeTab === 'payments' ? (
               <PaymentsTab
                 payments={payments}
+                totalCollectedPaise={payments.meta?.totalCollectedPaise}
                 receipts={receipts}
                 reversals={reversals}
                 paymentFilter={paymentFilter}
                 onPaymentFilterChange={setPaymentFilter}
                 receiptFilter={receiptFilter}
                 onReceiptFilterChange={setReceiptFilter}
-                students={students.data}
                 studentMap={studentMap}
                 paymentMap={paymentMap}
                 receiptByPaymentMap={receiptByPaymentMap}
@@ -717,7 +748,6 @@ function AdminFinanceContent() {
               <FeeSetupTab
                 sessions={sessions}
                 classes={classes}
-                students={students}
                 components={components}
                 structures={structures}
                 structureFilter={structureFilter}
@@ -778,7 +808,6 @@ function AdminFinanceContent() {
           sessions={sessions.data}
           defaultSessionId={activeSession?.id || ''}
           classes={classes.data}
-          students={students.data}
           components={components.data}
           sessionLabel={sessionLabel}
           classLabel={classLabel}
@@ -802,7 +831,7 @@ function AdminFinanceContent() {
               setDetailInvoiceId(null);
               setPaymentModalCtx({
                 studentId: inv.studentId,
-                studentName: studentLabel(inv.studentId),
+                studentName: inv.studentName || studentLabel(inv.studentId),
                 initialInvoiceId: inv.id,
                 outstandingPaise: inv.outstandingPaise,
               });
@@ -811,6 +840,7 @@ function AdminFinanceContent() {
               setDetailInvoiceId(null);
               setAdjustmentModalCtx({
                 studentId: inv.studentId,
+                studentName: inv.studentName || '',
                 enrollmentId: inv.enrollmentId,
                 invoiceId: inv.id,
               });
@@ -829,11 +859,10 @@ function AdminFinanceContent() {
           onClose={() => setPaymentModalCtx(null)}
           studentId={paymentModalCtx?.studentId || ''}
           studentName={paymentModalCtx?.studentName || ''}
-          students={students.data}
           initialInvoiceId={paymentModalCtx?.initialInvoiceId || ''}
           outstandingPaise={paymentModalCtx?.outstandingPaise}
           onSuccess={(result) => {
-            reloadFinanceLedger();
+            reloadFinanceLedger('payment');
             if (balanceStudentId) loadStudentBalance(balanceStudentId);
             showToast({
               variant: 'success',
@@ -870,7 +899,7 @@ function AdminFinanceContent() {
             invoiceMap={invoiceMap}
             onClose={() => setAllocatePaymentTarget(null)}
             onAllocated={() => {
-              reloadFinanceLedger();
+              reloadFinanceLedger('allocation');
               if (balanceStudentId) loadStudentBalance(balanceStudentId);
               showToast({
                 variant: 'success',
@@ -942,7 +971,8 @@ function AdminFinanceContent() {
                     <span className="font-semibold text-fk-ink tabular-nums">
                       {formatINR(reverseTarget.amountPaidPaise)}
                     </span>{' '}
-                    via {reverseTarget.paymentMethod} for {studentLabel(reverseTarget.studentId)}.
+                    via {reverseTarget.paymentMethod} for{' '}
+                    {reverseTarget.studentName || studentLabel(reverseTarget.studentId)}.
                   </p>
                 ) : null}
                 <div className="space-y-1.5">
@@ -986,7 +1016,6 @@ function AdminFinanceContent() {
           <CreateAdjustmentDialog
             key={`${adjustmentModalCtx.studentId || ''}-${adjustmentModalCtx.invoiceId || ''}`}
             initialContext={adjustmentModalCtx}
-            students={students.data}
             components={components.data}
             onClose={() => setAdjustmentModalCtx(null)}
             onCreated={() => {
@@ -1102,7 +1131,6 @@ function AdminFinanceContent() {
           <StudentOverrideDialog
             key={overrideDialog.override?.id || 'new-override'}
             dialogState={overrideDialog}
-            students={students.data}
             components={components.data}
             sessionLabel={sessionLabel}
             classLabel={classLabel}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/http/api-client';
 
 /**
@@ -12,11 +12,14 @@ import { apiFetch } from '@/lib/http/api-client';
 export function useApiSubmit(method = 'POST') {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const inFlightRef = useRef(false);
 
   const reset = useCallback(() => setErrorMsg(''), []);
 
   const submit = useCallback(
     async (url, body) => {
+      if (inFlightRef.current) return undefined;
+      inFlightRef.current = true;
       setLoading(true);
       setErrorMsg('');
       try {
@@ -26,6 +29,7 @@ export function useApiSubmit(method = 'POST') {
         setErrorMsg(err?.message || 'Request failed.');
         throw err;
       } finally {
+        inFlightRef.current = false;
         setLoading(false);
       }
     },

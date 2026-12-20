@@ -14,13 +14,17 @@ import { apiFetch } from '@/lib/http/api-client';
 import { formatINR } from '@/lib/money/format';
 import {
   FORM_FOOTER,
+  INVOICE_STATUS_LABELS,
   INVOICE_STATUS_VARIANTS,
+  INVOICE_TYPE_LABELS,
   PAYMENT_STATUS_VARIANTS,
   formatBillingPeriod,
   formatDateShort,
   formatEnumLabel,
+  formatFinanceLabel,
   isOverdueInvoice,
   lookupStudentLabel,
+  resolveStudentDisplay,
 } from './finance-helpers';
 
 /**
@@ -60,16 +64,13 @@ export function InvoiceDetailDialog({
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      apiFetch(`/api/v1/finance/invoices/${encodeURIComponent(invoiceId)}`),
-      apiFetch(`/api/v1/finance/allocations?invoiceId=${encodeURIComponent(invoiceId)}&page=1&pageSize=50`),
-      apiFetch(`/api/v1/finance/adjustments?invoiceId=${encodeURIComponent(invoiceId)}&page=1&pageSize=50`),
-    ])
-      .then(([invRes, allocRes, adjRes]) => {
+    apiFetch(`/api/v1/finance/invoices/${encodeURIComponent(invoiceId)}`)
+      .then((invRes) => {
         if (cancelled) return;
-        setInvoice(invRes?.data ?? null);
-        setAllocations(Array.isArray(allocRes?.data) ? allocRes.data : []);
-        setAdjustments(Array.isArray(adjRes?.data) ? adjRes.data : []);
+        const data = invRes?.data ?? null;
+        setInvoice(data);
+        setAllocations(Array.isArray(data?.allocations) ? data.allocations : []);
+        setAdjustments(Array.isArray(data?.adjustments) ? data.adjustments : []);
       })
       .catch((err) => {
         if (!cancelled) setErrorMsg(err?.message || 'Unable to load monthly bill details.');
@@ -85,9 +86,11 @@ export function InvoiceDetailDialog({
   const adjustmentTotal = invoice ? (invoice.adjustmentsPaise ?? invoice.adjustmentPaise ?? 0) : 0;
   const overdue = isOverdueInvoice(invoice, todayIso);
 
-  function resolveStudentName(id) {
-    if (studentLabel) return studentLabel(id);
-    return lookupStudentLabel(studentMap, id);
+  function resolveStudentName(inv) {
+    const hydrated = resolveStudentDisplay(inv, studentMap);
+    if (hydrated && hydrated !== '—') return hydrated;
+    if (studentLabel && inv?.studentId) return studentLabel(inv.studentId);
+    return lookupStudentLabel(studentMap, inv?.studentId);
   }
 
   function resolveReceiptNumber(paymentId) {
@@ -104,7 +107,7 @@ export function InvoiceDetailDialog({
       titleClassName="text-base"
       description={
         invoice
-          ? `${resolveStudentName(invoice.studentId)} · ${formatBillingPeriod(invoice.billingYear, invoice.billingMonth)} · ${formatEnumLabel(invoice.invoiceType)}`
+          ? `${resolveStudentName(invoice)} · ${formatBillingPeriod(invoice.billingYear, invoice.billingMonth)} · ${formatFinanceLabel(invoice.invoiceType, INVOICE_TYPE_LABELS)}`
           : 'Loading monthly bill breakdown…'
       }
       className="max-w-2xl"
@@ -135,7 +138,7 @@ export function InvoiceDetailDialog({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={INVOICE_STATUS_VARIANTS[invoice.status] || 'default'}>
-                  {formatEnumLabel(invoice.status)}
+                  {formatFinanceLabel(invoice.status, INVOICE_STATUS_LABELS)}
                 </Badge>
                 <span className="text-xs text-fk-muted">
                   Due {formatDateShort(invoice.dueDate)}
@@ -228,13 +231,26 @@ export function InvoiceDetailDialog({
                   </TableHeader>
                   <TableBody className="text-xs">
                     {allocations.map((a) => {
-                      const receiptNumber = resolveReceiptNumber(a.paymentId);
+                      const hydratedReceiptNumber =
+                        typeof a.receiptNumber === 'string' ? a.receiptNumber.trim() : '';
+                      const receiptNumber =
+                        hydratedReceiptNumber || resolveReceiptNumber(a.paymentId);
                       const hasReceiptNumber = Boolean(receiptNumber && receiptNumber !== '—');
                       return (
                         <TableRow key={a.id}>
                           <TableCell className="pl-3">
                             {hasReceiptNumber ? (
-                              <span className="font-mono text-fk-ink">{receiptNumber}</span>
+                              a.paymentId && onViewReceipt ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onViewReceipt(a.paymentId)}
+                                  className="font-mono text-xs font-medium text-fk-blue hover:underline"
+                                >
+                                  {receiptNumber}
+                                </button>
+                              ) : (
+                                <span className="font-mono text-fk-ink">{receiptNumber}</span>
+                              )
                             ) : a.paymentId && onViewReceipt ? (
                               <button
                                 type="button"
