@@ -9,6 +9,7 @@ import { StatStrip } from '@/components/data-display/stat-strip';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { LatestNoticesCard } from '@/components/notices/latest-notices-card';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
@@ -255,6 +256,8 @@ export default function StudentDashboardPage() {
             </div>
           </>
         )}
+
+        <LatestNoticesCard viewAllHref="/student/notices" />
       </div>
     </PortalShell>
   );

@@ -534,6 +534,54 @@ export async function hasActiveTeacherClassSubjectAssignment(
 }
 
 /**
+ * List distinct `class_id` values assigned to an `ACTIVE` teacher in an active academic session.
+ * Optionally filters by `responsibilityCategory` (`'CLASS_TEACHER'` or `'REGULAR_TEACHER'`).
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
+ * @param {string} teacherProfileId
+ * @param {string} academicSessionId
+ * @param {'CLASS_TEACHER' | 'REGULAR_TEACHER' | null} [responsibilityCategory=null]
+ * @returns {Promise<string[]>}
+ */
+export async function listActiveTeacherClassIds(
+  dbAcademics,
+  teacherProfileId,
+  academicSessionId,
+  responsibilityCategory = null
+) {
+  if (!teacherProfileId || !academicSessionId) {
+    return [];
+  }
+
+  const where = [
+    'ta.teacher_profile_id = ?',
+    'ta.academic_session_id = ?',
+    "tp.employment_status = 'ACTIVE'",
+    'acs.is_active = 1',
+  ];
+  const params = [teacherProfileId, academicSessionId];
+
+  if (responsibilityCategory === 'CLASS_TEACHER' || responsibilityCategory === 'REGULAR_TEACHER') {
+    where.push('ta.responsibility_category = ?');
+    params.push(responsibilityCategory);
+  }
+
+  const res = await dbAcademics
+    .prepare(
+      `SELECT DISTINCT ta.class_id
+       FROM teacher_assignments ta
+       INNER JOIN teacher_profiles tp ON tp.id = ta.teacher_profile_id
+       INNER JOIN academic_sessions acs ON acs.id = ta.academic_session_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY ta.class_id ASC`
+    )
+    .bind(...params)
+    .all();
+
+  return (res.results || []).map((row) => row.class_id).filter(Boolean);
+}
+
+/**
  * Return the currently active `academic_sessions.id` from `DB_ACADEMICS`, or `null` if none is active.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics

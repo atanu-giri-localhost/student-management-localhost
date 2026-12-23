@@ -15,7 +15,7 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
     }
   });
 
-  it('initializes all 8 D1 databases with exact table counts (51 tables total) and enforces PRAGMA foreign_keys', async () => {
+  it('initializes all 8 D1 databases with exact table counts (56 tables total) and enforces PRAGMA foreign_keys', async () => {
     let totalTables = 0;
     for (const spec of DOMAIN_D1_SPECS) {
       const db = ctx.dbs[spec.binding];
@@ -30,12 +30,11 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
           "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('_cf_KV', 'd1_migrations')"
         )
         .first();
-      // 0007_otp_rate_limits.sql adds otp_rate_limits to DB_IDENTITY (9 tables; multi-d1-proxy.js DOMAIN_D1_SPECS still lists 8).
-      const expectedTables = spec.binding === D1_BINDINGS.IDENTITY ? 9 : spec.tables;
-      expect(row?.count).toBe(expectedTables);
+      // multi-d1-proxy.js DOMAIN_D1_SPECS tracks all 56 tables (including DB_IDENTITY.otp_rate_limits, DB_IDENTITY.notices, DB_STUDENTS admission queries, and DB_PERFORMANCE school results).
+      expect(row?.count).toBe(spec.tables);
       totalTables += row?.count ?? 0;
     }
-    expect(totalTables).toBe(51);
+    expect(totalTables).toBe(56);
 
     const idMigrations = await ctx.dbs[D1_BINDINGS.IDENTITY]
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
@@ -43,12 +42,25 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
     const idMigrationNames = (idMigrations.results || []).map((r) => r.name);
     expect(idMigrationNames).toContain('0006_security_and_indexes.sql');
     expect(idMigrationNames).toContain('0007_otp_rate_limits.sql');
+    expect(idMigrationNames).toContain('0008_notices.sql');
 
-    const otpRateLimitsTable = await ctx.dbs[D1_BINDINGS.IDENTITY]
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .bind('otp_rate_limits')
-      .first();
-    expect(otpRateLimitsTable?.name).toBe('otp_rate_limits');
+    const identityNewTables = await ctx.dbs[D1_BINDINGS.IDENTITY]
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?) ORDER BY name ASC")
+      .bind('notices', 'otp_rate_limits')
+      .all();
+    expect((identityNewTables.results || []).map((r) => r.name)).toEqual([
+      'notices',
+      'otp_rate_limits',
+    ]);
+
+    const noticesIndexes = await ctx.dbs[D1_BINDINGS.IDENTITY]
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND name LIKE 'idx_%' ORDER BY name ASC")
+      .bind('notices')
+      .all();
+    const noticesIndexNames = (noticesIndexes.results || []).map((r) => r.name);
+    expect(noticesIndexNames).toContain('idx_notices_status_audience_pin');
+    expect(noticesIndexNames).toContain('idx_notices_created');
+    expect(noticesIndexNames).toContain('idx_notices_expires');
 
     const auditMigrations = await ctx.dbs[D1_BINDINGS.AUDIT]
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
@@ -58,12 +70,69 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
     const performanceMigrations = await ctx.dbs[D1_BINDINGS.PERFORMANCE]
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
       .all();
-    expect((performanceMigrations.results || []).map((r) => r.name)).toContain('0002_audit_outbox_and_indexes.sql');
+    const performanceMigrationNames = (performanceMigrations.results || []).map((r) => r.name);
+    expect(performanceMigrationNames).toContain('0002_audit_outbox_and_indexes.sql');
+    expect(performanceMigrationNames).toContain('0003_class_exams_and_school_results.sql');
+
+    const examColumns = await ctx.dbs[D1_BINDINGS.PERFORMANCE]
+      .prepare('PRAGMA table_info(examinations)')
+      .all();
+    const examColumnNames = (examColumns.results || []).map((r) => r.name);
+    expect(examColumnNames).toContain('class_id');
+    expect(examColumnNames).toContain('created_by_user_id');
+
+    const schoolResultTables = await ctx.dbs[D1_BINDINGS.PERFORMANCE]
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?) ORDER BY name ASC")
+      .bind('school_result_subjects', 'school_results')
+      .all();
+    expect((schoolResultTables.results || []).map((r) => r.name)).toEqual([
+      'school_result_subjects',
+      'school_results',
+    ]);
+
+    const performanceNewIndexes = await ctx.dbs[D1_BINDINGS.PERFORMANCE]
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN (?, ?, ?) AND name LIKE 'idx_%' ORDER BY name ASC"
+      )
+      .bind('examinations', 'school_results', 'school_result_subjects')
+      .all();
+    const performanceNewIndexNames = (performanceNewIndexes.results || []).map((r) => r.name);
+    expect(performanceNewIndexNames).toContain('idx_examinations_session_class_pub');
+    expect(performanceNewIndexNames).toContain('idx_school_results_session_class');
+    expect(performanceNewIndexNames).toContain('idx_school_results_student_session');
+    expect(performanceNewIndexNames).toContain('idx_school_results_enrollment');
+    expect(performanceNewIndexNames).toContain('idx_school_result_subjects_result');
 
     const studentsMigrations = await ctx.dbs[D1_BINDINGS.STUDENTS]
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
       .all();
-    expect((studentsMigrations.results || []).map((r) => r.name)).toContain('0003_guards_and_indexes.sql');
+    const studentsMigrationNames = (studentsMigrations.results || []).map((r) => r.name);
+    expect(studentsMigrationNames).toContain('0003_guards_and_indexes.sql');
+    expect(studentsMigrationNames).toContain('0004_admission_queries.sql');
+
+    const admissionQueryTables = await ctx.dbs[D1_BINDINGS.STUDENTS]
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?) ORDER BY name ASC"
+      )
+      .bind('admission_queries', 'admission_query_rate_limits')
+      .all();
+    expect((admissionQueryTables.results || []).map((r) => r.name)).toEqual([
+      'admission_queries',
+      'admission_query_rate_limits',
+    ]);
+
+    const admissionQueryIndexes = await ctx.dbs[D1_BINDINGS.STUDENTS]
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN (?, ?) AND name LIKE 'idx_%' ORDER BY name ASC"
+      )
+      .bind('admission_queries', 'admission_query_rate_limits')
+      .all();
+    const admissionQueryIndexNames = (admissionQueryIndexes.results || []).map((r) => r.name);
+    expect(admissionQueryIndexNames).toContain('idx_admission_queries_status_created');
+    expect(admissionQueryIndexNames).toContain('idx_admission_queries_created');
+    expect(admissionQueryIndexNames).toContain('idx_admission_queries_phone_created');
+    expect(admissionQueryIndexNames).toContain('idx_adm_query_rl_bucket_key_created');
+    expect(admissionQueryIndexNames).toContain('idx_adm_query_rl_created');
 
     const financeMigrations = await ctx.dbs[D1_BINDINGS.FINANCE]
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
@@ -190,6 +259,52 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
           'No-op should fail',
           '11000000-0000-4000-8000-000000000001',
           '2026-11-26T00:00:00.000Z'
+        )
+        .run()
+    ).rejects.toThrow();
+  });
+
+  it('enforces CHECK constraints on school_result_subjects and notices', async () => {
+    const dbPerformance = ctx.dbs[D1_BINDINGS.PERFORMANCE];
+    await expect(
+      dbPerformance
+        .prepare(
+          `INSERT INTO school_result_subjects (
+            id, school_result_id, subject_name, marks_obtained, max_marks, is_absent, remarks
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          '99000000-0000-4000-8000-000000000020',
+          '00000000-0000-4000-8000-000000000001',
+          'Mathematics',
+          50,
+          100,
+          1,
+          'Absent cannot carry marks'
+        )
+        .run()
+    ).rejects.toThrow();
+
+    const dbIdentity = ctx.dbs[D1_BINDINGS.IDENTITY];
+    await expect(
+      dbIdentity
+        .prepare(
+          `INSERT INTO notices (
+            id, title, body, category, audience, is_pinned, status,
+            created_by_user_id, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          '99000000-0000-4000-8000-000000000021',
+          'Invalid category',
+          'Body text for validation check.',
+          'INVALID_CAT',
+          'ALL',
+          0,
+          'PUBLISHED',
+          '11000000-0000-4000-8000-000000000001',
+          '2026-12-23T00:00:00.000Z',
+          '2026-12-23T00:00:00.000Z'
         )
         .run()
     ).rejects.toThrow();

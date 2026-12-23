@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -8,7 +9,9 @@ import { StatStrip } from '@/components/data-display/stat-strip';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { LatestNoticesCard } from '@/components/notices/latest-notices-card';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
@@ -69,6 +72,23 @@ export default function TeacherDashboardPage() {
       cancelled = true;
     };
   }, [sessionData, isAuthorized, teacherProfileId]);
+
+  const roleBreakdown = useMemo(() => {
+    const ctClasses = new Set();
+    const allClasses = new Set();
+    for (const a of assignments) {
+      if (!a?.classId) continue;
+      allClasses.add(a.classId);
+      if (a.responsibilityCategory === 'CLASS_TEACHER') {
+        ctClasses.add(a.classId);
+      }
+    }
+    const regOnlyClasses = [...allClasses].filter((id) => !ctClasses.has(id));
+    return {
+      classTeacherCount: ctClasses.size,
+      regularOnlyCount: regOnlyClasses.length,
+    };
+  }, [assignments]);
 
   if (loading) {
     return (
@@ -143,9 +163,55 @@ export default function TeacherDashboardPage() {
           ]}
         />
 
+        {!dataLoading && assignments.length > 0 ? (
+          <Card>
+            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <div className="space-y-1">
+                <CardTitle className="text-base">Responsibility Breakdown</CardTitle>
+                <CardDescription className="text-xs sm:text-sm">
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <Badge variant="primary">
+                      Class Teacher: {roleBreakdown.classTeacherCount}{' '}
+                      {roleBreakdown.classTeacherCount === 1 ? 'class' : 'classes'}
+                    </Badge>
+                    <Badge variant="default">
+                      Regular Teacher: {roleBreakdown.regularOnlyCount}{' '}
+                      {roleBreakdown.regularOnlyCount === 1 ? 'class' : 'classes'}
+                    </Badge>
+                  </span>
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {roleBreakdown.classTeacherCount > 0 ? (
+                  <Link
+                    href="/teacher/examinations"
+                    className="inline-flex h-8 items-center rounded-md bg-fk-blue px-3 text-xs font-medium text-white transition-colors hover:bg-fk-blue-hover"
+                  >
+                    Class Exam Control
+                  </Link>
+                ) : null}
+                <Link
+                  href="/teacher/performance"
+                  className="inline-flex h-8 items-center rounded-md border border-fk-border bg-fk-surface px-3 text-xs font-medium text-fk-ink transition-colors hover:bg-fk-canvas"
+                >
+                  Daily Marks
+                </Link>
+                <Link
+                  href="/teacher/my-classes"
+                  className="inline-flex h-8 items-center rounded-md border border-fk-border bg-fk-surface px-3 text-xs font-medium text-fk-ink transition-colors hover:bg-fk-canvas"
+                >
+                  My Classes
+                </Link>
+              </div>
+            </CardHeader>
+          </Card>
+        ) : null}
+
+        <LatestNoticesCard viewAllHref="/teacher/notices" />
+
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-            <CardTitle>Assigned Classes & Subjects</CardTitle>
+            <CardTitle>Assigned Classes &amp; Subjects</CardTitle>
           </CardHeader>
           <CardContent>
             {dataLoading ? (
@@ -158,19 +224,26 @@ export default function TeacherDashboardPage() {
               />
             ) : (
               <div className="space-y-2">
-                {assignments.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between rounded-lg border border-fk-border px-3 py-2 text-sm "
-                  >
-                    <span className="font-medium text-fk-ink ">
-                      {item.className || item.classId} — {item.subjectName || item.subjectId}
-                    </span>
-                    <span className="text-xs text-fk-muted ">
-                      {item.responsibilityCategory || item.assignmentRole || 'REGULAR_TEACHER'}
-                    </span>
-                  </div>
-                ))}
+                {assignments.map((item) => {
+                  const isClassTeacher = item.responsibilityCategory === 'CLASS_TEACHER';
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-col gap-1.5 rounded-lg border border-fk-border px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-medium text-fk-ink">
+                          {item.className || item.classId}
+                          {item.classSection ? ` - ${item.classSection}` : ''} —{' '}
+                          {item.subjectName || item.subjectId}
+                        </span>
+                      </div>
+                      <Badge variant={isClassTeacher ? 'primary' : 'default'}>
+                        {isClassTeacher ? 'Class Teacher' : 'Regular Teacher'}
+                      </Badge>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </CardContent>

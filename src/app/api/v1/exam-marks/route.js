@@ -5,8 +5,9 @@ import { createRequestId, jsonError, jsonOk, jsonPaginated } from '@/lib/http/re
 import { formatZodIssues, parseJsonBody } from '@/lib/validation/common';
 import { toExamMarkDto } from '@/modules/performance/performance.dto';
 import {
-  assertCanAccessClassSubjectPerformance,
-  assertCanManagePerformance,
+  assertClassTeacherCanManageClass,
+  getEffectiveRoles,
+  resolveTeacherExamScope,
 } from '@/modules/performance/performance.permissions';
 import {
   listExamMarksQuerySchema,
@@ -51,32 +52,47 @@ export async function GET(request) {
     const dbPerformance = getDomainDb(auth.workerEnv, D1_BINDINGS.PERFORMANCE);
     const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
 
-    let permissionError = null;
+    let effectiveQuery = parsedQuery.data;
+
     if (parsedQuery.data.examSubjectId) {
       const examSubject = await getExamSubjectByIdService(
         dbPerformance,
         parsedQuery.data.examSubjectId
       );
       const examination = await getExaminationByIdService(dbPerformance, examSubject.examinationId);
-      permissionError = await assertCanAccessClassSubjectPerformance(
+      const permissionError = await assertClassTeacherCanManageClass(auth.session, {
         dbAcademics,
-        auth.session,
-        {
-          academicSessionId: examination.academicSessionId,
-          classId: examSubject.classId,
-          subjectId: examSubject.subjectId,
-        },
-        requestId
-      );
+        academicSessionId: examination.academicSessionId,
+        classId: examSubject.classId,
+        requestId,
+      });
+      if (permissionError) return permissionError;
     } else {
-      permissionError = assertCanManagePerformance(auth.session, requestId);
+      const roles = getEffectiveRoles(auth.session);
+      const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN');
+      if (!isAdmin) {
+        const teacherScope = await resolveTeacherExamScope(dbAcademics, auth.session);
+        if (!teacherScope.activeSessionId || teacherScope.classTeacherClassIds.length === 0) {
+          return jsonError(
+            'FORBIDDEN',
+            'Only assigned class teachers or admins can list exam marks.',
+            { status: 403, requestId }
+          );
+        }
+        effectiveQuery = {
+          ...parsedQuery.data,
+          teacherScope: {
+            activeSessionId: teacherScope.activeSessionId,
+            classTeacherClassIds: teacherScope.classTeacherClassIds,
+          },
+        };
+      }
     }
-    if (permissionError) return permissionError;
 
-    const { examMarks, total } = await listExamMarksService(dbPerformance, parsedQuery.data);
+    const { examMarks, total } = await listExamMarksService(dbPerformance, effectiveQuery);
     return jsonPaginated(
       examMarks.map((mark) => toExamMarkDto(mark, auth.session)),
-      { page: parsedQuery.data.page, pageSize: parsedQuery.data.pageSize, total },
+      { page: effectiveQuery.page, pageSize: effectiveQuery.pageSize, total },
       { requestId }
     );
   } catch (error) {
@@ -114,16 +130,12 @@ export async function POST(request) {
     const examination = await getExaminationByIdService(dbPerformance, examSubject.examinationId);
 
     const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
-    const permissionError = await assertCanAccessClassSubjectPerformance(
+    const permissionError = await assertClassTeacherCanManageClass(auth.session, {
       dbAcademics,
-      auth.session,
-      {
-        academicSessionId: examination.academicSessionId,
-        classId: examSubject.classId,
-        subjectId: examSubject.subjectId,
-      },
-      requestId
-    );
+      academicSessionId: examination.academicSessionId,
+      classId: examSubject.classId,
+      requestId,
+    });
     if (permissionError) return permissionError;
 
     const created = await recordExamMarkService(

@@ -8,11 +8,13 @@
  * @typedef {Object} ExaminationDto
  * @property {string} id
  * @property {string} academicSessionId
+ * @property {string | null} classId
  * @property {string} name
  * @property {'UNIT_TEST' | 'MONTHLY_TEST' | 'HALF_YEARLY' | 'FINAL'} examType
  * @property {string} startDate
  * @property {string} endDate
  * @property {boolean} isPublished
+ * @property {string | null} [createdByUserId]
  * @property {string} createdAt
  */
 
@@ -94,15 +96,17 @@ function isStaffRole(sessionOrRoles) {
 }
 
 /**
- * Project an examination entity.
+ * Project an examination entity, exposing `createdByUserId` to staff/admin callers only.
  *
  * @param {Record<string, any>} exam
+ * @param {{ roles?: string[], activeRole?: string | null } | string[]} [sessionOrRoles]
  * @returns {ExaminationDto}
  */
-export function toExaminationDto(exam) {
-  return {
+export function toExaminationDto(exam, sessionOrRoles) {
+  const base = {
     id: exam.id,
     academicSessionId: exam.academicSessionId,
+    classId: exam.classId ?? null,
     name: exam.name,
     examType: exam.examType,
     startDate: exam.startDate,
@@ -110,6 +114,13 @@ export function toExaminationDto(exam) {
     isPublished: Boolean(exam.isPublished),
     createdAt: exam.createdAt,
   };
+  if (isStaffRole(sessionOrRoles)) {
+    return {
+      ...base,
+      createdByUserId: exam.createdByUserId ?? null,
+    };
+  }
+  return base;
 }
 
 /**
@@ -229,14 +240,15 @@ export function toGradingScaleDto(scale) {
  * Project student exam results payload.
  *
  * @param {{ studentId: string, results: Array<Record<string, any>> }} payload
+ * @param {{ roles?: string[], activeRole?: string | null } | string[]} [sessionOrRoles]
  * @returns {{ studentId: string, results: Array<Record<string, any>> }}
  */
-export function toStudentExamResultsDto(payload) {
+export function toStudentExamResultsDto(payload, sessionOrRoles) {
   return {
     studentId: payload.studentId,
     results: (payload.results || []).map((entry) => ({
       ...entry,
-      examination: toExaminationDto(entry.examination),
+      examination: toExaminationDto(entry.examination, sessionOrRoles),
     })),
   };
 }
@@ -245,11 +257,12 @@ export function toStudentExamResultsDto(payload) {
  * Project class-wide exam results payload.
  *
  * @param {Record<string, any>} payload
+ * @param {{ roles?: string[], activeRole?: string | null } | string[]} [sessionOrRoles]
  * @returns {Record<string, any>}
  */
-export function toClassExamResultsDto(payload) {
+export function toClassExamResultsDto(payload, sessionOrRoles) {
   return {
-    examination: toExaminationDto(payload.examination),
+    examination: toExaminationDto(payload.examination, sessionOrRoles),
     examSubjects: (payload.examSubjects || []).map(toExamSubjectDto),
     results: payload.results || [],
     pagination: payload.pagination,

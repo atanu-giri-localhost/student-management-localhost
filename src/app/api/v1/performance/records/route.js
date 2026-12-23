@@ -8,6 +8,7 @@ import {
   assertCanAccessClassSubjectPerformance,
   assertCanReadStudentPerformance,
   getEffectiveRoles,
+  resolveTeacherExamScope,
 } from '@/modules/performance/performance.permissions';
 import { toPerformanceRecordDto } from '@/modules/performance/performance.dto';
 import {
@@ -19,6 +20,28 @@ import {
   listPerformanceRecordsService,
   PerformanceServiceError,
 } from '@/modules/performance/performance.service';
+
+const MAX_IN_PARAMS = 85;
+
+async function listActiveEnrollmentRowsForClasses(dbStudents, academicSessionId, classIds) {
+  const rows = [];
+  for (let i = 0; i < classIds.length; i += MAX_IN_PARAMS) {
+    const chunk = classIds.slice(i, i + MAX_IN_PARAMS);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await dbStudents
+      .prepare(
+        `SELECT id, student_id
+         FROM enrollments
+         WHERE academic_session_id = ?
+           AND enrollment_status = 'ACTIVE'
+           AND class_id IN (${placeholders})`
+      )
+      .bind(academicSessionId, ...chunk)
+      .all();
+    rows.push(...(res.results || []));
+  }
+  return rows;
+}
 
 export async function GET(request) {
   const requestId = createRequestId(request);
@@ -55,14 +78,108 @@ export async function GET(request) {
   if (!isAdmin) {
     if (isTeacher && auth.session?.profiles?.teacherProfileId) {
       const ownTeacherId = auth.session.profiles.teacherProfileId;
-      if (parsedQuery.data.teacherProfileId && parsedQuery.data.teacherProfileId !== ownTeacherId) {
-        return jsonError(
-          'FORBIDDEN',
-          'Teachers can only list performance records they created.',
-          { status: 403, requestId }
-        );
+      const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
+      const teacherScope = await resolveTeacherExamScope(dbAcademics, auth.session);
+
+      if (teacherScope.classTeacherClassIds.length === 0) {
+        if (parsedQuery.data.teacherProfileId && parsedQuery.data.teacherProfileId !== ownTeacherId) {
+          return jsonError(
+            'FORBIDDEN',
+            'Teachers can only list performance records they created.',
+            { status: 403, requestId }
+          );
+        }
+        effectiveQuery = { ...parsedQuery.data, teacherProfileId: ownTeacherId };
+      } else if (
+        parsedQuery.data.academicSessionId &&
+        parsedQuery.data.academicSessionId !== teacherScope.activeSessionId
+      ) {
+        if (parsedQuery.data.teacherProfileId && parsedQuery.data.teacherProfileId !== ownTeacherId) {
+          return jsonError(
+            'FORBIDDEN',
+            'Class teachers can only view other teachers\' remarks for the active academic session.',
+            { status: 403, requestId }
+          );
+        }
+        effectiveQuery = { ...parsedQuery.data, teacherProfileId: ownTeacherId };
+      } else {
+        const dbStudents = auth.workerEnv?.[D1_BINDINGS.STUDENTS] ?? null;
+        if (!dbStudents) {
+          return jsonError(
+            'FORBIDDEN',
+            'You do not have permission to list these performance records.',
+            { status: 403, requestId }
+          );
+        }
+
+        let ctEnrollmentRows = [];
+        try {
+          ctEnrollmentRows = await listActiveEnrollmentRowsForClasses(
+            dbStudents,
+            teacherScope.activeSessionId,
+            teacherScope.classTeacherClassIds
+          );
+        } catch {
+          return jsonError(
+            'FORBIDDEN',
+            'You do not have permission to list these performance records.',
+            { status: 403, requestId }
+          );
+        }
+        const ctEnrollmentIds = ctEnrollmentRows.map((r) => r.id);
+        const requestedOtherTeacher =
+          Boolean(parsedQuery.data.teacherProfileId) &&
+          parsedQuery.data.teacherProfileId !== ownTeacherId;
+
+        if (parsedQuery.data.studentId) {
+          const studentCtEnrollmentIds = ctEnrollmentRows
+            .filter((r) => r.student_id === parsedQuery.data.studentId)
+            .map((r) => r.id);
+          const enrollmentAllowed =
+            !parsedQuery.data.enrollmentId ||
+            studentCtEnrollmentIds.includes(parsedQuery.data.enrollmentId);
+
+          if (studentCtEnrollmentIds.length > 0 && enrollmentAllowed) {
+            effectiveQuery = {
+              ...parsedQuery.data,
+              enrollmentIds: studentCtEnrollmentIds,
+            };
+          } else if (requestedOtherTeacher) {
+            return jsonError(
+              'FORBIDDEN',
+              'You can only view other teachers\' remarks for students actively enrolled in your assigned class-teacher class.',
+              { status: 403, requestId }
+            );
+          } else {
+            effectiveQuery = { ...parsedQuery.data, teacherProfileId: ownTeacherId };
+          }
+        } else if (parsedQuery.data.enrollmentId) {
+          if (ctEnrollmentIds.includes(parsedQuery.data.enrollmentId)) {
+            effectiveQuery = { ...parsedQuery.data };
+          } else if (requestedOtherTeacher) {
+            return jsonError(
+              'FORBIDDEN',
+              'You can only view other teachers\' remarks for students actively enrolled in your assigned class-teacher class.',
+              { status: 403, requestId }
+            );
+          } else {
+            effectiveQuery = { ...parsedQuery.data, teacherProfileId: ownTeacherId };
+          }
+        } else if (requestedOtherTeacher) {
+          effectiveQuery = {
+            ...parsedQuery.data,
+            enrollmentIds: ctEnrollmentIds,
+          };
+        } else if (parsedQuery.data.teacherProfileId === ownTeacherId) {
+          effectiveQuery = { ...parsedQuery.data, teacherProfileId: ownTeacherId };
+        } else {
+          effectiveQuery = {
+            ...parsedQuery.data,
+            enrollmentIds: ctEnrollmentIds,
+            includeOwnTeacherProfileId: ownTeacherId,
+          };
+        }
       }
-      effectiveQuery = { ...parsedQuery.data, teacherProfileId: ownTeacherId };
     } else if (parsedQuery.data.studentId) {
       const dbStudents = auth.workerEnv?.[D1_BINDINGS.STUDENTS] ?? null;
       const permissionError = await assertCanReadStudentPerformance(

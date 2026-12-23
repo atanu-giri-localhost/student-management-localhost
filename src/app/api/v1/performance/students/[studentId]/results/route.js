@@ -3,7 +3,11 @@ import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { formatZodIssues, uuidSchema } from '@/lib/validation/common';
 import { toStudentExamResultsDto } from '@/modules/performance/performance.dto';
-import { assertCanReadStudentPerformance } from '@/modules/performance/performance.permissions';
+import {
+  assertCanReadStudentPerformance,
+  getEffectiveRoles,
+  resolveTeacherExamScope,
+} from '@/modules/performance/performance.permissions';
 import { studentResultsQuerySchema } from '@/modules/performance/performance.schemas';
 import {
   getStudentExamResultsService,
@@ -25,11 +29,16 @@ export async function GET(request, context) {
   }
 
   const dbStudents = auth.workerEnv?.[D1_BINDINGS.STUDENTS] ?? null;
+  const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
   const permissionError = await assertCanReadStudentPerformance(
     dbStudents,
     auth.session,
     parsedStudentId.data,
-    requestId
+    requestId,
+    {
+      dbAcademics,
+      allowClassTeacher: true,
+    }
   );
   if (permissionError) return permissionError;
 
@@ -47,6 +56,29 @@ export async function GET(request, context) {
   }
 
   try {
+    const roles = getEffectiveRoles(auth.session);
+    const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN');
+    const isTeacher = !isAdmin && roles.includes('TEACHER');
+
+    let teacherScope = null;
+    if (isTeacher) {
+      const resolved = await resolveTeacherExamScope(dbAcademics, auth.session);
+      if (
+        parsedQuery.data.academicSessionId &&
+        parsedQuery.data.academicSessionId !== resolved.activeSessionId
+      ) {
+        return jsonError(
+          'FORBIDDEN',
+          'Class teachers can only view exam results for the active academic session.',
+          { status: 403, requestId }
+        );
+      }
+      teacherScope = {
+        activeSessionId: resolved.activeSessionId,
+        classTeacherClassIds: resolved.classTeacherClassIds,
+      };
+    }
+
     const dbPerformance = getDomainDb(auth.workerEnv, D1_BINDINGS.PERFORMANCE);
     const results = await getStudentExamResultsService(
       dbPerformance,
@@ -55,9 +87,10 @@ export async function GET(request, context) {
       {
         studentId: parsedStudentId.data,
         ...parsedQuery.data,
+        teacherScope,
       }
     );
-    return jsonOk(toStudentExamResultsDto(results), { requestId });
+    return jsonOk(toStudentExamResultsDto(results, auth.session), { requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });

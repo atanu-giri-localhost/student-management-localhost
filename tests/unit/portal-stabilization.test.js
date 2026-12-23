@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  MOBILE_BOTTOM_NAV_HREFS,
   getBottomNavItemsForRole,
   getMobileDrawerItemsForRole,
   getNavItemsForRole,
@@ -230,6 +231,55 @@ describe('Phase B10 Portal & Navigation Stabilization', () => {
     expect(studentLinks.some((item) => /fee|finance/i.test(item.label) || /fee|finance/i.test(item.href))).toBe(false);
     expect(parentLinks.some((item) => item.href === '/parent/fees')).toBe(true);
     expect(adminLinks.some((item) => item.href === '/admin/finance')).toBe(true);
+  });
+
+  it('restricts Admission Query navigation strictly to SUPER_ADMIN sidebar/drawer (not bottom nav or other roles)', () => {
+    const superAdminLinks = getNavItemsForRole('SUPER_ADMIN');
+    expect(
+      superAdminLinks.some(
+        (item) => item.href === '/admin/admission-queries' && item.label === 'Admission Query'
+      )
+    ).toBe(true);
+
+    for (const role of ['COACHING_ADMIN', 'TEACHER', 'STUDENT', 'PARENT']) {
+      const roleLinks = getNavItemsForRole(role);
+      expect(
+        roleLinks.some((item) => item.href === '/admin/admission-queries'),
+        `role=${role}`
+      ).toBe(false);
+    }
+
+    expect(MOBILE_BOTTOM_NAV_HREFS.SUPER_ADMIN).not.toContain('/admin/admission-queries');
+  });
+
+  it('includes School Results and Notices in all 5 roles navigation without entering MOBILE_BOTTOM_NAV_HREFS', () => {
+    const expectedByRole = {
+      SUPER_ADMIN: { schoolResults: '/admin/school-results', notices: '/admin/notices' },
+      COACHING_ADMIN: { schoolResults: '/admin/school-results', notices: '/admin/notices' },
+      TEACHER: { schoolResults: '/teacher/school-results', notices: '/teacher/notices' },
+      STUDENT: { schoolResults: '/student/school-results', notices: '/student/notices' },
+      PARENT: { schoolResults: '/parent/school-results', notices: '/parent/notices' },
+    };
+
+    for (const [role, hrefs] of Object.entries(expectedByRole)) {
+      const roleLinks = getNavItemsForRole(role);
+      const bottomHrefs = MOBILE_BOTTOM_NAV_HREFS[role];
+
+      expect(
+        roleLinks.some(
+          (item) => item.label === 'School Results' && item.href === hrefs.schoolResults
+        ),
+        `${role} has School Results`
+      ).toBe(true);
+      expect(
+        roleLinks.some((item) => item.label === 'Notices' && item.href === hrefs.notices),
+        `${role} has Notices`
+      ).toBe(true);
+      expect(bottomHrefs, `${role} bottom nav excludes School Results`).not.toContain(
+        hrefs.schoolResults
+      );
+      expect(bottomHrefs, `${role} bottom nav excludes Notices`).not.toContain(hrefs.notices);
+    }
   });
 
   it('apiFetch includes credentials and unwraps or throws structured ApiClientError', async () => {

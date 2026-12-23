@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
@@ -7,7 +8,8 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
@@ -60,7 +62,11 @@ export default function TeacherMyClassesPage() {
   if (errorMsg || !sessionData) {
     return (
       <PageContainer size="wide" padding="default">
-        <ErrorBanner title="Session check failed" message={errorMsg || 'Please sign in again.'} onRetry={handleRetry} />
+        <ErrorBanner
+          title="Session check failed"
+          message={errorMsg || 'Please sign in again.'}
+          onRetry={handleRetry}
+        />
       </PageContainer>
     );
   }
@@ -106,33 +112,64 @@ export default function TeacherMyClassesPage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-
-
         {dataError ? <ErrorBanner title="Unable to load classes" message={dataError} /> : null}
 
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
             <CardTitle>Assigned Classes &amp; Subjects</CardTitle>
+            <CardDescription className="text-xs sm:text-sm">
+              Your permissions differ by class role — Class Teachers manage examinations, daily attendance, and daily marks; Regular Teachers record daily marks and period attendance.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {dataLoading ? (
               <LoadingSkeleton rows={3} />
             ) : assignments.length === 0 ? (
-              <EmptyState variant="plain" title="No assignments" description="No active class or subject assignments are linked to your profile for the active session." />
+              <EmptyState
+                variant="plain"
+                title="No assignments"
+                description="No active class or subject assignments are linked to your profile for the active session."
+              />
             ) : (
-              <div className="space-y-2">
-                {assignments.map((item) => (
-                  <div key={item.id} className="flex flex-col gap-2 rounded-lg border border-fk-border px-3 py-2 text-sm  sm:flex-row sm:items-center sm:justify-between">
-                    <span className="font-medium text-fk-ink ">
-                      {item.className || item.classId} — {item.subjectName || item.subjectId}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-fk-muted ">
-                        {item.responsibilityCategory || 'REGULAR_TEACHER'}
-                      </span>
+              <div className="space-y-2.5">
+                {assignments.map((item) => {
+                  const isClassTeacher = item.responsibilityCategory === 'CLASS_TEACHER';
+                  const classTitle = `${item.className || item.classId}${
+                    item.classSection ? ` - ${item.classSection}` : ''
+                  }`;
+                  const subjectTitle = item.subjectName || item.subjectId;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-col gap-2 rounded-lg border border-fk-border px-3.5 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-fk-ink">
+                            {classTitle} — {subjectTitle}
+                          </span>
+                          <Badge variant={isClassTeacher ? 'primary' : 'default'}>
+                            {isClassTeacher ? 'Class Teacher' : 'Regular Teacher'}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-fk-muted">
+                          {isClassTeacher
+                            ? 'Full exam control, daily attendance & daily marks'
+                            : 'Daily marks & period attendance'}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <Link
+                          href={isClassTeacher ? '/teacher/examinations' : '/teacher/performance'}
+                          className="inline-flex h-8 items-center rounded-md border border-fk-border bg-fk-surface px-3 text-xs font-medium text-fk-ink transition-colors hover:bg-fk-canvas"
+                        >
+                          {isClassTeacher ? 'Exam Control' : 'Daily Marks'}
+                        </Link>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </CardContent>

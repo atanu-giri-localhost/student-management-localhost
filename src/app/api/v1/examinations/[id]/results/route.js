@@ -3,7 +3,10 @@ import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { formatZodIssues } from '@/lib/validation/common';
 import { toClassExamResultsDto } from '@/modules/performance/performance.dto';
-import { assertCanAccessClassPerformance } from '@/modules/performance/performance.permissions';
+import {
+  assertCanViewExamResults,
+  getEffectiveRoles,
+} from '@/modules/performance/performance.permissions';
 import {
   classResultsQuerySchema,
   examinationIdSchema,
@@ -55,7 +58,7 @@ export async function GET(request, context) {
     const exam = await getExaminationByIdService(dbPerformance, parsedExamId.data);
 
     const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
-    const permissionError = await assertCanAccessClassPerformance(
+    const permissionError = await assertCanViewExamResults(
       dbAcademics,
       auth.session,
       {
@@ -66,12 +69,22 @@ export async function GET(request, context) {
     );
     if (permissionError) return permissionError;
 
+    const roles = getEffectiveRoles(auth.session);
+    const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN');
+    if (!isAdmin && exam.classId !== null && exam.classId !== parsedQuery.data.classId) {
+      return jsonError(
+        'FORBIDDEN',
+        'You do not have permission to view results for this examination and class.',
+        { status: 403, requestId }
+      );
+    }
+
     const classResults = await getClassExamResultsService(
       dbPerformance,
       auth.workerEnv,
       parsedQuery.data
     );
-    return jsonOk(toClassExamResultsDto(classResults), { requestId });
+    return jsonOk(toClassExamResultsDto(classResults, auth.session), { requestId });
   } catch (error) {
     if (error instanceof PerformanceServiceError) {
       return jsonError(error.code, error.message, { status: error.status, requestId });

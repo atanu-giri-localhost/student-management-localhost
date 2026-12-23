@@ -9,6 +9,9 @@ import { ListControls, ListPagination } from '@/components/layout/list-controls'
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { ExamFormDialog, EXAM_TYPES } from '@/components/performance/exam-form-dialog';
+import { ExamSubjectDialog } from '@/components/performance/exam-subject-dialog';
+import { MarksEntryPanel } from '@/components/performance/marks-entry-panel';
 import { ReportCardView } from '@/components/performance/report-card-view';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,7 +39,6 @@ const TABS = [
 
 const VALID_TABS = new Set(['exams', 'marks', 'results', 'scales']);
 
-const EXAM_TYPES = ['UNIT_TEST', 'MONTHLY_TEST', 'HALF_YEARLY', 'FINAL'];
 const PERFORMANCE_CATEGORIES = ['CLASS_TEST', 'HOMEWORK', 'CLASSWORK', 'GENERAL'];
 const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
@@ -87,6 +89,16 @@ function AdminExaminationsContent() {
 
   const activeSession = sessions.data.find((s) => s.isActive) || sessions.data[0] || null;
   const sessionMap = useMemo(() => new Map(sessions.data.map((s) => [s.id, s.name])), [sessions.data]);
+  const classOptions = useMemo(
+    () =>
+      classes.data.map((c) => ({
+        id: c.id,
+        name: c.name,
+        section: c.section ?? null,
+        label: `${c.name}${c.section ? ` - ${c.section}` : ''}`,
+      })),
+    [classes.data]
+  );
   const subjectMap = useMemo(
     () => Object.fromEntries(subjects.data.map((s) => [s.id, { name: s.name, code: s.code }])),
     [subjects.data]
@@ -130,23 +142,6 @@ function AdminExaminationsContent() {
 
   const [examSubjectDialog, setExamSubjectDialog] = useState(null); // { mode, item? }
   const [selectedExamSubject, setSelectedExamSubject] = useState(null);
-
-  // Marks entry roster + existing marks
-  const marksEnrollments = useApiList(
-    isAuthorized && selectedMarksExam && selectedExamSubject
-      ? `/api/v1/enrollments?academicSessionId=${selectedMarksExam.academicSessionId}&classId=${selectedExamSubject.classId}&enrollmentStatus=ACTIVE&pageSize=100`
-      : null
-  );
-  const marksStudents = useApiList(
-    isAuthorized && selectedMarksExam && selectedExamSubject
-      ? `/api/v1/students?academicSessionId=${selectedMarksExam.academicSessionId}&classId=${selectedExamSubject.classId}&pageSize=100`
-      : null
-  );
-  const existingExamMarks = useApiList(
-    isAuthorized && selectedExamSubject
-      ? `/api/v1/exam-marks?examSubjectId=${selectedExamSubject.id}&pageSize=100`
-      : null
-  );
 
   // Tab 3: Class Results & Report Cards
   const [resultsExamId, setResultsExamId] = useState('');
@@ -213,18 +208,14 @@ function AdminExaminationsContent() {
   const perfStudents = useApiList(
     isAuthorized && activeTab === 'scales' ? '/api/v1/students?pageSize=100' : null
   );
-  const perfStudentMap = useMemo(() => {
-    const map = new Map();
-    for (const s of marksStudents.data) map.set(s.id, s);
-    for (const s of perfStudents.data) map.set(s.id, s);
-    return map;
-  }, [marksStudents.data, perfStudents.data]);
-  const perfEnrollmentMap = useMemo(() => {
-    const map = new Map();
-    for (const e of marksEnrollments.data) map.set(e.id, e);
-    for (const e of perfEnrollments.data) map.set(e.id, e);
-    return map;
-  }, [marksEnrollments.data, perfEnrollments.data]);
+  const perfStudentMap = useMemo(
+    () => new Map(perfStudents.data.map((s) => [s.id, s])),
+    [perfStudents.data]
+  );
+  const perfEnrollmentMap = useMemo(
+    () => new Map(perfEnrollments.data.map((e) => [e.id, e])),
+    [perfEnrollments.data]
+  );
   const resolvePerfStudent = useCallback(
     (enrollmentId) => {
       if (!enrollmentId) return null;
@@ -440,6 +431,7 @@ function AdminExaminationsContent() {
                       <TableRow>
                         <TableHead>Sl No</TableHead>
                         <TableHead>Exam</TableHead>
+                        <TableHead>Scope</TableHead>
                         <TableHead>Session</TableHead>
                         <TableHead>Type</TableHead>
                         <TableHead>Window</TableHead>
@@ -454,6 +446,13 @@ function AdminExaminationsContent() {
                             {(list.page - 1) * list.pageSize + i + 1}
                           </TableCell>
                           <TableCell className="font-medium text-fk-ink ">{e.name}</TableCell>
+                          <TableCell>
+                            {e.classId ? (
+                              <Badge variant="info">{classLabel(e.classId)}</Badge>
+                            ) : (
+                              <span className="text-xs text-fk-muted">Session-wide</span>
+                            )}
+                          </TableCell>
                           <TableCell>
                             {sessionMap.get(e.academicSessionId) || e.academicSessionId.slice(0, 8)}
                           </TableCell>
@@ -564,7 +563,7 @@ function AdminExaminationsContent() {
                         {allExamsLookup.data.length === 0 ? <option value="">No examinations</option> : null}
                         {allExamsLookup.data.map((e) => (
                           <option key={e.id} value={e.id}>
-                            {e.name} ({sessionMap.get(e.academicSessionId) || 'Session'}) · {e.isPublished ? 'Published' : 'Draft'}
+                            {e.name} ({sessionMap.get(e.academicSessionId) || 'Session'}) · {e.classId ? classLabel(e.classId) : 'Session-wide'} · {e.isPublished ? 'Published' : 'Draft'}
                           </option>
                         ))}
                       </Select>
@@ -648,12 +647,8 @@ function AdminExaminationsContent() {
                   examSubject={selectedExamSubject}
                   classLabel={classLabel(selectedExamSubject.classId)}
                   subjectLabel={subjectLabel(selectedExamSubject.subjectId)}
-                  enrollments={marksEnrollments.data}
-                  students={marksStudents.data}
-                  existingMarks={existingExamMarks.data}
-                  loading={marksEnrollments.loading || marksStudents.loading || existingExamMarks.loading}
+                  rosterMode="admin"
                   onSaved={() => {
-                    existingExamMarks.reload();
                     showToast({
                       variant: 'success',
                       title: 'Marks saved',
@@ -1110,6 +1105,8 @@ function AdminExaminationsContent() {
             item={examDialog.item}
             sessions={sessions.data}
             defaultSessionId={activeSession?.id || ''}
+            classOptions={classOptions}
+            requireClass={false}
             onClose={() => setExamDialog(null)}
             onSaved={(saved) => {
               list.reload();
@@ -1131,7 +1128,7 @@ function AdminExaminationsContent() {
             mode={examSubjectDialog.mode}
             item={examSubjectDialog.item}
             exam={selectedMarksExam}
-            classes={classes.data}
+            classOptions={classOptions}
             subjects={subjects.data}
             onClose={() => setExamSubjectDialog(null)}
             onSaved={() => {
@@ -1180,517 +1177,6 @@ function AdminExaminationsContent() {
         ) : null}
       </PortalRoleGuard>
     </PortalShell>
-  );
-}
-
-function ExamFormDialog({ mode, item, sessions, defaultSessionId, onClose, onSaved }) {
-  const isEdit = mode === 'edit';
-  const [academicSessionId, setAcademicSessionId] = useState(item?.academicSessionId || defaultSessionId || sessions[0]?.id || '');
-  const [name, setName] = useState(item?.name || '');
-  const [examType, setExamType] = useState(item?.examType || 'UNIT_TEST');
-  const [startDate, setStartDate] = useState(item?.startDate || '');
-  const [endDate, setEndDate] = useState(item?.endDate || '');
-  const [isPublished, setIsPublished] = useState(Boolean(item?.isPublished));
-  const { submit, loading, errorMsg } = useApiSubmit(isEdit ? 'PATCH' : 'POST');
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    try {
-      const payload = isEdit
-        ? { name: name.trim(), examType, startDate, endDate, isPublished }
-        : { academicSessionId, name: name.trim(), examType, startDate, endDate, isPublished };
-      const url = isEdit ? `/api/v1/examinations/${item.id}` : '/api/v1/examinations';
-      const res = await submit(url, payload);
-      onSaved(res?.data);
-      onClose();
-    } catch {
-      /* inline error shown */
-    }
-  }
-
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={isEdit ? 'Edit Examination' : 'Create Examination'}
-      titleClassName="text-base"
-    >
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {errorMsg ? (
-          <ErrorBanner
-            title={isEdit ? 'Could not update examination' : 'Could not create examination'}
-            message={errorMsg}
-          />
-        ) : null}
-
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-fk-ink">Examination details</h3>
-          <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {!isEdit ? (
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="ex-session" required>Academic Session</Label>
-                <Select id="ex-session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} required>
-                  {sessions.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
-                  ))}
-                </Select>
-              </div>
-            ) : null}
-            <div className="space-y-1.5">
-              <Label htmlFor="ex-name" required>Examination Name</Label>
-              <Input id="ex-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Mid-Term Examination" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ex-type" required>Exam Type</Label>
-              <Select id="ex-type" value={examType} onChange={(e) => setExamType(e.target.value)} required>
-                {EXAM_TYPES.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </Select>
-            </div>
-          </div>
-        </section>
-
-        <div className="border-t border-fk-border" />
-
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-fk-ink">Schedule &amp; publication</h3>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="ex-start" required>Start Date</Label>
-              <Input id="ex-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ex-end" required>End Date</Label>
-              <Input id="ex-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
-            </div>
-          </div>
-          <label className="flex items-center gap-2 pt-1 text-sm font-medium text-fk-ink">
-            <input
-              type="checkbox"
-              checked={isPublished}
-              onChange={(e) => setIsPublished(e.target.checked)}
-              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-            />
-            Publish results to Student &amp; Parent portals
-          </label>
-        </section>
-
-        <div className={FORM_FOOTER}>
-          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={loading}>{loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Examination'}</Button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
-function ExamSubjectDialog({ mode, item, exam, classes, subjects, onClose, onSaved }) {
-  const isEdit = mode === 'edit';
-  const [classId, setClassId] = useState(item?.classId || classes[0]?.id || '');
-  const [subjectId, setSubjectId] = useState(item?.subjectId || '');
-  const [examDate, setExamDate] = useState(item?.examDate || exam.startDate || '');
-  const [maxMarks, setMaxMarks] = useState(item?.maxMarks !== undefined ? String(item.maxMarks) : '100');
-  const [passingMarks, setPassingMarks] = useState(item?.passingMarks !== undefined ? String(item.passingMarks) : '35');
-  const { submit, loading, errorMsg } = useApiSubmit(isEdit ? 'PATCH' : 'POST');
-
-  const mappedSubjects = useApiList(
-    !isEdit && exam?.academicSessionId && classId
-      ? `/api/v1/classes/${classId}/subjects?academicSessionId=${exam.academicSessionId}`
-      : null
-  );
-  const subjectOptions =
-    mappedSubjects.data.length > 0
-      ? mappedSubjects.data.map((m) => ({ id: m.subjectId, label: `${m.subjectCode || ''} — ${m.subjectName || m.subjectId}` }))
-      : subjects.map((s) => ({ id: s.id, label: `${s.code} — ${s.name}` }));
-  const effectiveSubjectId = subjectId || subjectOptions[0]?.id || '';
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    try {
-      if (isEdit) {
-        await submit(`/api/v1/examinations/${exam.id}/subjects/${item.id}`, {
-          examDate,
-          maxMarks: Number(maxMarks),
-          passingMarks: Number(passingMarks),
-        });
-      } else {
-        await submit(`/api/v1/examinations/${exam.id}/subjects`, {
-          classId,
-          subjectId: effectiveSubjectId,
-          examDate,
-          maxMarks: Number(maxMarks),
-          passingMarks: Number(passingMarks),
-        });
-      }
-      onSaved();
-      onClose();
-    } catch {
-      /* inline error shown */
-    }
-  }
-
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={isEdit ? 'Edit Exam Paper' : 'Add Exam Subject Paper'}
-      titleClassName="text-base"
-      description="Subject must be mapped to the class in Academics → Class Curriculum for this exam's session."
-    >
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {errorMsg ? (
-          <ErrorBanner
-            title={isEdit ? 'Could not update exam paper' : 'Could not add exam paper'}
-            message={errorMsg}
-          />
-        ) : null}
-
-        {!isEdit ? (
-          <>
-            <section className="space-y-3">
-              <h3 className="text-sm font-semibold text-fk-ink">Class &amp; subject</h3>
-              <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="es-class" required>Class</Label>
-                  <Select
-                    id="es-class"
-                    value={classId}
-                    onChange={(e) => {
-                      setClassId(e.target.value);
-                      setSubjectId('');
-                    }}
-                    required
-                  >
-                    {classes.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}{c.section ? ` - ${c.section}` : ''}</option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="es-subject" required>
-                    Subject {mappedSubjects.data.length === 0 ? '(Map in Curriculum)' : ''}
-                  </Label>
-                  <Select id="es-subject" value={effectiveSubjectId} onChange={(e) => setSubjectId(e.target.value)} required>
-                    {subjectOptions.map((o) => (
-                      <option key={o.id} value={o.id}>{o.label}</option>
-                    ))}
-                  </Select>
-                </div>
-              </div>
-            </section>
-
-            <div className="border-t border-fk-border" />
-          </>
-        ) : null}
-
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-fk-ink">Paper schedule &amp; marks</h3>
-          {isEdit ? (
-            <p className="text-xs text-fk-muted">Fields marked <span className="text-fk-danger">*</span> are required.</p>
-          ) : null}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="es-date" required>Exam Date</Label>
-              <Input id="es-date" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} required />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="es-max" required>Max Marks</Label>
-              <Input id="es-max" type="number" step="0.5" min="1" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} required />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="es-pass" required>Passing Marks</Label>
-              <Input id="es-pass" type="number" step="0.5" min="0" value={passingMarks} onChange={(e) => setPassingMarks(e.target.value)} required />
-            </div>
-          </div>
-        </section>
-
-        <div className={FORM_FOOTER}>
-          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={loading || (!isEdit && (!classId || !effectiveSubjectId))}>
-            {loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Add Paper'}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
-function MarksEntryPanel({
-  exam,
-  examSubject,
-  classLabel,
-  subjectLabel,
-  enrollments,
-  students,
-  existingMarks,
-  loading,
-  onSaved,
-  onError,
-}) {
-  const markByEnrollment = useMemo(
-    () => new Map(existingMarks.map((m) => [m.enrollmentId, m])),
-    [existingMarks]
-  );
-  const studentById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
-
-  const rows = useMemo(() => {
-    return enrollments
-      .map((enr) => {
-        const stu = studentById.get(enr.studentId);
-        const existing = markByEnrollment.get(enr.id) || null;
-        return {
-          enrollmentId: enr.id,
-          rollNumber: enr.rollNumber ?? stu?.rollNumber ?? '—',
-          fullName: stu?.fullName || enr.studentId,
-          admissionNumber: stu?.admissionNumber || '',
-          existing,
-        };
-      })
-      .sort((a, b) =>
-        String(a.rollNumber).localeCompare(String(b.rollNumber), undefined, { numeric: true }) ||
-        a.fullName.localeCompare(b.fullName)
-      );
-  }, [enrollments, studentById, markByEnrollment]);
-
-  const [drafts, setDrafts] = useState({});
-  const [savingId, setSavingId] = useState('');
-  const [savingAll, setSavingAll] = useState(false);
-
-  function getDraft(row) {
-    if (drafts[row.enrollmentId]) {
-      return drafts[row.enrollmentId];
-    }
-    const existing = row.existing;
-    if (existing) {
-      return {
-        isAbsent: Boolean(existing.isAbsent),
-        marksObtained: existing.isAbsent
-          ? ''
-          : existing.marksObtained !== null && existing.marksObtained !== undefined
-            ? String(existing.marksObtained)
-            : '',
-        remarks: existing.remarks || '',
-        dirty: false,
-      };
-    }
-    return {
-      isAbsent: false,
-      marksObtained: '',
-      remarks: '',
-      dirty: false,
-    };
-  }
-
-  function updateDraft(row, patch) {
-    setDrafts((prev) => ({
-      ...prev,
-      [row.enrollmentId]: { ...getDraft(row), ...patch, dirty: true },
-    }));
-  }
-
-  async function saveSingleRow(row) {
-    const draft = getDraft(row);
-    const payload = {
-      isAbsent: Boolean(draft.isAbsent),
-      marksObtained: draft.isAbsent ? null : Number(draft.marksObtained),
-      remarks: draft.remarks.trim() || null,
-    };
-    if (!draft.isAbsent && (draft.marksObtained === '' || !Number.isFinite(payload.marksObtained))) {
-      onError(`Enter valid numeric marks for ${row.fullName} or check Absent.`);
-      return false;
-    }
-
-    if (row.existing?.id) {
-      await apiFetch(`/api/v1/exam-marks/${row.existing.id}`, {
-        method: 'PATCH',
-        body: payload,
-      });
-    } else {
-      await apiFetch('/api/v1/exam-marks', {
-        method: 'POST',
-        body: {
-          examSubjectId: examSubject.id,
-          enrollmentId: row.enrollmentId,
-          ...payload,
-        },
-      });
-    }
-    return true;
-  }
-
-  async function handleSaveRow(row) {
-    setSavingId(row.enrollmentId);
-    try {
-      const ok = await saveSingleRow(row);
-      if (ok) {
-        setDrafts((prev) => {
-          const next = { ...prev };
-          delete next[row.enrollmentId];
-          return next;
-        });
-        onSaved();
-      }
-    } catch (err) {
-      onError(err?.message || `Unable to save mark for ${row.fullName}.`);
-    } finally {
-      setSavingId('');
-    }
-  }
-
-  async function handleSaveAllDirty() {
-    const dirtyRows = rows.filter((r) => getDraft(r).dirty);
-    if (dirtyRows.length === 0) return;
-    setSavingAll(true);
-    const savedIds = [];
-    try {
-      for (const row of dirtyRows) {
-        const ok = await saveSingleRow(row);
-        if (!ok) {
-          break;
-        }
-        savedIds.push(row.enrollmentId);
-      }
-      if (savedIds.length > 0) {
-        setDrafts((prev) => {
-          const next = { ...prev };
-          for (const id of savedIds) delete next[id];
-          return next;
-        });
-        onSaved();
-      }
-    } catch (err) {
-      if (savedIds.length > 0) {
-        setDrafts((prev) => {
-          const next = { ...prev };
-          for (const id of savedIds) delete next[id];
-          return next;
-        });
-        onSaved();
-      }
-      onError(err?.message || 'Unable to save all modified marks.');
-    } finally {
-      setSavingAll(false);
-    }
-  }
-
-  const dirtyCount = rows.filter((r) => getDraft(r).dirty).length;
-
-  return (
-    <Card>
-      <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-        <div className="min-w-0">
-          <CardTitle>
-            Marks Entry — {classLabel} · {subjectLabel}
-          </CardTitle>
-          <CardDescription className="text-xs sm:text-sm">
-            {exam.name} · Pass: {examSubject.passingMarks} / Max: {examSubject.maxMarks}
-          </CardDescription>
-        </div>
-        <Button
-          size="sm"
-          className="shrink-0"
-          disabled={dirtyCount === 0 || savingAll}
-          onClick={handleSaveAllDirty}
-        >
-          {savingAll ? 'Saving All…' : `Save All Modified (${dirtyCount})`}
-        </Button>
-      </CardHeader>
-      <CardContent className="p-0">
-        {loading ? (
-          <div className="p-4"><LoadingSkeleton rows={4} /></div>
-        ) : rows.length === 0 ? (
-          <div className="p-4"><EmptyState variant="plain" title="No enrolled students" description="No ACTIVE enrollments exist for this class and examination session." /></div>
-        ) : (
-          <Table variant="plain">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Roll</TableHead>
-                <TableHead>Student</TableHead>
-                <TableHead>Absent</TableHead>
-                <TableHead>Marks (0–{examSubject.maxMarks})</TableHead>
-                <TableHead>Remarks</TableHead>
-                <TableHead>State</TableHead>
-                <TableHead className="text-right">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => {
-                const d = getDraft(row);
-                return (
-                  <TableRow key={row.enrollmentId}>
-                    <TableCell className="font-mono text-xs text-fk-muted ">{row.rollNumber}</TableCell>
-                    <TableCell>
-                      <div className="font-medium text-fk-ink ">{row.fullName}</div>
-                      <div className="font-mono text-[11px] text-fk-muted ">{row.admissionNumber}</div>
-                    </TableCell>
-                    <TableCell>
-                      <input
-                        type="checkbox"
-                        checked={d.isAbsent}
-                        aria-label={`Mark ${row.fullName} absent`}
-                        onChange={(e) =>
-                          updateDraft(row, {
-                            isAbsent: e.target.checked,
-                            marksObtained: e.target.checked ? '' : d.marksObtained,
-                          })
-                        }
-                        className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Input
-                        type="number"
-                        step="0.5"
-                        min="0"
-                        max={examSubject.maxMarks}
-                        disabled={d.isAbsent}
-                        value={d.isAbsent ? '' : d.marksObtained}
-                        onChange={(e) => updateDraft(row, { marksObtained: e.target.value })}
-                        placeholder={d.isAbsent ? 'AB' : 'Marks'}
-                        aria-label={`Marks obtained for ${row.fullName}`}
-                        className="h-8 w-28 text-xs"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Input
-                        value={d.remarks}
-                        onChange={(e) => updateDraft(row, { remarks: e.target.value })}
-                        maxLength={500}
-                        placeholder="Optional note…"
-                        aria-label={`Remarks for ${row.fullName}`}
-                        className="h-8 min-w-[140px] text-xs"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      {d.dirty ? (
-                        <Badge variant="warning">Modified</Badge>
-                      ) : row.existing ? (
-                        <Badge variant="success">Saved</Badge>
-                      ) : (
-                        <Badge variant="default">Unentered</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={savingId === row.enrollmentId || savingAll}
-                        onClick={() => handleSaveRow(row)}
-                      >
-                        {savingId === row.enrollmentId ? 'Saving…' : 'Save'}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-                  )}
-                </CardContent>
-              </Card>
   );
 }
 

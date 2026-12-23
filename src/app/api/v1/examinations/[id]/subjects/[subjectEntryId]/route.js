@@ -1,12 +1,13 @@
-import { getClientIp, requireAuth } from '@/lib/auth/session';
+import { getClientIp, requireAuth, requireRole } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { parseJsonBody } from '@/lib/validation/common';
 import { toExamSubjectDto } from '@/modules/performance/performance.dto';
 import {
-  assertCanManagePerformance,
+  assertClassTeacherCanManageClass,
   getEffectiveRoles,
+  resolveTeacherExamScope,
 } from '@/modules/performance/performance.permissions';
 import {
   examinationIdSchema,
@@ -57,16 +58,36 @@ export async function GET(request, context) {
     }
 
     const roles = getEffectiveRoles(auth.session);
-    const canViewUnpublished =
-      roles.includes('SUPER_ADMIN') ||
-      roles.includes('COACHING_ADMIN') ||
-      roles.includes('TEACHER');
+    const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN');
+    const isTeacher = !isAdmin && roles.includes('TEACHER');
 
-    if (!exam.isPublished && !canViewUnpublished) {
-      return jsonError('FORBIDDEN', 'You do not have permission to view unpublished examinations.', {
-        status: 403,
-        requestId,
-      });
+    if (!isAdmin) {
+      if (isTeacher) {
+        const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
+        const teacherScope = await resolveTeacherExamScope(dbAcademics, auth.session);
+        if (!teacherScope.activeSessionId || exam.academicSessionId !== teacherScope.activeSessionId) {
+          return jsonError('FORBIDDEN', 'You do not have permission to view this exam subject.', {
+            status: 403,
+            requestId,
+          });
+        }
+        const isClassTeacherOwner =
+          teacherScope.classTeacherClassIds.includes(examSubject.classId) &&
+          (exam.classId === null || exam.classId === examSubject.classId);
+        const isPublishedAssigned =
+          exam.isPublished && teacherScope.assignedClassIds.includes(examSubject.classId);
+        if (!isClassTeacherOwner && !isPublishedAssigned) {
+          return jsonError('FORBIDDEN', 'You do not have permission to view this exam subject.', {
+            status: 403,
+            requestId,
+          });
+        }
+      } else if (!exam.isPublished) {
+        return jsonError('FORBIDDEN', 'You do not have permission to view unpublished examinations.', {
+          status: 403,
+          requestId,
+        });
+      }
     }
 
     return jsonOk(toExamSubjectDto(examSubject), { requestId });
@@ -89,8 +110,12 @@ export async function PATCH(request, context) {
   const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
   if (csrfError) return csrfError;
 
-  const permissionError = assertCanManagePerformance(auth.session, requestId);
-  if (permissionError) return permissionError;
+  const roleError = requireRole(
+    auth.session,
+    ['SUPER_ADMIN', 'COACHING_ADMIN', 'TEACHER'],
+    requestId
+  );
+  if (roleError) return roleError;
 
   const params = await context?.params;
   const parsedExamId = examinationIdSchema.safeParse(params?.id);
@@ -120,6 +145,28 @@ export async function PATCH(request, context) {
         status: 404,
         requestId,
       });
+    }
+
+    const roles = getEffectiveRoles(auth.session);
+    const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN');
+
+    if (!isAdmin) {
+      const exam = await getExaminationByIdService(dbPerformance, parsedExamId.data);
+      const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
+      const permissionError = await assertClassTeacherCanManageClass(auth.session, {
+        dbAcademics,
+        academicSessionId: exam.academicSessionId,
+        classId: existing.classId,
+        requestId,
+      });
+      if (permissionError) return permissionError;
+      if (exam.classId !== null && exam.classId !== existing.classId) {
+        return jsonError(
+          'FORBIDDEN',
+          'You cannot modify exam papers for a different class on this class-owned examination.',
+          { status: 403, requestId }
+        );
+      }
     }
 
     const updated = await updateExamSubjectService(

@@ -91,18 +91,33 @@ export default function TeacherPerformancePage() {
   const uniqueClasses = useMemo(() => {
     const map = new Map();
     for (const a of assignments) {
-      if (a.classId && !map.has(a.classId)) {
+      if (!a.classId) continue;
+      const existing = map.get(a.classId);
+      const isClassTeacherRole = a.responsibilityCategory === 'CLASS_TEACHER';
+      if (!existing) {
         map.set(a.classId, {
           classId: a.classId,
-          className: a.className || a.classId,
+          className: `${a.className || a.classId}${a.classSection ? ` - ${a.classSection}` : ''}`,
           academicSessionId: a.academicSessionId,
+          isClassTeacher: isClassTeacherRole,
         });
+      } else if (isClassTeacherRole) {
+        existing.isClassTeacher = true;
       }
     }
     return [...map.values()];
   }, [assignments]);
 
+  const hasClassTeacherRole = useMemo(
+    () => uniqueClasses.some((c) => c.isClassTeacher),
+    [uniqueClasses]
+  );
+
   const effectiveClassId = selectedClassIdState || uniqueClasses[0]?.classId || '';
+  const selectedClassMeta = useMemo(
+    () => uniqueClasses.find((c) => c.classId === effectiveClassId) || null,
+    [uniqueClasses, effectiveClassId]
+  );
 
   const subjectsForClass = useMemo(() => {
     if (!effectiveClassId) return [];
@@ -238,7 +253,7 @@ export default function TeacherPerformancePage() {
       <PortalShell
         roleName="TEACHER"
         roleLabel="Teacher"
-        pageTitle="Daily Remarks & Performance"
+        pageTitle="Daily Marks & Remarks"
         activePath="/teacher/performance"
         userLabel={getSessionDisplayName(sessionData)}
         onLogout={handleLogout}
@@ -264,7 +279,7 @@ export default function TeacherPerformancePage() {
     <PortalShell
       roleName="TEACHER"
       roleLabel="Teacher"
-      pageTitle="Daily Remarks & Performance"
+      pageTitle="Daily Marks & Remarks"
       activePath="/teacher/performance"
       userLabel={getSessionDisplayName(sessionData)}
       onLogout={handleLogout}
@@ -276,21 +291,53 @@ export default function TeacherPerformancePage() {
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
         <SectionHeader
           className="hidden sm:flex"
-          title="Daily Remarks & Performance"
-          description="Give daily remarks to students in your assigned classes. Saved remarks are immediately visible to parents."
+          title="Daily Marks & Remarks"
+          description="Record daily marks, class test scores, and feedback for assigned class students. Saved entries are immediately visible to parents."
         />
+
+        <div className="rounded-lg border border-fk-border bg-fk-canvas/70 px-3.5 py-2.5 text-xs text-fk-muted sm:text-sm">
+          {hasClassTeacherRole ? (
+            <>
+              <Badge variant="primary" className="mr-2 align-middle">
+                Class Teacher
+              </Badge>
+              You can view <strong className="text-fk-ink">all teachers&apos; daily remarks</strong>{' '}
+              for your Class Teacher class(es), plus your own entries for any assigned subject or{' '}
+              <strong className="text-fk-ink">General</strong>.
+            </>
+          ) : (
+            <>
+              <Badge variant="default" className="mr-2 align-middle">
+                Regular Teacher
+              </Badge>
+              You manage and view your <strong className="text-fk-ink">own daily marks and remarks</strong>{' '}
+              for your assigned subject(s) and <strong className="text-fk-ink">General</strong>. Formal exam control is managed by the Class Teacher.
+            </>
+          )}
+        </div>
 
         <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3">
           <StatCard title="Assigned Classes" value={assignmentsLoading ? '—' : uniqueClasses.length} subtitle="Active session" />
           <StatCard title="Class Students" value={rosterLoading ? '—' : roster.length} subtitle="In selected class" />
-          <StatCard title="Saved Remarks" value={list.loading ? '—' : list.total} subtitle="Recorded by you" />
+          <StatCard
+            title="Saved Entries"
+            value={list.loading ? '—' : list.total}
+            subtitle={hasClassTeacherRole ? 'Own + Class Teacher scope' : 'Recorded by you'}
+          />
         </div>
 
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-            <CardTitle>Give Daily Class Remarks</CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle>Give Daily Marks &amp; Remarks</CardTitle>
+              {selectedClassMeta ? (
+                <Badge variant={selectedClassMeta.isClassTeacher ? 'primary' : 'default'}>
+                  {selectedClassMeta.isClassTeacher ? 'Class Teacher' : 'Regular Teacher'}
+                </Badge>
+              ) : null}
+            </div>
             <CardDescription>
-              Select an assigned class, subject (or General), and date, then enter remarks for students. Parents can view these remarks in their portal.
+              Select an assigned class, subject (or General), and date, then enter daily marks and remarks for students. Parents can view these entries in their portal.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -452,7 +499,7 @@ export default function TeacherPerformancePage() {
 
         <Card>
           <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-            <CardTitle>Recorded Remarks History</CardTitle>
+            <CardTitle>Recorded Daily Marks &amp; Remarks</CardTitle>
           </CardHeader>
           <ListControls
             page={list.page}
@@ -478,6 +525,7 @@ export default function TeacherPerformancePage() {
                     <TableHead>Student</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead>Subject</TableHead>
+                    {hasClassTeacherRole ? <TableHead>Recorded By</TableHead> : null}
                     <TableHead className="text-right tabular-nums">Marks</TableHead>
                     <TableHead>Remarks</TableHead>
                   </TableRow>
@@ -496,6 +544,9 @@ export default function TeacherPerformancePage() {
                         <Badge variant="default">{rec.category}</Badge>
                       </TableCell>
                       <TableCell className="text-xs text-fk-muted">{rec.subjectName || 'General'}</TableCell>
+                      {hasClassTeacherRole ? (
+                        <TableCell className="text-xs text-fk-muted">{rec.teacherName || '—'}</TableCell>
+                      ) : null}
                       <TableCell className="text-right tabular-nums">
                         {rec.marksObtained === null || rec.marksObtained === undefined ? '—' : `${rec.marksObtained} / ${rec.maxMarks ?? '—'}`}
                       </TableCell>

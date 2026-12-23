@@ -4,7 +4,7 @@ import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk } from '@/lib/http/response';
 import { parseJsonBody } from '@/lib/validation/common';
 import { toExamMarkDto } from '@/modules/performance/performance.dto';
-import { assertCanAccessClassSubjectPerformance } from '@/modules/performance/performance.permissions';
+import { assertClassTeacherCanManageClass } from '@/modules/performance/performance.permissions';
 import {
   examMarkIdSchema,
   updateExamMarkSchema,
@@ -45,16 +45,12 @@ export async function GET(request, context) {
     const examination = await getExaminationByIdService(dbPerformance, examSubject.examinationId);
 
     const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
-    const permissionError = await assertCanAccessClassSubjectPerformance(
+    const permissionError = await assertClassTeacherCanManageClass(auth.session, {
       dbAcademics,
-      auth.session,
-      {
-        academicSessionId: examination.academicSessionId,
-        classId: examSubject.classId,
-        subjectId: examSubject.subjectId,
-      },
-      requestId
-    );
+      academicSessionId: examination.academicSessionId,
+      classId: examSubject.classId,
+      requestId,
+    });
     if (permissionError) return permissionError;
 
     return jsonOk(toExamMarkDto(mark, auth.session), { requestId });
@@ -103,16 +99,12 @@ export async function PATCH(request, context) {
     const examination = await getExaminationByIdService(dbPerformance, examSubject.examinationId);
 
     const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
-    const permissionError = await assertCanAccessClassSubjectPerformance(
+    const permissionError = await assertClassTeacherCanManageClass(auth.session, {
       dbAcademics,
-      auth.session,
-      {
-        academicSessionId: examination.academicSessionId,
-        classId: examSubject.classId,
-        subjectId: examSubject.subjectId,
-      },
-      requestId
-    );
+      academicSessionId: examination.academicSessionId,
+      classId: examSubject.classId,
+      requestId,
+    });
     if (permissionError) return permissionError;
 
     const updated = await updateExamMarkService(

@@ -22,8 +22,10 @@ Enforcement is mandatory on the server side across all route handlers and domain
 | Daily Attendance Register | **Manage** | **Manage** | Class Teacher | Own View | Linked View |
 | Period Attendance Register | **Manage** | **Manage** | Regular Teacher | Own View | Linked View |
 | Daily Performance & Remarks | **Manage** | **Manage** | Assigned Create | Own View | Linked View |
-| Exam Setup & Max Marks | **Manage** | **Manage** | Assigned Input | No | No |
-| Exam Marks Entry | **Manage** | **Manage** | Authorized Marks | Own Results | Linked Results |
+| Exam Setup & Max Marks | **Manage** | **Manage** | Class Teacher (Assigned Class); Regular Teacher: Published Schedule Read-Only | No | No |
+| Exam Marks Entry | **Manage** | **Manage** | Class Teacher (Assigned Class) | Own Results | Linked Results |
+| School Results (External) | **Manage** | **Manage** | Assigned Read-Only | Own View | Linked View |
+| Grading Scales | **Manage** | **Manage** | Class Teacher Read-Only | No | No |
 | Timetable Configuration | **Manage** | **Manage** | Own View | Class View | Linked View |
 | Fee Structures & Overrides | **Manage** | **Manage** | No | No | No |
 | Invoices & Payment Recording | **Manage** | **Manage** | No | No | No |
@@ -84,11 +86,14 @@ Teacher roles (`REGULAR_TEACHER` vs `CLASS_TEACHER`) are defined **per assignmen
 
 * **Regular Teacher Assignment:**
   * Assigned to teach a specific subject in a class (e.g. Class 9 Mathematics).
-  * Authorized to enter daily class test marks, evaluate homework/assignments, and add performance remarks for students in that subject.
+  * Authorized to enter daily class test marks, evaluate homework/assignments, and add performance remarks for students in that subject only (cannot create, edit, or publish examinations or enter exam marks).
+  * Has **read-only** access to **published** exam schedules (`is_published = 1`) and external `school_results` for their assigned class(es).
   * Authorized to record period-wise attendance for that subject.
 * **Class Teacher Assignment:**
   * Appointed steward of an entire class (e.g. Class 10 Class Teacher).
   * Authorized to record official institutional **Daily Attendance** (`attendance_days`).
+  * Controls examinations for their assigned class(es) in the active academic session (`SUB-EX-01`): creates/updates/publishes examinations, configures exam subjects/max marks, and enters exam marks.
+  * Has **read-only** access to `grading_scales` (grading scale writes remain Admin-only) and external `school_results` for assigned class(es) (school result writes remain Admin-only).
   * Authorized to review consolidated progress and view student fee statuses for all students in that class.
 * **Teacher Fee Visibility Scope:**
   * Teachers can view fee summaries (Total, Paid, Pending, Overdue) **only for students currently enrolled in their assigned classes for the active session**.
@@ -171,7 +176,7 @@ In accordance with `AGENTS.md` operating rules, these 15 items are **explicitly 
 6. **Academic Calendar & Rollover:** Specific dates for session rollover, terms, and holiday calendars.
 7. **Promotion / Retention Workflow:** Approval workflow for advancing students to the next grade or retaining them.
 8. **Attendance Late Thresholds & Leave Approvals:** Grace period before marking 'Late' and formal leave request approvals.
-9. **Grading Scales & Printable Report Cards:** Pass criteria formulas, grading scale boundaries, and whether PDF report cards are mandatory for pilot.
+9. **Grading Scales & Printable Report Cards:** Pass criteria formulas, grading scale boundaries, and whether PDF report cards are mandatory for pilot. *(Approved operational note: `grading_scales` writes remain Admin-only with `CLASS_TEACHER` read-only access, and exam management authority follows the approved `SUB-EX-01` rule in Section 4 and `docs/OPEN_DECISIONS.md`.)*
 10. **Fee Concessions, Late Fines & Discounts:** Operational rules for sibling discounts, scholarship waivers, and late payment penalties.
 11. **Bulk Invoicing & Numbering Scheme:** Standardized invoice prefix format (e.g. `INV-YYYYMM-XXXX`) and receipt numbering sequence.
 12. **Historical Fee Visibility for Teachers:** Whether teachers can see fee data for students who left their class.

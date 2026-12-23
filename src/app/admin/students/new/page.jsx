@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
@@ -63,7 +63,17 @@ function FieldError({ message }) {
   return <p className="text-xs font-medium text-fk-danger">{message}</p>;
 }
 
-export default function AdminNewStudentPage() {
+function stripIndianCountryCode(raw) {
+  const cleaned = (raw || '').trim();
+  if (!cleaned) return '';
+  const compact = cleaned.replace(/[\s\-()]/g, '');
+  const match = compact.match(/^\+91([6-9]\d{9})$/);
+  if (match) return match[1];
+  return cleaned.slice(0, 20);
+}
+
+function AdminNewStudentContent() {
+  const searchParams = useSearchParams();
   const {
     sessionData,
     loading,
@@ -82,7 +92,14 @@ export default function AdminNewStudentPage() {
   const activeSession = sessions.data.find((s) => s.isActive) || sessions.data[0] || null;
 
   const router = useRouter();
-  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, admissionNumber: suggestAdmissionNumber() }));
+  const [form, setForm] = useState(() => ({
+    ...EMPTY_FORM,
+    admissionNumber: suggestAdmissionNumber(),
+    fullName: (searchParams.get('fullName') || '').trim().slice(0, 120),
+    contactPhone: stripIndianCountryCode(searchParams.get('contactPhone')),
+    parentFullName: (searchParams.get('parentFullName') || '').trim().slice(0, 120),
+    parentPhone: stripIndianCountryCode(searchParams.get('parentPhone')),
+  }));
   const [validationMsg, setValidationMsg] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [createdStudentId, setCreatedStudentId] = useState('');
@@ -556,5 +573,19 @@ export default function AdminNewStudentPage() {
         </div>
       )}
     </PortalShell>
+  );
+}
+
+export default function AdminNewStudentPage() {
+  return (
+    <Suspense
+      fallback={
+        <PageContainer size="wide" padding="default">
+          <LoadingSkeleton rows={4} />
+        </PageContainer>
+      }
+    >
+      <AdminNewStudentContent />
+    </Suspense>
   );
 }

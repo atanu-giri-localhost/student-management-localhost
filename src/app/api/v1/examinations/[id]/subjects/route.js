@@ -1,12 +1,13 @@
-import { getClientIp, requireAuth } from '@/lib/auth/session';
+import { getClientIp, requireAuth, requireRole } from '@/lib/auth/session';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { assertSameOrigin } from '@/lib/http/csrf';
 import { createRequestId, jsonError, jsonOk, jsonPaginated } from '@/lib/http/response';
 import { formatZodIssues } from '@/lib/validation/common';
 import { toExamSubjectDto } from '@/modules/performance/performance.dto';
 import {
-  assertCanManagePerformance,
+  assertClassTeacherCanManageClass,
   getEffectiveRoles,
+  resolveTeacherExamScope,
 } from '@/modules/performance/performance.permissions';
 import {
   createExamSubjectSchema,
@@ -16,6 +17,7 @@ import {
 import {
   createExamSubjectService,
   getExaminationByIdService,
+  hasExamSubjectsForClassesService,
   listExamSubjectsService,
   PerformanceServiceError,
 } from '@/modules/performance/performance.service';
@@ -55,22 +57,83 @@ export async function GET(request, context) {
     const exam = await getExaminationByIdService(dbPerformance, parsedExamId.data);
 
     const roles = getEffectiveRoles(auth.session);
-    const canViewUnpublished =
-      roles.includes('SUPER_ADMIN') ||
-      roles.includes('COACHING_ADMIN') ||
-      roles.includes('TEACHER');
+    const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN');
+    const isTeacher = !isAdmin && roles.includes('TEACHER');
 
-    if (!exam.isPublished && !canViewUnpublished) {
-      return jsonError('FORBIDDEN', 'You do not have permission to view unpublished examinations.', {
-        status: 403,
-        requestId,
-      });
+    let effectiveQuery = parsedQuery.data;
+
+    if (!isAdmin) {
+      if (isTeacher) {
+        const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
+        const teacherScope = await resolveTeacherExamScope(dbAcademics, auth.session);
+        if (!teacherScope.activeSessionId || exam.academicSessionId !== teacherScope.activeSessionId) {
+          return jsonError('FORBIDDEN', 'You do not have permission to view these exam subjects.', {
+            status: 403,
+            requestId,
+          });
+        }
+
+        let allowedClassIds = null;
+        if (exam.classId !== null && teacherScope.classTeacherClassIds.includes(exam.classId)) {
+          allowedClassIds = [exam.classId];
+        } else if (exam.classId === null && teacherScope.classTeacherClassIds.length > 0) {
+          allowedClassIds = exam.isPublished
+            ? teacherScope.assignedClassIds
+            : teacherScope.classTeacherClassIds;
+        } else if (exam.isPublished) {
+          if (exam.classId !== null) {
+            if (!teacherScope.assignedClassIds.includes(exam.classId)) {
+              return jsonError(
+                'FORBIDDEN',
+                'You do not have permission to view these exam subjects.',
+                { status: 403, requestId }
+              );
+            }
+            allowedClassIds = [exam.classId];
+          } else {
+            const hasAssignedPaper = await hasExamSubjectsForClassesService(
+              dbPerformance,
+              exam.id,
+              teacherScope.assignedClassIds
+            );
+            if (!hasAssignedPaper) {
+              return jsonError(
+                'FORBIDDEN',
+                'You do not have permission to view these exam subjects.',
+                { status: 403, requestId }
+              );
+            }
+            allowedClassIds = teacherScope.assignedClassIds;
+          }
+        } else {
+          return jsonError(
+            'FORBIDDEN',
+            'You do not have permission to view unpublished examinations.',
+            { status: 403, requestId }
+          );
+        }
+
+        if (parsedQuery.data.classId && !allowedClassIds.includes(parsedQuery.data.classId)) {
+          return jsonError(
+            'FORBIDDEN',
+            'You do not have permission to view exam subjects for this class.',
+            { status: 403, requestId }
+          );
+        }
+
+        effectiveQuery = { ...parsedQuery.data, classIds: allowedClassIds };
+      } else if (!exam.isPublished) {
+        return jsonError('FORBIDDEN', 'You do not have permission to view unpublished examinations.', {
+          status: 403,
+          requestId,
+        });
+      }
     }
 
-    const { examSubjects, total } = await listExamSubjectsService(dbPerformance, parsedQuery.data);
+    const { examSubjects, total } = await listExamSubjectsService(dbPerformance, effectiveQuery);
     return jsonPaginated(
       examSubjects.map(toExamSubjectDto),
-      { page: parsedQuery.data.page, pageSize: parsedQuery.data.pageSize, total },
+      { page: effectiveQuery.page, pageSize: effectiveQuery.pageSize, total },
       { requestId }
     );
   } catch (error) {
@@ -92,8 +155,12 @@ export async function POST(request, context) {
   const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });
   if (csrfError) return csrfError;
 
-  const permissionError = assertCanManagePerformance(auth.session, requestId);
-  if (permissionError) return permissionError;
+  const roleError = requireRole(
+    auth.session,
+    ['SUPER_ADMIN', 'COACHING_ADMIN', 'TEACHER'],
+    requestId
+  );
+  if (roleError) return roleError;
 
   const params = await context?.params;
   const parsedExamId = examinationIdSchema.safeParse(params?.id);
@@ -142,6 +209,28 @@ export async function POST(request, context) {
 
   try {
     const dbPerformance = getDomainDb(auth.workerEnv, D1_BINDINGS.PERFORMANCE);
+    const roles = getEffectiveRoles(auth.session);
+    const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN');
+
+    if (!isAdmin) {
+      const exam = await getExaminationByIdService(dbPerformance, parsedExamId.data);
+      const dbAcademics = auth.workerEnv?.[D1_BINDINGS.ACADEMICS] ?? null;
+      const permissionError = await assertClassTeacherCanManageClass(auth.session, {
+        dbAcademics,
+        academicSessionId: exam.academicSessionId,
+        classId: parsed.data.classId,
+        requestId,
+      });
+      if (permissionError) return permissionError;
+      if (exam.classId !== null && exam.classId !== parsed.data.classId) {
+        return jsonError(
+          'FORBIDDEN',
+          'You cannot add exam papers for a different class on this class-owned examination.',
+          { status: 403, requestId }
+        );
+      }
+    }
+
     const created = await createExamSubjectService(
       dbPerformance,
       auth.workerEnv,

@@ -22,11 +22,13 @@ function mapExaminationRow(row) {
   return {
     id: row.id,
     academicSessionId: row.academic_session_id,
+    classId: row.class_id ?? null,
     name: row.name,
     examType: row.exam_type,
     startDate: row.start_date,
     endDate: row.end_date,
     isPublished: row.is_published === 1,
+    createdByUserId: row.created_by_user_id ?? null,
     createdAt: row.created_at,
   };
 }
@@ -102,7 +104,7 @@ function mapGradingScaleRow(row) {
 export async function findExaminationById(dbPerformance, examinationId) {
   const row = await dbPerformance
     .prepare(
-      `SELECT id, academic_session_id, name, exam_type, start_date, end_date, is_published, created_at
+      `SELECT id, academic_session_id, class_id, name, exam_type, start_date, end_date, is_published, created_by_user_id, created_at
        FROM examinations
        WHERE id = ?
        LIMIT 1`
@@ -114,16 +116,24 @@ export async function findExaminationById(dbPerformance, examinationId) {
 
 /**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {{ academicSessionId?: string, examType?: string, isPublished?: boolean, limit: number, offset: number }} filters
+ * @param {{
+ *   academicSessionId?: string,
+ *   classId?: string,
+ *   examType?: string,
+ *   isPublished?: boolean,
+ *   teacherScope?: {
+ *     activeSessionId: string | null,
+ *     classTeacherClassIds?: string[],
+ *     regularOnlyClassIds?: string[],
+ *   } | null,
+ *   limit: number,
+ *   offset: number,
+ * }} filters
  */
 export async function listExaminationsPaginated(dbPerformance, filters) {
   const where = [];
   const params = [];
 
-  if (filters.academicSessionId) {
-    where.push('academic_session_id = ?');
-    params.push(filters.academicSessionId);
-  }
   if (filters.examType) {
     where.push('exam_type = ?');
     params.push(filters.examType);
@@ -133,13 +143,190 @@ export async function listExaminationsPaginated(dbPerformance, filters) {
     params.push(filters.isPublished ? 1 : 0);
   }
 
+  const ts = filters.teacherScope ?? null;
+  if (ts) {
+    if (!ts.activeSessionId) {
+      return { total: 0, examinations: [] };
+    }
+    if (filters.academicSessionId && filters.academicSessionId !== ts.activeSessionId) {
+      return { total: 0, examinations: [] };
+    }
+
+    const ctIds = [...new Set((ts.classTeacherClassIds || []).filter(Boolean))];
+    const regIds = [...new Set((ts.regularOnlyClassIds || []).filter(Boolean))];
+
+    if (ctIds.length === 0 && regIds.length === 0) {
+      return { total: 0, examinations: [] };
+    }
+
+    where.push('academic_session_id = ?');
+    params.push(ts.activeSessionId);
+
+    if (filters.classId) {
+      if (ctIds.includes(filters.classId)) {
+        where.push('class_id = ?');
+        params.push(filters.classId);
+      } else if (regIds.includes(filters.classId)) {
+        where.push('is_published = 1');
+        where.push(
+          `(class_id = ? OR EXISTS (
+             SELECT 1 FROM exam_subjects es
+             WHERE es.examination_id = examinations.id
+               AND es.class_id = ?
+           ))`
+        );
+        params.push(filters.classId, filters.classId);
+      } else {
+        return { total: 0, examinations: [] };
+      }
+    } else if (ctIds.length > 0 && ctIds.length + 2 * regIds.length > 75) {
+      // Bounded multi-query fallback if a teacher holds an unusually large number of classes.
+      const baseClause = `WHERE ${where.join(' AND ')}`;
+      const statements = [
+        dbPerformance
+          .prepare(
+            `SELECT id, academic_session_id, class_id, name, exam_type, start_date, end_date, is_published, created_by_user_id, created_at
+             FROM examinations
+             ${baseClause} AND class_id IS NULL`
+          )
+          .bind(...params),
+      ];
+      for (const chunk of chunkArray(ctIds, 60)) {
+        statements.push(
+          dbPerformance
+            .prepare(
+              `SELECT id, academic_session_id, class_id, name, exam_type, start_date, end_date, is_published, created_by_user_id, created_at
+               FROM examinations
+               ${baseClause} AND class_id IN (${buildPlaceholders(chunk.length)})`
+            )
+            .bind(...params, ...chunk)
+        );
+      }
+      for (const chunk of chunkArray(regIds, 30)) {
+        const ph = buildPlaceholders(chunk.length);
+        statements.push(
+          dbPerformance
+            .prepare(
+              `SELECT id, academic_session_id, class_id, name, exam_type, start_date, end_date, is_published, created_by_user_id, created_at
+               FROM examinations
+               ${baseClause}
+                 AND is_published = 1
+                 AND (class_id IN (${ph}) OR EXISTS (
+                   SELECT 1 FROM exam_subjects es
+                   WHERE es.examination_id = examinations.id
+                     AND es.class_id IN (${ph})
+                 ))`
+            )
+            .bind(...params, ...chunk, ...chunk)
+        );
+      }
+      const seen = new Set();
+      const merged = [];
+      for (let i = 0; i < statements.length; i += 50) {
+        const batchResults = await dbPerformance.batch(statements.slice(i, i + 50));
+        for (const res of batchResults) {
+          for (const row of res.results || []) {
+            if (seen.has(row.id)) continue;
+            seen.add(row.id);
+            merged.push(mapExaminationRow(row));
+          }
+        }
+      }
+      merged.sort(
+        (a, b) =>
+          String(b.startDate).localeCompare(String(a.startDate)) ||
+          String(b.createdAt).localeCompare(String(a.createdAt))
+      );
+      return {
+        total: merged.length,
+        examinations: merged.slice(filters.offset, filters.offset + filters.limit),
+      };
+    } else if (ctIds.length > 0) {
+      const branches = [
+        `class_id IN (${buildPlaceholders(ctIds.length)})`,
+        'class_id IS NULL',
+      ];
+      params.push(...ctIds);
+      if (regIds.length > 0) {
+        const ph = buildPlaceholders(regIds.length);
+        branches.push(
+          `(is_published = 1 AND (class_id IN (${ph}) OR EXISTS (
+             SELECT 1 FROM exam_subjects es
+             WHERE es.examination_id = examinations.id
+               AND es.class_id IN (${ph})
+           )))`
+        );
+        params.push(...regIds, ...regIds);
+      }
+      where.push(`(${branches.join(' OR ')})`);
+    } else if (2 * regIds.length > 75) {
+      const baseClause = `WHERE ${where.join(' AND ')} AND is_published = 1`;
+      const statements = chunkArray(regIds, 30).map((chunk) => {
+        const ph = buildPlaceholders(chunk.length);
+        return dbPerformance
+          .prepare(
+            `SELECT id, academic_session_id, class_id, name, exam_type, start_date, end_date, is_published, created_by_user_id, created_at
+             FROM examinations
+             ${baseClause}
+               AND (class_id IN (${ph}) OR EXISTS (
+                 SELECT 1 FROM exam_subjects es
+                 WHERE es.examination_id = examinations.id
+                   AND es.class_id IN (${ph})
+               ))`
+          )
+          .bind(...params, ...chunk, ...chunk);
+      });
+      const seen = new Set();
+      const merged = [];
+      for (let i = 0; i < statements.length; i += 50) {
+        const batchResults = await dbPerformance.batch(statements.slice(i, i + 50));
+        for (const res of batchResults) {
+          for (const row of res.results || []) {
+            if (seen.has(row.id)) continue;
+            seen.add(row.id);
+            merged.push(mapExaminationRow(row));
+          }
+        }
+      }
+      merged.sort(
+        (a, b) =>
+          String(b.startDate).localeCompare(String(a.startDate)) ||
+          String(b.createdAt).localeCompare(String(a.createdAt))
+      );
+      return {
+        total: merged.length,
+        examinations: merged.slice(filters.offset, filters.offset + filters.limit),
+      };
+    } else {
+      const ph = buildPlaceholders(regIds.length);
+      where.push('is_published = 1');
+      where.push(
+        `(class_id IN (${ph}) OR EXISTS (
+           SELECT 1 FROM exam_subjects es
+           WHERE es.examination_id = examinations.id
+             AND es.class_id IN (${ph})
+         ))`
+      );
+      params.push(...regIds, ...regIds);
+    }
+  } else {
+    if (filters.academicSessionId) {
+      where.push('academic_session_id = ?');
+      params.push(filters.academicSessionId);
+    }
+    if (filters.classId) {
+      where.push('class_id = ?');
+      params.push(filters.classId);
+    }
+  }
+
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
 
   const [countRes, rowsRes] = await dbPerformance.batch([
     dbPerformance.prepare(`SELECT COUNT(*) AS total FROM examinations ${clause}`).bind(...params),
     dbPerformance
       .prepare(
-        `SELECT id, academic_session_id, name, exam_type, start_date, end_date, is_published, created_at
+        `SELECT id, academic_session_id, class_id, name, exam_type, start_date, end_date, is_published, created_by_user_id, created_at
          FROM examinations
          ${clause}
          ORDER BY start_date DESC, created_at DESC
@@ -183,7 +370,7 @@ export async function listExaminationsForSessions(
 
     const res = await dbPerformance
       .prepare(
-        `SELECT id, academic_session_id, name, exam_type, start_date, end_date, is_published, created_at
+        `SELECT id, academic_session_id, class_id, name, exam_type, start_date, end_date, is_published, created_by_user_id, created_at
          FROM examinations
          WHERE ${where.join(' AND ')}
          ORDER BY start_date DESC, created_at DESC`
@@ -201,23 +388,25 @@ export async function listExaminationsForSessions(
 
 /**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {{ id: string, academicSessionId: string, name: string, examType: string, startDate: string, endDate: string, isPublished: number, createdAt: string }} exam
+ * @param {{ id: string, academicSessionId: string, classId?: string | null, name: string, examType: string, startDate: string, endDate: string, isPublished: number, createdByUserId?: string | null, createdAt: string }} exam
  */
 export async function createExamination(dbPerformance, exam, auditStatement = null) {
   const stmt = dbPerformance
     .prepare(
       `INSERT INTO examinations (
-        id, academic_session_id, name, exam_type, start_date, end_date, is_published, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        id, academic_session_id, class_id, name, exam_type, start_date, end_date, is_published, created_by_user_id, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       exam.id,
       exam.academicSessionId,
+      exam.classId ?? null,
       exam.name,
       exam.examType,
       exam.startDate,
       exam.endDate,
       exam.isPublished,
+      exam.createdByUserId ?? null,
       exam.createdAt
     );
 
@@ -345,24 +534,104 @@ export async function listExamSubjectsForExaminations(dbPerformance, examination
 }
 
 /**
+ * Check whether an examination has at least one scheduled paper in any of `classIds`.
+ *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {{ examinationId?: string, classId?: string, subjectId?: string, limit: number, offset: number }} filters
+ * @param {string} examinationId
+ * @param {string[]} classIds
+ * @returns {Promise<boolean>}
+ */
+export async function hasExamSubjectsForClasses(dbPerformance, examinationId, classIds) {
+  const uniqueIds = [...new Set((classIds || []).filter(Boolean))];
+  if (!examinationId || uniqueIds.length === 0) {
+    return false;
+  }
+
+  for (const chunk of chunkArray(uniqueIds, MAX_IN_PARAMS)) {
+    const row = await dbPerformance
+      .prepare(
+        `SELECT 1 AS ok
+         FROM exam_subjects
+         WHERE examination_id = ?
+           AND class_id IN (${buildPlaceholders(chunk.length)})
+         LIMIT 1`
+      )
+      .bind(examinationId, ...chunk)
+      .first();
+    if (row?.ok === 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
+ * @param {{ examinationId?: string, classId?: string, classIds?: string[], subjectId?: string, limit: number, offset: number }} filters
  */
 export async function listExamSubjectsPaginated(dbPerformance, filters) {
-  const where = [];
-  const params = [];
+  const baseWhere = [];
+  const baseParams = [];
 
   if (filters.examinationId) {
-    where.push('examination_id = ?');
-    params.push(filters.examinationId);
+    baseWhere.push('examination_id = ?');
+    baseParams.push(filters.examinationId);
   }
   if (filters.classId) {
-    where.push('class_id = ?');
-    params.push(filters.classId);
+    baseWhere.push('class_id = ?');
+    baseParams.push(filters.classId);
   }
   if (filters.subjectId) {
-    where.push('subject_id = ?');
-    params.push(filters.subjectId);
+    baseWhere.push('subject_id = ?');
+    baseParams.push(filters.subjectId);
+  }
+
+  const classIds = Array.isArray(filters.classIds)
+    ? [...new Set(filters.classIds.filter(Boolean))]
+    : null;
+  if (classIds && classIds.length === 0) {
+    return { total: 0, examSubjects: [] };
+  }
+  if (filters.classId && classIds && !classIds.includes(filters.classId)) {
+    return { total: 0, examSubjects: [] };
+  }
+
+  if (!filters.classId && classIds && classIds.length > MAX_IN_PARAMS) {
+    const statements = chunkArray(classIds, MAX_IN_PARAMS).map((chunk) => {
+      const where = [`class_id IN (${buildPlaceholders(chunk.length)})`, ...baseWhere];
+      return dbPerformance
+        .prepare(
+          `SELECT id, examination_id, class_id, subject_id, exam_date, max_marks, passing_marks
+           FROM exam_subjects
+           WHERE ${where.join(' AND ')}`
+        )
+        .bind(...chunk, ...baseParams);
+    });
+    const merged = [];
+    for (let i = 0; i < statements.length; i += 50) {
+      const batchResults = await dbPerformance.batch(statements.slice(i, i + 50));
+      for (const res of batchResults) {
+        for (const row of res.results || []) {
+          merged.push(mapExamSubjectRow(row));
+        }
+      }
+    }
+    merged.sort(
+      (a, b) =>
+        String(a.examDate).localeCompare(String(b.examDate)) ||
+        String(a.id).localeCompare(String(b.id))
+    );
+    return {
+      total: merged.length,
+      examSubjects: merged.slice(filters.offset, filters.offset + filters.limit),
+    };
+  }
+
+  const where = [...baseWhere];
+  const params = [...baseParams];
+  if (!filters.classId && classIds) {
+    where.push(`class_id IN (${buildPlaceholders(classIds.length)})`);
+    params.push(...classIds);
   }
 
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
@@ -520,9 +789,95 @@ export async function findExamMarkBySubjectAndEnrollment(
 
 /**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {{ examSubjectId?: string, enrollmentId?: string, limit: number, offset: number }} filters
+ * @param {{
+ *   examSubjectId?: string,
+ *   enrollmentId?: string,
+ *   teacherScope?: { activeSessionId: string | null, classTeacherClassIds?: string[] } | null,
+ *   limit: number,
+ *   offset: number,
+ * }} filters
  */
 export async function listExamMarksPaginated(dbPerformance, filters) {
+  if (filters.teacherScope) {
+    const { activeSessionId, classTeacherClassIds } = filters.teacherScope;
+    const ctIds = [...new Set((classTeacherClassIds || []).filter(Boolean))];
+    if (!activeSessionId || ctIds.length === 0) {
+      return { total: 0, examMarks: [] };
+    }
+
+    const baseWhere = ['ex.academic_session_id = ?'];
+    const baseParams = [activeSessionId];
+    if (filters.examSubjectId) {
+      baseWhere.push('em.exam_subject_id = ?');
+      baseParams.push(filters.examSubjectId);
+    }
+    if (filters.enrollmentId) {
+      baseWhere.push('em.enrollment_id = ?');
+      baseParams.push(filters.enrollmentId);
+    }
+
+    if (ctIds.length > MAX_IN_PARAMS) {
+      const statements = chunkArray(ctIds, MAX_IN_PARAMS).map((chunk) =>
+        dbPerformance
+          .prepare(
+            `SELECT em.id, em.exam_subject_id, em.enrollment_id, em.marks_obtained, em.is_absent, em.remarks, em.entered_by_teacher_id, em.created_at
+             FROM exam_marks em
+             INNER JOIN exam_subjects es ON es.id = em.exam_subject_id
+             INNER JOIN examinations ex ON ex.id = es.examination_id
+             WHERE ${baseWhere.join(' AND ')}
+               AND es.class_id IN (${buildPlaceholders(chunk.length)})`
+          )
+          .bind(...baseParams, ...chunk)
+      );
+      const merged = [];
+      for (let i = 0; i < statements.length; i += 50) {
+        const batchResults = await dbPerformance.batch(statements.slice(i, i + 50));
+        for (const res of batchResults) {
+          for (const row of res.results || []) {
+            merged.push(mapExamMarkRow(row));
+          }
+        }
+      }
+      merged.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      return {
+        total: merged.length,
+        examMarks: merged.slice(filters.offset, filters.offset + filters.limit),
+      };
+    }
+
+    const where = [...baseWhere, `es.class_id IN (${buildPlaceholders(ctIds.length)})`];
+    const params = [...baseParams, ...ctIds];
+    const clause = `WHERE ${where.join(' AND ')}`;
+
+    const [countRes, rowsRes] = await dbPerformance.batch([
+      dbPerformance
+        .prepare(
+          `SELECT COUNT(*) AS total
+           FROM exam_marks em
+           INNER JOIN exam_subjects es ON es.id = em.exam_subject_id
+           INNER JOIN examinations ex ON ex.id = es.examination_id
+           ${clause}`
+        )
+        .bind(...params),
+      dbPerformance
+        .prepare(
+          `SELECT em.id, em.exam_subject_id, em.enrollment_id, em.marks_obtained, em.is_absent, em.remarks, em.entered_by_teacher_id, em.created_at
+           FROM exam_marks em
+           INNER JOIN exam_subjects es ON es.id = em.exam_subject_id
+           INNER JOIN examinations ex ON ex.id = es.examination_id
+           ${clause}
+           ORDER BY em.created_at DESC
+           LIMIT ? OFFSET ?`
+        )
+        .bind(...params, filters.limit, filters.offset),
+    ]);
+
+    return {
+      total: Number(countRes.results[0]?.total ?? 0),
+      examMarks: (rowsRes.results || []).map(mapExamMarkRow),
+    };
+  }
+
   const where = [];
   const params = [];
 
@@ -701,7 +1056,18 @@ export async function findPerformanceRecordById(dbPerformance, recordId) {
 
 /**
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {{ enrollmentId?: string, enrollmentIds?: string[], teacherProfileId?: string, subjectId?: string, category?: string, fromDate?: string, toDate?: string, limit: number, offset: number }} filters
+ * @param {{
+ *   enrollmentId?: string,
+ *   enrollmentIds?: string[],
+ *   teacherProfileId?: string,
+ *   includeOwnTeacherProfileId?: string,
+ *   subjectId?: string,
+ *   category?: string,
+ *   fromDate?: string,
+ *   toDate?: string,
+ *   limit: number,
+ *   offset: number,
+ * }} filters
  */
 export async function listPerformanceRecordsPaginated(dbPerformance, filters) {
   const baseWhere = [];
@@ -729,31 +1095,57 @@ export async function listPerformanceRecordsPaginated(dbPerformance, filters) {
   }
 
   const enrollmentIds = Array.isArray(filters.enrollmentIds) ? filters.enrollmentIds : null;
-  if (enrollmentIds && enrollmentIds.length === 0) {
+  const ownTeacherId =
+    !filters.teacherProfileId && filters.includeOwnTeacherProfileId
+      ? filters.includeOwnTeacherProfileId
+      : null;
+
+  if (enrollmentIds && enrollmentIds.length === 0 && !ownTeacherId) {
     return { total: 0, records: [] };
   }
 
-  if (filters.enrollmentId && enrollmentIds && !enrollmentIds.includes(filters.enrollmentId)) {
+  if (
+    filters.enrollmentId &&
+    enrollmentIds &&
+    !enrollmentIds.includes(filters.enrollmentId) &&
+    !ownTeacherId
+  ) {
     return { total: 0, records: [] };
   }
 
   if (!filters.enrollmentId && enrollmentIds && enrollmentIds.length > MAX_IN_PARAMS) {
     const chunks = chunkArray(enrollmentIds, MAX_IN_PARAMS);
-    const merged = [];
-    for (let i = 0; i < chunks.length; i += 50) {
-      const statements = chunks.slice(i, i + 50).map((chunk) => {
-        const where = [`enrollment_id IN (${buildPlaceholders(chunk.length)})`, ...baseWhere];
-        return dbPerformance
+    const allStatements = chunks.map((chunk) => {
+      const where = [`enrollment_id IN (${buildPlaceholders(chunk.length)})`, ...baseWhere];
+      return dbPerformance
+        .prepare(
+          `SELECT id, enrollment_id, teacher_profile_id, subject_id, evaluation_date, category, marks_obtained, max_marks, remarks, created_at
+           FROM performance_records
+           WHERE ${where.join(' AND ')}`
+        )
+        .bind(...chunk, ...baseParams);
+    });
+    if (ownTeacherId) {
+      const where = ['teacher_profile_id = ?', ...baseWhere];
+      allStatements.push(
+        dbPerformance
           .prepare(
             `SELECT id, enrollment_id, teacher_profile_id, subject_id, evaluation_date, category, marks_obtained, max_marks, remarks, created_at
              FROM performance_records
              WHERE ${where.join(' AND ')}`
           )
-          .bind(...chunk, ...baseParams);
-      });
-      const batchResults = await dbPerformance.batch(statements);
+          .bind(ownTeacherId, ...baseParams)
+      );
+    }
+
+    const seen = new Set();
+    const merged = [];
+    for (let i = 0; i < allStatements.length; i += 50) {
+      const batchResults = await dbPerformance.batch(allStatements.slice(i, i + 50));
       for (const res of batchResults) {
         for (const row of res.results || []) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
           merged.push(mapPerformanceRecordRow(row));
         }
       }
@@ -777,16 +1169,35 @@ export async function listPerformanceRecordsPaginated(dbPerformance, filters) {
     params.push(filters.enrollmentId);
   }
   if (enrollmentIds) {
-    const scopedIds =
-      enrollmentIds.length <= MAX_IN_PARAMS
-        ? enrollmentIds
-        : chunkArray(enrollmentIds, MAX_IN_PARAMS).find((c) => c.includes(filters.enrollmentId)) ||
-          [];
-    if (scopedIds.length === 0) {
-      return { total: 0, records: [] };
+    if (enrollmentIds.length === 0) {
+      // Only reached when ownTeacherId is set.
+      where.push('teacher_profile_id = ?');
+      params.push(ownTeacherId);
+    } else if (ownTeacherId) {
+      if (filters.enrollmentId && !enrollmentIds.includes(filters.enrollmentId)) {
+        where.push('teacher_profile_id = ?');
+        params.push(ownTeacherId);
+      } else {
+        where.push(
+          `(enrollment_id IN (${buildPlaceholders(enrollmentIds.length)}) OR teacher_profile_id = ?)`
+        );
+        params.push(...enrollmentIds, ownTeacherId);
+      }
+    } else {
+      const scopedIds =
+        enrollmentIds.length <= MAX_IN_PARAMS
+          ? enrollmentIds
+          : chunkArray(enrollmentIds, MAX_IN_PARAMS).find((c) => c.includes(filters.enrollmentId)) ||
+            [];
+      if (scopedIds.length === 0) {
+        return { total: 0, records: [] };
+      }
+      where.push(`enrollment_id IN (${buildPlaceholders(scopedIds.length)})`);
+      params.push(...scopedIds);
     }
-    where.push(`enrollment_id IN (${buildPlaceholders(scopedIds.length)})`);
-    params.push(...scopedIds);
+  } else if (ownTeacherId) {
+    where.push('teacher_profile_id = ?');
+    params.push(ownTeacherId);
   }
 
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';

@@ -78,6 +78,37 @@ async function purgeIdentityRetention(env, cutoffIso, otpRateLimitCutoffIso) {
   await purgeExpiredOtpRateLimits(dbIdentity, otpRateLimitCutoffIso);
 }
 
+async function purgeAdmissionQueryRateLimits(env, cutoffIso) {
+  if (!env?.[D1_BINDINGS.STUDENTS]) {
+    return;
+  }
+
+  try {
+    const dbStudents = getDomainDb(env, D1_BINDINGS.STUDENTS);
+    await dbStudents
+      .prepare(
+        `DELETE FROM admission_query_rate_limits
+         WHERE id IN (
+           SELECT id FROM admission_query_rate_limits
+           WHERE created_at < ?
+           LIMIT ?
+         )`
+      )
+      .bind(cutoffIso, RETENTION_DELETE_LIMIT)
+      .run();
+  } catch (err) {
+    if (typeof err?.message === 'string' && err.message.includes('no such table')) {
+      return;
+    }
+    console.error(
+      JSON.stringify({
+        event: 'ADMISSION_QUERY_RATE_LIMIT_PURGE_FAILED',
+        message: String(err?.message || 'Admission query rate-limit purge failed').slice(0, 200),
+      })
+    );
+  }
+}
+
 export default {
   ...vinextHandler,
 
@@ -116,6 +147,8 @@ export default {
         })
       );
     }
+
+    await purgeAdmissionQueryRateLimits(env, otpRateLimitCutoffIso);
 
     if (reconcileFailed) {
       throw new Error('Audit reconciliation did not complete.');

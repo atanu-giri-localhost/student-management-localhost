@@ -16,7 +16,7 @@
 | Direct `env.DB` D1 Bindings & Wrangler SQL Migrations (No ORM) | `[x] Signed Off` | Supersedes historical Phase 0 Drizzle note; `migrations/0001_initial_schema.sql` (36 tables) + `seeds/seed.sql` proven locally. |
 | Atomic Financial `env.DB.batch([...])` Rollback Proof | `[x] Signed Off` | Verified by `tests/integration/d1-batch.test.js` (`PRAGMA foreign_keys = 1`, rollback on constraint failure). |
 | Expected Volumes & WhatsApp Feasibility (`OD-02`, `OD-13`, `OD-14`) | `[x] Provisional` | Pilot sizing & Workers Paid baseline adopted provisionally; live WhatsApp credentials to be supplied by user in Phase 2. |
-| Business Rules (`OD-01`–`OD-15`, `SUB-TT-01`, `SUB-EX-01`) | `[x] Provisional` | Proposed pilot defaults approved for MVP coding; subject to formal review before production launch. |
+| Business Rules (`OD-01`–`OD-15`, `SUB-TT-01`, `SUB-EX-01`) | `[x] Provisional` | Proposed pilot defaults approved for MVP coding; `SUB-EX-01` updated to approved class-teacher exam control rule; remaining items subject to formal review before production launch. |
 
 ---
 
@@ -47,7 +47,7 @@
 | Ref | Operational Question | Status | Blocking Phase | Schema Support Already in `0001_initial_schema.sql` | Approved Provisional Pilot Rule |
 | :--- | :--- | :---: | :--- | :--- | :--- |
 | **SUB-TT-01** | **Timetable Room Allocation & Conflict Severity** ([PRD v1.2 §7](../Student_Management_System_Phase_0_Architecture_Pack/phase0/docs/PRD_v1.2.md)) | `PROVISIONAL` | Phase 7 | `rooms` + `timetable_slots.room_id` (`idx_timetable_slots_room_slot` non-unique); class & teacher overlaps are hard `UNIQUE` constraints | Enforce hard `409 Conflict` blocking for class and teacher time overlaps via DB `UNIQUE` constraints; treat room overlaps as non-blocking warnings unless strict room blocking is requested later; defer ad-hoc teacher substitution workflow to post-pilot. |
-| **SUB-EX-01** | **Exam Marks Assignment Authority** ([PRD v1.1 §18](../Student_Management_System_PRD_v1_1.md)) | `PROVISIONAL` | Phase 4, Phase 6 | `teacher_assignments` + `exam_subjects` + `exam_marks` | Any teacher holding an active `REGULAR_TEACHER` or `CLASS_TEACHER` assignment for `(academic_session_id, class_id, subject_id)` may enter marks for that `exam_subject` until the exam is marked `is_published = 1`. |
+| **SUB-EX-01** | **Exam Marks Assignment Authority** ([PRD v1.1 §18](../Student_Management_System_PRD_v1_1.md)) | `APPROVED` | Phase 4, Phase 6 | `teacher_assignments` + `examinations` (`class_id`, `created_by_user_id`) + `exam_subjects` + `exam_marks` | `CLASS_TEACHER` controls exams (create/update/publish, subject setup, and exam marks entry) strictly for their assigned class(es) in the active academic session; `REGULAR_TEACHER` enters daily performance marks/remarks only and has read-only access to published exam schedules (`is_published = 1`) for their assigned class(es). `grading_scales` remain Admin-write / `CLASS_TEACHER`-read; external `school_results` are Admin-write with read-only access for assigned teachers, linked parents, and own student. |
 
 ---
 

@@ -8,11 +8,13 @@ import { formatEnumLabel } from '@/components/finance/finance-helpers';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { LatestNoticesCard } from '@/components/notices/latest-notices-card';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
   ArrowRightIcon,
   CalendarIcon,
+  InboxIcon,
   PlusIcon,
   UsersIcon,
   WalletIcon,
@@ -618,6 +620,12 @@ export default function AdminDashboardPage() {
                 <span>Admins</span>
               </Link>
             ) : null}
+            {isSuperAdmin ? (
+              <Link href="/admin/admission-queries" className={SECONDARY_ACTION_CLASS}>
+                <InboxIcon className="h-4 w-4" />
+                <span>Admission Query</span>
+              </Link>
+            ) : null}
           </nav>
 
           {activeStudents.errorMsg ? (
@@ -704,6 +712,13 @@ export default function AdminDashboardPage() {
               </div>
             </section>
           )}
+
+          <section aria-label="Latest notices">
+            <LatestNoticesCard
+              viewAllHref="/admin/notices"
+              queryParams={{ status: 'PUBLISHED', includeExpired: 'false' }}
+            />
+          </section>
 
           <footer className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-4 text-sm text-fk-muted">
             <span className="text-xs font-semibold uppercase tracking-wider text-fk-muted">

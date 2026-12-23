@@ -5,7 +5,22 @@ import {
   hasActiveTeacherClassAssignment,
   hasActiveTeacherClassSubjectAssignment,
   hasAnyActiveTeacherClassAssignment,
+  listActiveTeacherClassIds as listActiveTeacherClassIdsQuery,
 } from '@/modules/teachers/teachers.repository';
+
+/**
+ * Resolve effective roles respecting single-portal `session.activeRole` when set.
+ * Defined locally to avoid circular dependencies with domain permission modules.
+ *
+ * @param {{ activeRole?: string | null, roles?: string[] } | null | undefined} session
+ * @returns {string[]}
+ */
+function getEffectiveRoles(session) {
+  if (session?.activeRole) {
+    return [session.activeRole];
+  }
+  return Array.isArray(session?.roles) ? session.roles : [];
+}
 
 /**
  * Restrict teacher profile and assignment management to `SUPER_ADMIN` and `COACHING_ADMIN`.
@@ -69,11 +84,39 @@ export async function getTeacherAssignmentsForSession(
 }
 
 /**
+ * List distinct active-session `class_id` values assigned to an `ACTIVE` teacher.
+ *
+ * @param {{
+ *   dbAcademics: import('@cloudflare/workers-types').D1Database | null | undefined,
+ *   teacherProfileId: string | null | undefined,
+ *   academicSessionId: string | null | undefined,
+ *   category?: 'CLASS_TEACHER' | 'REGULAR_TEACHER' | null,
+ * }} params
+ * @returns {Promise<string[]>}
+ */
+export async function listActiveTeacherClassIds({
+  dbAcademics,
+  teacherProfileId,
+  academicSessionId,
+  category = null,
+}) {
+  if (!dbAcademics || !teacherProfileId || !academicSessionId) {
+    return [];
+  }
+  return await listActiveTeacherClassIdsQuery(
+    dbAcademics,
+    teacherProfileId,
+    academicSessionId,
+    category
+  );
+}
+
+/**
  * Verify that an admin or an `ACTIVE` teacher is assigned to `(academicSessionId, classId)`.
  * Returns `null` when authorized or a `403 FORBIDDEN` Response otherwise.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {{ roles: string[], profiles?: { teacherProfileId?: string | null } }} session
+ * @param {{ activeRole?: string | null, roles: string[], profiles?: { teacherProfileId?: string | null } }} session
  * @param {{ academicSessionId: string, classId: string }} scope
  * @param {string} [requestId]
  * @returns {Promise<Response | null>}
@@ -84,7 +127,7 @@ export async function assertTeacherAssignedToClass(
   { academicSessionId, classId },
   requestId
 ) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;
@@ -110,10 +153,10 @@ export async function assertTeacherAssignedToClass(
 
 /**
  * Verify that an admin or an `ACTIVE` `CLASS_TEACHER` is assigned to `(academicSessionId, classId)`.
- * Used exclusively by Daily Attendance writes. Returns `null` when authorized or `403 FORBIDDEN`.
+ * Returns `null` when authorized or `403 FORBIDDEN`.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {{ roles: string[], profiles?: { teacherProfileId?: string | null } }} session
+ * @param {{ activeRole?: string | null, roles: string[], profiles?: { teacherProfileId?: string | null } }} session
  * @param {{ academicSessionId: string, classId: string }} scope
  * @param {string} [requestId]
  * @returns {Promise<Response | null>}
@@ -124,7 +167,7 @@ export async function assertClassTeacherAssignedToClass(
   { academicSessionId, classId },
   requestId
 ) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;
@@ -153,7 +196,7 @@ export async function assertClassTeacherAssignedToClass(
  * Returns `null` when authorized or a `403 FORBIDDEN` Response otherwise.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbAcademics
- * @param {{ roles: string[], profiles?: { teacherProfileId?: string | null } }} session
+ * @param {{ activeRole?: string | null, roles: string[], profiles?: { teacherProfileId?: string | null } }} session
  * @param {{ academicSessionId: string, classId: string, subjectId: string }} scope
  * @param {string} [requestId]
  * @returns {Promise<Response | null>}
@@ -164,7 +207,7 @@ export async function assertTeacherAssignedToClassSubject(
   { academicSessionId, classId, subjectId },
   requestId
 ) {
-  const roles = Array.isArray(session?.roles) ? session.roles : [];
+  const roles = getEffectiveRoles(session);
 
   if (roles.includes('SUPER_ADMIN') || roles.includes('COACHING_ADMIN')) {
     return null;

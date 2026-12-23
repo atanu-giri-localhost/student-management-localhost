@@ -32,6 +32,7 @@ const optionalBooleanQuerySchema = z
 
 export const listExaminationsQuerySchema = paginationSchema.extend({
   academicSessionId: uuidSchema.optional(),
+  classId: uuidSchema.optional(),
   examType: z.enum(EXAM_TYPES).optional(),
   isPublished: optionalBooleanQuerySchema,
 });
@@ -39,6 +40,7 @@ export const listExaminationsQuerySchema = paginationSchema.extend({
 export const createExaminationSchema = z
   .object({
     academicSessionId: uuidSchema,
+    classId: uuidSchema.nullable().optional(),
     name: nonEmptyTrimmedString(150, 'Examination name'),
     examType: z.enum(EXAM_TYPES),
     startDate: isoDateSchema,

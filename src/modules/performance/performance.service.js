@@ -17,6 +17,7 @@ import {
   findGradingScaleById,
   findMaxRecordedMarksForExamSubject,
   findPerformanceRecordById,
+  hasExamSubjectsForClasses,
   listActiveGradingScalesForSession,
   listActiveGradingScalesForSessions,
   listExaminationsForSessions,
@@ -63,7 +64,7 @@ function isUniqueConstraintError(error) {
   return error instanceof Error && error.message.includes('UNIQUE constraint failed');
 }
 
-function roundPercentage(numerator, denominator) {
+export function roundPercentage(numerator, denominator) {
   if (!denominator || denominator <= 0) {
     return null;
   }
@@ -176,6 +177,23 @@ async function assertAcademicSessionIsActive(workerEnv, academicSessionId) {
   return row;
 }
 
+async function assertClassExists(workerEnv, classId) {
+  const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
+  const row = await dbAcademics
+    .prepare('SELECT id FROM classes WHERE id = ? LIMIT 1')
+    .bind(classId)
+    .first();
+
+  if (!row) {
+    throw new PerformanceServiceError(
+      'VALIDATION_ERROR',
+      'Referenced class does not exist.',
+      400
+    );
+  }
+  return row;
+}
+
 async function assertClassSubjectExists(workerEnv, { academicSessionId, classId, subjectId }) {
   const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
   const row = await dbAcademics
@@ -263,13 +281,27 @@ async function assertTeacherProfileActive(workerEnv, teacherProfileId) {
  * List examinations with bounded pagination.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {{ page: number, pageSize: number, academicSessionId?: string, examType?: string, isPublished?: boolean }} query
+ * @param {{
+ *   page: number,
+ *   pageSize: number,
+ *   academicSessionId?: string,
+ *   classId?: string,
+ *   examType?: string,
+ *   isPublished?: boolean,
+ *   teacherScope?: {
+ *     activeSessionId: string | null,
+ *     classTeacherClassIds?: string[],
+ *     regularOnlyClassIds?: string[],
+ *   } | null,
+ * }} query
  */
 export async function listExaminationsService(dbPerformance, query) {
   return await listExaminationsPaginated(dbPerformance, {
     academicSessionId: query.academicSessionId,
+    classId: query.classId,
     examType: query.examType,
     isPublished: query.isPublished,
+    teacherScope: query.teacherScope ?? null,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
@@ -290,12 +322,24 @@ export async function getExaminationByIdService(dbPerformance, examinationId) {
 }
 
 /**
- * Create an examination after validating `academicSessionId` in `DB_ACADEMICS`.
+ * Check whether an examination has scheduled papers for any of `classIds`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
+ * @param {string} examinationId
+ * @param {string[]} classIds
+ * @returns {Promise<boolean>}
+ */
+export async function hasExamSubjectsForClassesService(dbPerformance, examinationId, classIds) {
+  return await hasExamSubjectsForClasses(dbPerformance, examinationId, classIds);
+}
+
+/**
+ * Create an examination after validating `academicSessionId` (and optional `classId`) in `DB_ACADEMICS`.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} _actorSession
- * @param {{ academicSessionId: string, name: string, examType: string, startDate: string, endDate: string, isPublished?: boolean }} input
+ * @param {{ userId: string, activeRole?: string | null, roles?: string[] }} actorSession
+ * @param {{ academicSessionId: string, classId?: string | null, name: string, examType: string, startDate: string, endDate: string, isPublished?: boolean }} input
  */
 export async function createExaminationService(
   dbPerformance,
@@ -304,20 +348,40 @@ export async function createExaminationService(
   input,
   meta = {}
 ) {
-  await assertAcademicSessionExists(workerEnv, input.academicSessionId);
+  const isAdmin = isAdminSession(actorSession);
+  if (isAdmin) {
+    await assertAcademicSessionExists(workerEnv, input.academicSessionId);
+  } else {
+    if (!input.classId) {
+      throw new PerformanceServiceError(
+        'VALIDATION_ERROR',
+        'Class teachers must specify classId when creating an examination.',
+        400
+      );
+    }
+    await assertAcademicSessionIsActive(workerEnv, input.academicSessionId);
+  }
+
+  const classId = input.classId ?? null;
+  if (classId) {
+    await assertClassExists(workerEnv, classId);
+  }
 
   const id = crypto.randomUUID();
   const createdAt = nowIso();
+  const createdByUserId = actorSession?.userId ?? null;
   const auditStatement = createAuditOutboxStatement(dbPerformance, {
-    actorUserId: actorSession?.userId ?? null,
+    actorUserId: createdByUserId,
     action: 'CREATE',
     entityType: 'EXAMINATION',
     entityId: id,
     newValues: {
       academicSessionId: input.academicSessionId,
+      classId,
       name: input.name,
       examType: input.examType,
       isPublished: Boolean(input.isPublished),
+      createdByUserId,
     },
     ipAddress: extractAuditIp(meta),
     requestId: meta?.requestId ?? null,
@@ -329,11 +393,13 @@ export async function createExaminationService(
     {
       id,
       academicSessionId: input.academicSessionId,
+      classId,
       name: input.name,
       examType: input.examType,
       startDate: input.startDate,
       endDate: input.endDate,
       isPublished: input.isPublished ? 1 : 0,
+      createdByUserId,
       createdAt,
     },
     auditStatement
@@ -343,18 +409,18 @@ export async function createExaminationService(
 }
 
 /**
- * Update an examination (including `isPublished` toggle).
+ * Update an examination (including `isPublished` toggle). `classId` is immutable after creation.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {Record<string, unknown>} _workerEnv
- * @param {{ userId: string }} actorSession
+ * @param {Record<string, unknown>} workerEnv
+ * @param {{ userId: string, activeRole?: string | null, roles?: string[] }} actorSession
  * @param {string} examinationId
  * @param {Record<string, unknown>} input
  * @param {{ clientIp?: string | null, ipAddress?: string | null, requestId?: string | null }} [meta]
  */
 export async function updateExaminationService(
   dbPerformance,
-  _workerEnv,
+  workerEnv,
   actorSession,
   examinationId,
   input,
@@ -363,6 +429,17 @@ export async function updateExaminationService(
   const existing = await findExaminationById(dbPerformance, examinationId);
   if (!existing) {
     throw new PerformanceServiceError('NOT_FOUND', 'Examination not found.', 404);
+  }
+
+  if (!isAdminSession(actorSession)) {
+    if (!existing.classId) {
+      throw new PerformanceServiceError(
+        'FORBIDDEN',
+        'Class teachers cannot modify session-wide examinations.',
+        403
+      );
+    }
+    await assertAcademicSessionIsActive(workerEnv, existing.academicSessionId);
   }
 
   const nextStart = input.startDate ?? existing.startDate;
@@ -405,12 +482,13 @@ export async function updateExaminationService(
  * List exam subjects with bounded pagination.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {{ page: number, pageSize: number, examinationId?: string, classId?: string, subjectId?: string }} query
+ * @param {{ page: number, pageSize: number, examinationId?: string, classId?: string, classIds?: string[], subjectId?: string }} query
  */
 export async function listExamSubjectsService(dbPerformance, query) {
   return await listExamSubjectsPaginated(dbPerformance, {
     examinationId: query.examinationId,
     classId: query.classId,
+    classIds: query.classIds,
     subjectId: query.subjectId,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
@@ -436,7 +514,7 @@ export async function getExamSubjectByIdService(dbPerformance, examSubjectId) {
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
  * @param {Record<string, unknown>} workerEnv
- * @param {{ userId: string }} _actorSession
+ * @param {{ userId: string, activeRole?: string | null, roles?: string[] }} actorSession
  * @param {{ examinationId: string, classId: string, subjectId: string, examDate: string, maxMarks: number, passingMarks: number }} input
  */
 export async function createExamSubjectService(
@@ -449,6 +527,25 @@ export async function createExamSubjectService(
   const examination = await findExaminationById(dbPerformance, input.examinationId);
   if (!examination) {
     throw new PerformanceServiceError('NOT_FOUND', 'Referenced examination not found.', 404);
+  }
+
+  if (examination.classId && examination.classId !== input.classId) {
+    throw new PerformanceServiceError(
+      'VALIDATION_ERROR',
+      'Exam subject classId must match the class-owned examination.',
+      400
+    );
+  }
+
+  if (!isAdminSession(actorSession)) {
+    await assertAcademicSessionIsActive(workerEnv, examination.academicSessionId);
+    if (examination.isPublished && !examination.classId) {
+      throw new PerformanceServiceError(
+        'CONFLICT',
+        'Exam subjects cannot be modified once a session-wide examination has been published.',
+        409
+      );
+    }
   }
 
   await assertClassSubjectExists(workerEnv, {
@@ -511,7 +608,7 @@ export async function createExamSubjectService(
  */
 export async function updateExamSubjectService(
   dbPerformance,
-  _workerEnv,
+  workerEnv,
   actorSession,
   examSubjectId,
   input,
@@ -523,12 +620,15 @@ export async function updateExamSubjectService(
   }
 
   const examination = await findExaminationById(dbPerformance, existing.examinationId);
-  if (examination?.isPublished && !isAdminSession(actorSession)) {
-    throw new PerformanceServiceError(
-      'CONFLICT',
-      'Exam subjects cannot be modified once the examination has been published.',
-      409
-    );
+  if (!isAdminSession(actorSession) && examination) {
+    await assertAcademicSessionIsActive(workerEnv, examination.academicSessionId);
+    if (examination.isPublished && !examination.classId) {
+      throw new PerformanceServiceError(
+        'CONFLICT',
+        'Exam subjects cannot be modified once a session-wide examination has been published.',
+        409
+      );
+    }
   }
 
   const nextMax = input.maxMarks ?? existing.maxMarks;
@@ -580,12 +680,19 @@ export async function updateExamSubjectService(
  * List exam marks with bounded pagination.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbPerformance
- * @param {{ page: number, pageSize: number, examSubjectId?: string, enrollmentId?: string }} query
+ * @param {{
+ *   page: number,
+ *   pageSize: number,
+ *   examSubjectId?: string,
+ *   enrollmentId?: string,
+ *   teacherScope?: { activeSessionId: string | null, classTeacherClassIds?: string[] } | null,
+ * }} query
  */
 export async function listExamMarksService(dbPerformance, query) {
   return await listExamMarksPaginated(dbPerformance, {
     examSubjectId: query.examSubjectId,
     enrollmentId: query.enrollmentId,
+    teacherScope: query.teacherScope ?? null,
     limit: query.pageSize,
     offset: (query.page - 1) * query.pageSize,
   });
@@ -1143,8 +1250,8 @@ export async function updateGradingScaleService(
  * @param {{ page: number, pageSize: number, enrollmentId?: string, studentId?: string, teacherProfileId?: string, subjectId?: string, category?: string, fromDate?: string, toDate?: string }} query
  */
 export async function listPerformanceRecordsService(dbPerformance, workerEnv, query) {
-  let enrollmentIds;
-  if (query.studentId) {
+  let enrollmentIds = Array.isArray(query.enrollmentIds) ? query.enrollmentIds : undefined;
+  if (enrollmentIds === undefined && query.studentId) {
     const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
     const res = query.academicSessionId
       ? await dbStudents
@@ -1172,7 +1279,7 @@ export async function listPerformanceRecordsService(dbPerformance, workerEnv, qu
     if (query.enrollmentId && !enrollmentIds.includes(query.enrollmentId)) {
       return { total: 0, records: [] };
     }
-  } else if (query.academicSessionId) {
+  } else if (enrollmentIds === undefined && query.academicSessionId) {
     const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
     if (query.enrollmentId) {
       const enr = await dbStudents
@@ -1209,6 +1316,7 @@ export async function listPerformanceRecordsService(dbPerformance, workerEnv, qu
     enrollmentId: query.enrollmentId,
     enrollmentIds,
     teacherProfileId: query.teacherProfileId,
+    includeOwnTeacherProfileId: query.includeOwnTeacherProfileId,
     subjectId: query.subjectId,
     category: query.category,
     fromDate: query.fromDate,
@@ -1351,6 +1459,12 @@ export async function createPerformanceRecordService(
       'Performance records can only be created for an ACTIVE enrollment.',
       400
     );
+  }
+
+  if (isAdminSession(actorSession)) {
+    await assertAcademicSessionExists(workerEnv, enrollment.academic_session_id);
+  } else {
+    await assertAcademicSessionIsActive(workerEnv, enrollment.academic_session_id);
   }
 
   if (input.subjectId) {
@@ -1669,29 +1783,59 @@ export async function getStudentExamResultsService(
   dbPerformance,
   workerEnv,
   actorSession,
-  { studentId, academicSessionId, examinationId }
+  { studentId, academicSessionId, examinationId, teacherScope = null }
 ) {
-  const canViewUnpublished = isAdminSession(actorSession);
+  const isAdmin = isAdminSession(actorSession);
+  const canViewUnpublished = isAdmin || Boolean(teacherScope?.classTeacherClassIds?.length);
 
   const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
-  const enrollmentWhere = ['student_id = ?'];
-  const enrollmentParams = [studentId];
-  if (academicSessionId) {
-    enrollmentWhere.push('academic_session_id = ?');
-    enrollmentParams.push(academicSessionId);
+  let enrollments = [];
+
+  if (!isAdmin && teacherScope) {
+    const ctIds = [...new Set((teacherScope.classTeacherClassIds || []).filter(Boolean))];
+    if (!teacherScope.activeSessionId || ctIds.length === 0) {
+      return { studentId, results: [] };
+    }
+    if (academicSessionId && academicSessionId !== teacherScope.activeSessionId) {
+      return { studentId, results: [] };
+    }
+    for (let i = 0; i < ctIds.length; i += MAX_IN_BIND_PARAMS) {
+      const chunk = ctIds.slice(i, i + MAX_IN_BIND_PARAMS);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const res = await dbStudents
+        .prepare(
+          `SELECT id, student_id, academic_session_id, class_id, roll_number, enrollment_status
+           FROM enrollments
+           WHERE student_id = ?
+             AND academic_session_id = ?
+             AND enrollment_status = 'ACTIVE'
+             AND class_id IN (${placeholders})
+           ORDER BY start_date DESC`
+        )
+        .bind(studentId, teacherScope.activeSessionId, ...chunk)
+        .all();
+      enrollments.push(...(res.results || []));
+    }
+  } else {
+    const enrollmentWhere = ['student_id = ?'];
+    const enrollmentParams = [studentId];
+    if (academicSessionId) {
+      enrollmentWhere.push('academic_session_id = ?');
+      enrollmentParams.push(academicSessionId);
+    }
+
+    const enrollmentsRes = await dbStudents
+      .prepare(
+        `SELECT id, student_id, academic_session_id, class_id, roll_number, enrollment_status
+         FROM enrollments
+         WHERE ${enrollmentWhere.join(' AND ')}
+         ORDER BY start_date DESC`
+      )
+      .bind(...enrollmentParams)
+      .all();
+    enrollments = enrollmentsRes.results || [];
   }
 
-  const enrollmentsRes = await dbStudents
-    .prepare(
-      `SELECT id, student_id, academic_session_id, class_id, roll_number, enrollment_status
-       FROM enrollments
-       WHERE ${enrollmentWhere.join(' AND ')}
-       ORDER BY start_date DESC`
-    )
-    .bind(...enrollmentParams)
-    .all();
-
-  const enrollments = enrollmentsRes.results || [];
   if (enrollments.length === 0) {
     return { studentId, results: [] };
   }
@@ -1702,11 +1846,19 @@ export async function getStudentExamResultsService(
   }
 
   const sessionIds = [...enrollmentBySessionId.keys()];
-  const examinations = await listExaminationsForSessions(dbPerformance, {
+  let examinations = await listExaminationsForSessions(dbPerformance, {
     academicSessionIds: sessionIds,
     publishedOnly: !canViewUnpublished,
     examinationId,
   });
+
+  if (!isAdmin && teacherScope) {
+    examinations = examinations.filter((exam) => {
+      const enrollment = enrollmentBySessionId.get(exam.academicSessionId);
+      if (!enrollment) return false;
+      return exam.isPublished || exam.classId === null || exam.classId === enrollment.class_id;
+    });
+  }
 
   if (examinationId && examinations.length === 0) {
     throw new PerformanceServiceError('NOT_FOUND', 'Examination results not found.', 404);
@@ -1750,11 +1902,14 @@ export async function getStudentExamResultsService(
     const totalSubjectsInExam = (subjectsByExamId.get(exam.id) || []).length;
 
     // Skip exams with 0 scheduled subjects for the student's class when published,
-    // when viewed by non-admin callers, or when scheduled for other classes only
-    // (preserving admin draft exam visibility when an unpublished exam has no subjects yet).
+    // when viewed by non-admin callers, when scheduled for other classes only,
+    // or for unpublished session-wide exams viewed by a class teacher.
     if (
       examSubjects.length === 0 &&
-      (!canViewUnpublished || exam.isPublished || totalSubjectsInExam > 0)
+      (!canViewUnpublished ||
+        exam.isPublished ||
+        totalSubjectsInExam > 0 ||
+        (!isAdmin && teacherScope && exam.classId === null))
     ) {
       continue;
     }
