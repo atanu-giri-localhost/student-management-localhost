@@ -318,7 +318,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
   });
 
   it('supports exam marks validation, duplicate 409, enrollment validation, update, and published-exam lock with admin audit', async () => {
-    // Create an unpublished exam + Math 10 subject so teacher Vikram can enter marks before publication
+    // Create an unpublished exam + Math 10 subject so Class 10 CLASS_TEACHER Priya can enter marks before publication
     const draftExamRes = await createExaminationRoute(
       makeRequest('http://localhost:3000/api/v1/examinations', {
         method: 'POST',
@@ -357,7 +357,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     const overMaxRes = await createExamMarkRoute(
       makeRequest('http://localhost:3000/api/v1/exam-marks', {
         method: 'POST',
-        token: TEACHER_VIKRAM_TOKEN,
+        token: TEACHER_PRIYA_TOKEN,
         body: {
           examSubjectId: draftMathSubjId,
           enrollmentId: SEED_ENROLLMENT_KABIR_10,
@@ -372,7 +372,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     const absentWithMarksRes = await createExamMarkRoute(
       makeRequest('http://localhost:3000/api/v1/exam-marks', {
         method: 'POST',
-        token: TEACHER_VIKRAM_TOKEN,
+        token: TEACHER_PRIYA_TOKEN,
         body: {
           examSubjectId: draftMathSubjId,
           enrollmentId: SEED_ENROLLMENT_KABIR_10,
@@ -398,11 +398,11 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     );
     expect(wrongClassRes.status).toBe(400);
 
-    // Assigned teacher Vikram records Kabir's Math 10 mark while exam is unpublished
+    // Class 10 CLASS_TEACHER Priya records Kabir's Math 10 mark while exam is unpublished
     const createRes = await createExamMarkRoute(
       makeRequest('http://localhost:3000/api/v1/exam-marks', {
         method: 'POST',
-        token: TEACHER_VIKRAM_TOKEN,
+        token: TEACHER_PRIYA_TOKEN,
         body: {
           examSubjectId: draftMathSubjId,
           enrollmentId: SEED_ENROLLMENT_KABIR_10,
@@ -419,7 +419,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     const dupRes = await createExamMarkRoute(
       makeRequest('http://localhost:3000/api/v1/exam-marks', {
         method: 'POST',
-        token: TEACHER_VIKRAM_TOKEN,
+        token: TEACHER_PRIYA_TOKEN,
         body: {
           examSubjectId: draftMathSubjId,
           enrollmentId: SEED_ENROLLMENT_KABIR_10,
@@ -433,7 +433,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     // Retrieve & update mark before publishing
     const getRes = await getExamMarkRoute(
       makeRequest(`http://localhost:3000/api/v1/exam-marks/${markId}`, {
-        token: TEACHER_VIKRAM_TOKEN,
+        token: TEACHER_PRIYA_TOKEN,
       }),
       { params: Promise.resolve({ id: markId }) }
     );
@@ -442,7 +442,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     const patchRes = await updateExamMarkRoute(
       makeRequest(`http://localhost:3000/api/v1/exam-marks/${markId}`, {
         method: 'PATCH',
-        token: TEACHER_VIKRAM_TOKEN,
+        token: TEACHER_PRIYA_TOKEN,
         body: { marksObtained: 45, remarks: 'Rechecked' },
       }),
       { params: Promise.resolve({ id: markId }) }
@@ -464,7 +464,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     const teacherLockedCreateRes = await createExamMarkRoute(
       makeRequest('http://localhost:3000/api/v1/exam-marks', {
         method: 'POST',
-        token: TEACHER_VIKRAM_TOKEN,
+        token: TEACHER_PRIYA_TOKEN,
         body: {
           examSubjectId: draftMathSubjId,
           enrollmentId: SEED_ENROLLMENT_AARAV_10,
@@ -478,7 +478,7 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
     const teacherLockedPatchRes = await updateExamMarkRoute(
       makeRequest(`http://localhost:3000/api/v1/exam-marks/${markId}`, {
         method: 'PATCH',
-        token: TEACHER_VIKRAM_TOKEN,
+        token: TEACHER_PRIYA_TOKEN,
         body: { marksObtained: 46 },
       }),
       { params: Promise.resolve({ id: markId }) }
@@ -818,11 +818,11 @@ describe('Phase B7 Performance Multi-D1 Integration', () => {
       ).status
     ).toBe(403);
 
-    // 3. Assigned TEACHER (Vikram -> Math 10) allowed vs unassigned TEACHER (Priya -> Math 10) -> 403
+    // 3. REGULAR_TEACHER Vikram cannot write Class 10 exam marks -> 403 (daily performance allowed)
     const unassignedMarkRes = await createExamMarkRoute(
       makeRequest('http://localhost:3000/api/v1/exam-marks', {
         method: 'POST',
-        token: TEACHER_PRIYA_TOKEN,
+        token: TEACHER_VIKRAM_TOKEN,
         body: {
           examSubjectId: SEED_EXAM_SUBJECT_MATH_10,
           enrollmentId: SEED_ENROLLMENT_AARAV_10,

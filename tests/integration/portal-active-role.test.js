@@ -54,7 +54,7 @@ let dbAcademics;
 let dbPerformance;
 let testEnv;
 
-const superAdminActor = { userId: SEED_SUPER_ADMIN_USER_ID };
+const superAdminActor = { userId: SEED_SUPER_ADMIN_USER_ID, roles: ['SUPER_ADMIN'] };
 
 let multiUser;
 let multiStudent;
