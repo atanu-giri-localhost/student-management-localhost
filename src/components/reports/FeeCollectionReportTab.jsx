@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatStrip } from '@/components/data-display/stat-strip';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -121,219 +120,208 @@ export function FeeCollectionReportTab() {
   const activeFilterCount = countActiveFilters(filters, DEFAULT_FILTERS);
   const csvHref = buildCsvHref(ENDPOINT, filters);
 
-  const postedOnPage = rows.filter((p) => p.status === 'POSTED').length;
-  const reversedOnPage = rows.filter((p) => p.status === 'REVERSED').length;
-  const metricsUnavailable = loading || isDateRangeInvalid;
-
-  const statItems = [
-    { label: 'Total Payments', value: metricsUnavailable ? '—' : total, color: 'ink' },
-    {
-      label: 'Total Collected',
-      value: metricsUnavailable ? '—' : formatINR(totalCollectedPaise),
-      color: 'green',
-    },
-    { label: 'Posted (Page)', value: metricsUnavailable ? '—' : postedOnPage, color: 'blue' },
-    {
-      label: 'Reversed (Page)',
-      value: metricsUnavailable ? '—' : reversedOnPage,
-      color: reversedOnPage > 0 ? 'danger' : 'ink',
-    },
-  ];
-
   return (
-    <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-      <StatStrip items={statItems} />
-
-      <Card>
-        <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-          <div className="min-w-0">
-            <CardTitle>Fee Collection Report</CardTitle>
-            <CardDescription className="text-xs sm:text-sm">
-              Posted and reversed fee payments by method and date range.
-            </CardDescription>
-          </div>
-          {isDateRangeInvalid ? (
-            <Button type="button" variant="outline" size="sm" disabled className="shrink-0 self-start sm:self-auto">
-              Download CSV
-            </Button>
-          ) : (
-            <a
-              href={csvHref}
-              className={buttonVariants({
-                variant: 'outline',
-                size: 'sm',
-                className: 'shrink-0 self-start sm:self-auto',
-              })}
-            >
-              Download CSV
-            </a>
-          )}
-        </CardHeader>
-
-        <ListControls
-          activeFilterCount={activeFilterCount}
-          onClearFilters={clearFilters}
-          showPagination={false}
-          filters={
-            <>
-              <Select
-                value={filters.studentId}
-                onChange={(e) => updateFilter('studentId', e.target.value)}
-                className="h-9 w-full sm:w-48"
-                aria-label="Filter collections by student"
-              >
-                <option value="">All students</option>
-                {students.data.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.fullName} ({st.admissionNumber})
-                  </option>
-                ))}
-              </Select>
-              <Select
-                value={filters.status}
-                onChange={(e) => updateFilter('status', e.target.value)}
-                className="h-9 w-full sm:w-36"
-                aria-label="Filter collections by status"
-              >
-                <option value="">All statuses</option>
-                {PAYMENT_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {formatEnumLabel(status)}
-                  </option>
-                ))}
-              </Select>
-              <Select
-                value={filters.paymentMethod}
-                onChange={(e) => updateFilter('paymentMethod', e.target.value)}
-                className="h-9 w-full sm:w-40"
-                aria-label="Filter collections by payment method"
-              >
-                <option value="">All methods</option>
-                {PAYMENT_METHODS.map((method) => (
-                  <option key={method} value={method}>
-                    {formatEnumLabel(method)}
-                  </option>
-                ))}
-              </Select>
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-                <Input
-                  type="date"
-                  value={filters.fromDate}
-                  onChange={(e) => updateFilter('fromDate', e.target.value)}
-                  placeholder="From date"
-                  aria-label="Collection from date"
-                  className="h-9 w-full sm:w-36"
-                />
-                <Input
-                  type="date"
-                  value={filters.toDate}
-                  onChange={(e) => updateFilter('toDate', e.target.value)}
-                  placeholder="To date"
-                  aria-label="Collection to date"
-                  hasError={isDateRangeInvalid}
-                  className="h-9 w-full sm:w-36"
-                />
-              </div>
-            </>
-          }
-        />
-
-        <CardContent className="p-0">
-          {isDateRangeInvalid ? (
-            <div className="p-4">
-              <ErrorBanner
-                title="Invalid date range"
-                message="To date must be on or after From date."
-              />
-            </div>
-          ) : loading ? (
-            <div className="p-4">
-              <LoadingSkeleton rows={5} />
-            </div>
-          ) : errorMsg ? (
-            <div className="p-4">
-              <ErrorBanner
-                title="Could not load fee collection report"
-                message={errorMsg}
-                onRetry={reload}
-              />
-            </div>
-          ) : rows.length === 0 ? (
-            <div className="p-4">
-              <EmptyState
-                variant="plain"
-                title="No matching payments"
-                description="Adjust the filters above or download an empty header-only CSV."
-              />
-            </div>
-          ) : (
-            <Table variant="plain">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Sl No</TableHead>
-                  <TableHead className="sticky left-0 z-10 bg-fk-surface">Student</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Method</TableHead>
-                  <TableHead>Reference</TableHead>
-                  <TableHead>Payment Date</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((p, i) => {
-                  const student = lookupStudentDisplay(studentMap, p.studentId, students.loading);
-                  return (
-                    <TableRow key={p.id}>
-                      <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
-                        {(page - 1) * PAGE_SIZE + i + 1}
-                      </TableCell>
-                      <TableCell className="sticky left-0 z-10 bg-fk-surface font-medium text-fk-ink">
-                        {student.canLink ? (
-                          <Link
-                            href={`/admin/students/${p.studentId}`}
-                            title={student.label}
-                            className="inline-block max-w-[13rem] truncate align-middle hover:text-fk-blue hover:underline"
-                          >
-                            {student.label}
-                          </Link>
-                        ) : (
-                          student.label
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold text-fk-ink tabular-nums">
-                        {formatINR(p.amountPaidPaise)}
-                      </TableCell>
-                      <TableCell>{formatEnumLabel(p.paymentMethod)}</TableCell>
-                      <TableCell className="font-mono text-xs text-fk-muted">
-                        {p.transactionReference || '—'}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-fk-muted">
-                        {p.paymentDate || '—'}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={getBadgeVariant(PAYMENT_STATUS_VARIANTS, p.status)}>
-                          {formatEnumLabel(p.status)}
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-
-        <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
-          <ListPagination
-            page={isDateRangeInvalid ? 1 : page}
-            totalPages={isDateRangeInvalid ? 1 : totalPages}
-            total={isDateRangeInvalid ? 0 : total}
-            pageSize={PAGE_SIZE}
-            onPageChange={setPage}
-            loading={loading || isDateRangeInvalid}
-          />
+    <Card>
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <CardTitle className="text-lg text-navy">Fee Collection Report</CardTitle>
+          <CardDescription className="text-xs sm:text-sm">
+            {isDateRangeInvalid
+              ? 'Adjust date range to view posted and reversed fee payments.'
+              : loading
+                ? 'Loading fee collections…'
+                : `${total} ${total === 1 ? 'payment' : 'payments'} · Total collected: ${formatINR(totalCollectedPaise)}`}
+          </CardDescription>
         </div>
-      </Card>
-    </div>
+        {isDateRangeInvalid ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled
+            className="w-full shrink-0 max-sm:min-h-[44px] sm:w-auto"
+          >
+            Download CSV
+          </Button>
+        ) : (
+          <a
+            href={csvHref}
+            className={buttonVariants({
+              variant: 'outline',
+              size: 'sm',
+              className: 'w-full shrink-0 max-sm:min-h-[44px] sm:w-auto',
+            })}
+          >
+            Download CSV
+          </a>
+        )}
+      </CardHeader>
+
+      <ListControls
+        activeFilterCount={activeFilterCount}
+        onClearFilters={clearFilters}
+        showPagination={false}
+        filters={
+          <>
+            <Select
+              value={filters.studentId}
+              onChange={(e) => updateFilter('studentId', e.target.value)}
+              className="w-full sm:h-9 sm:w-48"
+              aria-label="Filter collections by student"
+            >
+              <option value="">All students</option>
+              {students.data.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.fullName} ({st.admissionNumber})
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={filters.status}
+              onChange={(e) => updateFilter('status', e.target.value)}
+              className="w-full sm:h-9 sm:w-36"
+              aria-label="Filter collections by status"
+            >
+              <option value="">All statuses</option>
+              {PAYMENT_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {formatEnumLabel(status)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={filters.paymentMethod}
+              onChange={(e) => updateFilter('paymentMethod', e.target.value)}
+              className="w-full sm:h-9 sm:w-40"
+              aria-label="Filter collections by payment method"
+            >
+              <option value="">All methods</option>
+              {PAYMENT_METHODS.map((method) => (
+                <option key={method} value={method}>
+                  {formatEnumLabel(method)}
+                </option>
+              ))}
+            </Select>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+              <Input
+                type="date"
+                value={filters.fromDate}
+                onChange={(e) => updateFilter('fromDate', e.target.value)}
+                placeholder="From date"
+                aria-label="Collection from date"
+                className="w-full sm:h-9 sm:w-36"
+              />
+              <Input
+                type="date"
+                value={filters.toDate}
+                onChange={(e) => updateFilter('toDate', e.target.value)}
+                placeholder="To date"
+                aria-label="Collection to date"
+                hasError={isDateRangeInvalid}
+                className="w-full sm:h-9 sm:w-36"
+              />
+            </div>
+          </>
+        }
+      />
+
+      <CardContent className="p-0">
+        {isDateRangeInvalid ? (
+          <div className="p-4">
+            <ErrorBanner
+              title="Invalid date range"
+              message="To date must be on or after From date."
+            />
+          </div>
+        ) : loading ? (
+          <div className="p-4">
+            <LoadingSkeleton rows={5} />
+          </div>
+        ) : errorMsg ? (
+          <div className="p-4">
+            <ErrorBanner
+              title="Could not load fee collection report"
+              message={errorMsg}
+              onRetry={reload}
+            />
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              variant="plain"
+              title="No matching payments"
+              description="Adjust the filters above or download an empty header-only CSV."
+            />
+          </div>
+        ) : (
+          <Table variant="plain">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-canvas pl-4 sm:pl-5">
+                  Student
+                </TableHead>
+                <TableHead>Sl No</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>Method</TableHead>
+                <TableHead>Reference</TableHead>
+                <TableHead>Payment Date</TableHead>
+                <TableHead className="pr-4 sm:pr-5">Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((p, i) => {
+                const student = lookupStudentDisplay(studentMap, p.studentId, students.loading);
+                return (
+                  <TableRow key={p.id} className="group">
+                    <TableCell className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-surface pl-4 font-medium text-fk-ink transition group-hover:bg-fk-tint sm:pl-5">
+                      {student.canLink ? (
+                        <Link
+                          href={`/admin/students/${p.studentId}`}
+                          title={student.label}
+                          className="inline-block max-w-[13rem] truncate align-middle hover:text-fk-blue hover:underline"
+                        >
+                          {student.label}
+                        </Link>
+                      ) : (
+                        student.label
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                      {(page - 1) * PAGE_SIZE + i + 1}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold text-fk-ink tabular-nums">
+                      {formatINR(p.amountPaidPaise)}
+                    </TableCell>
+                    <TableCell>{formatEnumLabel(p.paymentMethod)}</TableCell>
+                    <TableCell className="font-mono text-xs text-fk-muted">
+                      {p.transactionReference || '—'}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-fk-muted">
+                      {p.paymentDate || '—'}
+                    </TableCell>
+                    <TableCell className="pr-4 sm:pr-5">
+                      <Badge variant={getBadgeVariant(PAYMENT_STATUS_VARIANTS, p.status)}>
+                        {formatEnumLabel(p.status)}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+
+      <div className="border-t border-fk-border px-4 py-3 sm:px-5">
+        <ListPagination
+          page={isDateRangeInvalid ? 1 : page}
+          totalPages={isDateRangeInvalid ? 1 : totalPages}
+          total={isDateRangeInvalid ? 0 : total}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+          loading={loading || isDateRangeInvalid}
+        />
+      </div>
+    </Card>
   );
 }

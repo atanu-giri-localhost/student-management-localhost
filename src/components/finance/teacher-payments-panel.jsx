@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatStrip } from '@/components/data-display/stat-strip';
+import { StatCard } from '@/components/data-display/stat-card';
 import {
   FORM_FOOTER,
   formatEnumLabel,
@@ -250,12 +250,6 @@ export function TeacherPaymentsPanel({
     }
   }
 
-  const postedRowsOnPage = list.data.filter((p) => p.status === 'POSTED');
-  const reversedCountOnPage = list.data.filter((p) => p.status === 'REVERSED').length;
-  const loadedPostedPaise = postedRowsOnPage.reduce(
-    (acc, p) => acc + Number(p.amountPaise || 0),
-    0
-  );
   const resolvedTotalPostedPaise =
     typeof totalPostedPaise === 'number'
       ? totalPostedPaise
@@ -301,7 +295,7 @@ export function TeacherPaymentsPanel({
   const anyDialogOpen = recordOpen || Boolean(voucherTarget) || Boolean(reverseTarget);
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-5 lg:space-y-6">
       {toast ? (
         <ToastBanner
           variant={toast.variant}
@@ -311,35 +305,26 @@ export function TeacherPaymentsPanel({
         />
       ) : null}
 
-      <StatStrip
-        items={[
-          { label: 'Total Records', value: list.loading ? '—' : list.total, color: 'ink' },
-          {
-            label: 'Posted (Page)',
-            value: list.loading ? '—' : postedRowsOnPage.length,
-            color: 'green',
-          },
-          {
-            label: 'Reversed (Page)',
-            value: list.loading ? '—' : reversedCountOnPage,
-            color: 'danger',
-          },
-          {
-            label: hasAllFilteredPosted
-              ? 'Posted Amount (All Filtered)'
-              : 'Loaded Posted Amount (Page)',
-            value: list.loading
-              ? '—'
-              : formatINR(hasAllFilteredPosted ? resolvedTotalPostedPaise : loadedPostedPaise),
-            color: 'blue',
-          },
-        ]}
-      />
+      <section aria-label="Teacher payouts summary" className="grid grid-cols-2 gap-3 lg:gap-4">
+        <StatCard
+          label="Total Records"
+          loading={list.loading && list.data.length === 0}
+          value={list.total}
+          sub="Matching current filters"
+        />
+        <StatCard
+          label="Posted Amount"
+          loading={list.loading && list.data.length === 0}
+          value={hasAllFilteredPosted ? formatINR(resolvedTotalPostedPaise) : '—'}
+          tone={hasAllFilteredPosted && resolvedTotalPostedPaise > 0 ? 'green' : 'navy'}
+          sub="Across all filtered payouts"
+        />
+      </section>
 
       <Card>
-        <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <CardTitle>Teacher Payment Ledger</CardTitle>
+            <CardTitle className="text-lg text-navy">Teacher Payment Ledger</CardTitle>
             <CardDescription className="text-xs sm:text-sm">
               All recorded teacher payouts. Only Super Admin can reverse a posted payout.
             </CardDescription>
@@ -349,13 +334,19 @@ export function TeacherPaymentsPanel({
               type="button"
               variant="outline"
               size="sm"
+              className="max-sm:min-h-[44px]"
               onClick={handleExportCsv}
               disabled={list.loading || list.data.length === 0}
             >
               Export CSV (this page)
             </Button>
             <span className="hidden lg:inline-flex">
-              <Button type="button" size="sm" onClick={openRecordDialog} className="shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                onClick={openRecordDialog}
+                className="shrink-0 bg-navy text-white hover:bg-navy-2"
+              >
                 <PlusIcon className="mr-1.5 h-4 w-4" />
                 Record Payment
               </Button>
@@ -373,7 +364,7 @@ export function TeacherPaymentsPanel({
                 aria-label="Filter by teacher"
                 value={filters.teacherProfileId}
                 onChange={(e) => setFilters((f) => ({ ...f, teacherProfileId: e.target.value }))}
-                className="h-9 w-full sm:w-48"
+                className="w-full sm:h-9 sm:w-48"
               >
                 <option value="">All Teachers</option>
                 {teachers.data.map((t) => (
@@ -386,7 +377,7 @@ export function TeacherPaymentsPanel({
                 aria-label="Filter by month"
                 value={filters.billingMonth}
                 onChange={(e) => setFilters((f) => ({ ...f, billingMonth: e.target.value }))}
-                className="h-9 w-full sm:w-32"
+                className="w-full sm:h-9 sm:w-32"
               >
                 <option value="">All Months</option>
                 {MONTHS.map((m) => (
@@ -405,13 +396,13 @@ export function TeacherPaymentsPanel({
                 onChange={(e) =>
                   setBillingYearInput(e.target.value.replace(/\D/g, '').slice(0, 4))
                 }
-                className="h-9 w-full sm:w-32"
+                className="w-full sm:h-9 sm:w-32"
               />
               <Select
                 aria-label="Filter by status"
                 value={filters.status}
                 onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
-                className="h-9 w-full sm:w-32"
+                className="w-full sm:h-9 sm:w-32"
               >
                 <option value="">All Status</option>
                 {PAYMENT_STATUSES.map((status) => (
@@ -450,97 +441,167 @@ export function TeacherPaymentsPanel({
               />
             </div>
           ) : (
-            <Table variant="plain">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-canvas pl-3.5 sm:pl-5">
-                    Voucher #
-                  </TableHead>
-                  <TableHead>Sl No</TableHead>
-                  <TableHead>Teacher</TableHead>
-                  <TableHead>Period</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Method</TableHead>
-                  <TableHead className="text-right tabular-nums">Amount</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.data.map((p, i) => (
-                  <TableRow key={p.id} className="group">
-                    <TableCell className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-surface pl-3.5 font-mono text-xs font-semibold transition group-hover:bg-fk-tint sm:pl-5">
-                      {p.voucherNumber}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
-                      {(list.page - 1) * list.pageSize + i + 1}
-                    </TableCell>
-                    <TableCell>
-                      <div className="font-medium text-fk-ink">
-                        {p.teacherName || '—'}
+            <>
+              <div className="space-y-3 p-4 lg:hidden">
+                {list.data.map((p) => (
+                  <div
+                    key={p.id}
+                    className="space-y-2.5 rounded-xl border border-line bg-cream/40 p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-mono text-xs font-semibold text-fk-ink">
+                          {p.voucherNumber}
+                        </p>
+                        <p className="mt-0.5 truncate font-semibold text-navy">
+                          {p.teacherName || '—'}
+                          {p.teacherEmployeeCode ? (
+                            <span className="ml-1.5 font-mono text-xs font-normal text-fk-muted">
+                              {p.teacherEmployeeCode}
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="text-xs text-fk-muted">
+                          {monthLabel(p.billingMonth)} {p.billingYear} · {formatDisplayDate(p.paymentDate)}
+                        </p>
                       </div>
-                      {p.teacherEmployeeCode ? (
-                        <div className="font-mono text-xs text-fk-muted">
-                          {p.teacherEmployeeCode}
-                        </div>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {monthLabel(p.billingMonth)} {p.billingYear}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-fk-muted">
-                      {formatDisplayDate(p.paymentDate)}
-                    </TableCell>
-                    <TableCell className="text-xs">
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <Badge variant={p.status === 'POSTED' ? 'success' : 'danger'}>
+                          {p.status}
+                        </Badge>
+                        <span className="font-mono font-semibold tabular-nums text-navy">
+                          {formatINR(p.amountPaise)}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-xs text-fk-muted">
                       {formatEnumLabel(p.paymentMethod)}
-                      {p.referenceNumber ? (
-                        <div className="font-mono text-[11px] text-fk-muted">
-                          {p.referenceNumber}
-                        </div>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="text-right font-mono font-semibold tabular-nums">
-                      {formatINR(p.amountPaise)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={p.status === 'POSTED' ? 'success' : 'danger'}>
-                        {p.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1.5">
+                      {p.referenceNumber ? ` · ${p.referenceNumber}` : ''}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="flex-1 max-sm:min-h-[44px]"
+                        onClick={() => setVoucherTarget(p)}
+                      >
+                        Voucher
+                      </Button>
+                      {isSuperAdmin && p.status === 'POSTED' ? (
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="destructive"
                           size="sm"
-                          onClick={() => setVoucherTarget(p)}
+                          className="flex-1 max-sm:min-h-[44px]"
+                          onClick={() => {
+                            setReverseTarget(p);
+                            setReverseReason('');
+                            setReverseError('');
+                          }}
                         >
-                          Voucher
+                          Reverse
                         </Button>
-                        {isSuperAdmin && p.status === 'POSTED' ? (
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => {
-                              setReverseTarget(p);
-                              setReverseReason('');
-                              setReverseError('');
-                            }}
-                          >
-                            Reverse
-                          </Button>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
+                      ) : null}
+                    </div>
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+
+              <div className="hidden lg:block">
+                <Table variant="plain">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-canvas pl-5">
+                        Voucher #
+                      </TableHead>
+                      <TableHead>Sl No</TableHead>
+                      <TableHead>Teacher</TableHead>
+                      <TableHead>Period</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Method</TableHead>
+                      <TableHead className="text-right tabular-nums">Amount</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {list.data.map((p, i) => (
+                      <TableRow key={p.id} className="group">
+                        <TableCell className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-surface pl-5 font-mono text-xs font-semibold transition group-hover:bg-fk-tint">
+                          {p.voucherNumber}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                          {(list.page - 1) * list.pageSize + i + 1}
+                        </TableCell>
+                        <TableCell>
+                          <div className="font-medium text-fk-ink">
+                            {p.teacherName || '—'}
+                          </div>
+                          {p.teacherEmployeeCode ? (
+                            <div className="font-mono text-xs text-fk-muted">
+                              {p.teacherEmployeeCode}
+                            </div>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {monthLabel(p.billingMonth)} {p.billingYear}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-fk-muted">
+                          {formatDisplayDate(p.paymentDate)}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {formatEnumLabel(p.paymentMethod)}
+                          {p.referenceNumber ? (
+                            <div className="font-mono text-[11px] text-fk-muted">
+                              {p.referenceNumber}
+                            </div>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="text-right font-mono font-semibold tabular-nums">
+                          {formatINR(p.amountPaise)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={p.status === 'POSTED' ? 'success' : 'danger'}>
+                            {p.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-1.5">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setVoucherTarget(p)}
+                            >
+                              Voucher
+                            </Button>
+                            {isSuperAdmin && p.status === 'POSTED' ? (
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                onClick={() => {
+                                  setReverseTarget(p);
+                                  setReverseReason('');
+                                  setReverseError('');
+                                }}
+                              >
+                                Reverse
+                              </Button>
+                            ) : null}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
         </CardContent>
 
-        <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
+        <div className="border-t border-fk-border px-4 py-3 sm:px-5">
           <ListPagination
             page={list.page}
             totalPages={list.totalPages}
@@ -866,7 +927,7 @@ export function TeacherPaymentsPanel({
           type="button"
           onClick={openRecordDialog}
           aria-label="Record Teacher Payment"
-          className="fixed bottom-24 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/25 transition-transform active:scale-95 lg:hidden"
+          className="fixed bottom-24 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-navy text-white shadow-lg shadow-navy/30 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 lg:hidden"
         >
           <PlusIcon className="h-6 w-6" />
         </button>

@@ -5,7 +5,6 @@ import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatStrip } from '@/components/data-display/stat-strip';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -61,184 +60,168 @@ export function StudentsReportTab() {
     search: list.searchInput,
   });
 
-  const activeCount = list.data.filter((st) => st.lifecycleStatus === 'ACTIVE').length;
-  const inactiveOrLeftCount = list.data.filter(
-    (st) => st.lifecycleStatus === 'INACTIVE' || st.lifecycleStatus === 'LEFT'
-  ).length;
-
-  const statItems = [
-    { label: 'Total Students', value: list.loading ? '—' : list.total, color: 'ink' },
-    { label: 'Loaded (Page)', value: list.loading ? '—' : list.data.length, color: 'blue' },
-    { label: 'Active (Page)', value: list.loading ? '—' : activeCount, color: 'green' },
-    {
-      label: 'Inactive / Left (Page)',
-      value: list.loading ? '—' : inactiveOrLeftCount,
-      color: inactiveOrLeftCount > 0 ? 'gold' : 'ink',
-    },
-  ];
-
   return (
-    <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-      <StatStrip items={statItems} />
-
-      <Card>
-        <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-          <div className="min-w-0">
-            <CardTitle>Students Report</CardTitle>
-            <CardDescription className="text-xs sm:text-sm">
-              Student roster with lifecycle, session, and class filters.
-            </CardDescription>
-          </div>
-          <a
-            href={csvHref}
-            className={buttonVariants({
-              variant: 'outline',
-              size: 'sm',
-              className: 'shrink-0 self-start sm:self-auto',
-            })}
-          >
-            Download CSV
-          </a>
-        </CardHeader>
-
-        <ListControls
-          searchInput={list.searchInput}
-          onSearchChange={list.setSearchInput}
-          searchPlaceholder="Search name or admission #…"
-          activeFilterCount={activeFilterCount}
-          onClearFilters={handleClearFilters}
-          showPagination={false}
-          filters={
-            <>
-              <Select
-                value={filters.lifecycleStatus}
-                onChange={(e) => setFilters((f) => ({ ...f, lifecycleStatus: e.target.value }))}
-                className="h-9 w-full sm:w-36"
-                aria-label="Filter by lifecycle status"
-              >
-                <option value="">All statuses</option>
-                {LIFECYCLE_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {formatEnumLabel(status)}
-                  </option>
-                ))}
-              </Select>
-              <Select
-                value={filters.academicSessionId}
-                onChange={(e) => setFilters((f) => ({ ...f, academicSessionId: e.target.value }))}
-                className="h-9 w-full sm:w-44"
-                aria-label="Filter by academic session"
-              >
-                <option value="">All sessions</option>
-                {sessions.data.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}{s.isActive ? ' (Active)' : ''}
-                  </option>
-                ))}
-              </Select>
-              <Select
-                value={filters.classId}
-                onChange={(e) => setFilters((f) => ({ ...f, classId: e.target.value }))}
-                className="h-9 w-full sm:w-40"
-                aria-label="Filter by class"
-              >
-                <option value="">All classes</option>
-                {classes.data.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}{c.section ? ` - ${c.section}` : ''}
-                  </option>
-                ))}
-              </Select>
-            </>
-          }
-        />
-
-        <CardContent className="p-0">
-          {list.loading ? (
-            <div className="p-4">
-              <LoadingSkeleton rows={5} />
-            </div>
-          ) : list.errorMsg ? (
-            <div className="p-4">
-              <ErrorBanner
-                title="Could not load student report"
-                message={list.errorMsg}
-                onRetry={list.reload}
-              />
-            </div>
-          ) : list.data.length === 0 ? (
-            <div className="p-4">
-              <EmptyState
-                variant="plain"
-                title="No matching students"
-                description="Adjust the filters above or download an empty header-only CSV."
-              />
-            </div>
-          ) : (
-            <Table variant="plain">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Sl No</TableHead>
-                  <TableHead>Adm. No</TableHead>
-                  <TableHead className="sticky left-0 z-10 bg-fk-surface">Full Name</TableHead>
-                  <TableHead>Class</TableHead>
-                  <TableHead>Roll #</TableHead>
-                  <TableHead>Contact Phone</TableHead>
-                  <TableHead>Admission Date</TableHead>
-                  <TableHead>Lifecycle</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.data.map((st, i) => (
-                  <TableRow key={st.id}>
-                    <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
-                      {(list.page - 1) * list.pageSize + i + 1}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-fk-muted">
-                      {st.admissionNumber}
-                    </TableCell>
-                    <TableCell className="sticky left-0 z-10 bg-fk-surface font-medium text-fk-ink">
-                      <Link
-                        href={`/admin/students/${st.id}`}
-                        title={st.fullName}
-                        className="inline-block max-w-[11rem] truncate align-middle hover:text-fk-blue hover:underline"
-                      >
-                        {st.fullName}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{lookupClassLabel(classMap, st.classId, classes.loading)}</TableCell>
-                    <TableCell className="font-mono text-xs text-fk-muted tabular-nums">
-                      {st.rollNumber || '—'}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-fk-muted">
-                      {st.contactPhone || '—'}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-fk-muted">
-                      {st.admissionDate || '—'}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={getBadgeVariant(LIFECYCLE_STATUS_VARIANTS, st.lifecycleStatus)}>
-                        {formatEnumLabel(st.lifecycleStatus)}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-
-        <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
-          <ListPagination
-            page={list.page}
-            totalPages={list.totalPages}
-            total={list.total}
-            pageSize={list.pageSize}
-            onPageChange={list.setPage}
-            loading={list.loading}
-          />
+    <Card>
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <CardTitle className="text-lg text-navy">Students Report</CardTitle>
+          <CardDescription className="text-xs sm:text-sm">
+            {list.loading
+              ? 'Loading student roster…'
+              : `${list.total} ${list.total === 1 ? 'student' : 'students'} matching current filters.`}
+          </CardDescription>
         </div>
-      </Card>
-    </div>
+        <a
+          href={csvHref}
+          className={buttonVariants({
+            variant: 'outline',
+            size: 'sm',
+            className: 'w-full shrink-0 max-sm:min-h-[44px] sm:w-auto',
+          })}
+        >
+          Download CSV
+        </a>
+      </CardHeader>
+
+      <ListControls
+        searchInput={list.searchInput}
+        onSearchChange={list.setSearchInput}
+        searchPlaceholder="Search name or admission #…"
+        activeFilterCount={activeFilterCount}
+        onClearFilters={handleClearFilters}
+        showPagination={false}
+        filters={
+          <>
+            <Select
+              value={filters.lifecycleStatus}
+              onChange={(e) => setFilters((f) => ({ ...f, lifecycleStatus: e.target.value }))}
+              className="w-full sm:h-9 sm:w-36"
+              aria-label="Filter by lifecycle status"
+            >
+              <option value="">All statuses</option>
+              {LIFECYCLE_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {formatEnumLabel(status)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={filters.academicSessionId}
+              onChange={(e) => setFilters((f) => ({ ...f, academicSessionId: e.target.value }))}
+              className="w-full sm:h-9 sm:w-44"
+              aria-label="Filter by academic session"
+            >
+              <option value="">All sessions</option>
+              {sessions.data.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}{s.isActive ? ' (Active)' : ''}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={filters.classId}
+              onChange={(e) => setFilters((f) => ({ ...f, classId: e.target.value }))}
+              className="w-full sm:h-9 sm:w-40"
+              aria-label="Filter by class"
+            >
+              <option value="">All classes</option>
+              {classes.data.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}{c.section ? ` - ${c.section}` : ''}
+                </option>
+              ))}
+            </Select>
+          </>
+        }
+      />
+
+      <CardContent className="p-0">
+        {list.loading ? (
+          <div className="p-4">
+            <LoadingSkeleton rows={5} />
+          </div>
+        ) : list.errorMsg ? (
+          <div className="p-4">
+            <ErrorBanner
+              title="Could not load student report"
+              message={list.errorMsg}
+              onRetry={list.reload}
+            />
+          </div>
+        ) : list.data.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              variant="plain"
+              title="No matching students"
+              description="Adjust the filters above or download an empty header-only CSV."
+            />
+          </div>
+        ) : (
+          <Table variant="plain">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-canvas pl-4 sm:pl-5">
+                  Full Name
+                </TableHead>
+                <TableHead>Sl No</TableHead>
+                <TableHead>Adm. No</TableHead>
+                <TableHead>Class</TableHead>
+                <TableHead>Roll #</TableHead>
+                <TableHead>Contact Phone</TableHead>
+                <TableHead>Admission Date</TableHead>
+                <TableHead className="pr-4 sm:pr-5">Lifecycle</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.data.map((st, i) => (
+                <TableRow key={st.id} className="group">
+                  <TableCell className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-surface pl-4 font-medium text-fk-ink transition group-hover:bg-fk-tint sm:pl-5">
+                    <Link
+                      href={`/admin/students/${st.id}`}
+                      title={st.fullName}
+                      className="inline-block max-w-[11rem] truncate align-middle hover:text-fk-blue hover:underline"
+                    >
+                      {st.fullName}
+                    </Link>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                    {(list.page - 1) * list.pageSize + i + 1}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-fk-muted">
+                    {st.admissionNumber}
+                  </TableCell>
+                  <TableCell>{lookupClassLabel(classMap, st.classId, classes.loading)}</TableCell>
+                  <TableCell className="font-mono text-xs text-fk-muted tabular-nums">
+                    {st.rollNumber || '—'}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-fk-muted">
+                    {st.contactPhone || '—'}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-fk-muted">
+                    {st.admissionDate || '—'}
+                  </TableCell>
+                  <TableCell className="pr-4 sm:pr-5">
+                    <Badge variant={getBadgeVariant(LIFECYCLE_STATUS_VARIANTS, st.lifecycleStatus)}>
+                      {formatEnumLabel(st.lifecycleStatus)}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+
+      <div className="border-t border-fk-border px-4 py-3 sm:px-5">
+        <ListPagination
+          page={list.page}
+          totalPages={list.totalPages}
+          total={list.total}
+          pageSize={list.pageSize}
+          onPageChange={list.setPage}
+          loading={list.loading}
+        />
+      </div>
+    </Card>
   );
 }

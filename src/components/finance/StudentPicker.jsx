@@ -318,7 +318,7 @@ export function StudentPicker({
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
         className={cn(
-          'flex h-9 w-full rounded-lg border border-input-border bg-input-bg py-1.5 pl-3 text-sm text-fk-ink placeholder:text-fk-muted transition-colors',
+          'flex w-full rounded-lg border border-input-border bg-input-bg py-1.5 pl-3 text-sm text-fk-ink placeholder:text-fk-muted transition-colors max-sm:h-11 max-sm:text-base sm:h-9',
           showClear ? 'pr-8' : 'pr-3',
           'hover:border-gold/70 focus-visible:border-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/30 disabled:cursor-not-allowed disabled:bg-fk-canvas disabled:opacity-60',
           inputClassName

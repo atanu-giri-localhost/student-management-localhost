@@ -29,7 +29,7 @@ export function ListPagination({ page, totalPages, total, pageSize, onPageChange
           type="button"
           variant="outline"
           size="sm"
-          className="flex-1 sm:flex-none"
+          className="flex-1 max-sm:min-h-[44px] sm:flex-none"
           onClick={() => onPageChange(page - 1)}
           disabled={loading || page <= 1}
         >
@@ -42,7 +42,7 @@ export function ListPagination({ page, totalPages, total, pageSize, onPageChange
           type="button"
           variant="outline"
           size="sm"
-          className="flex-1 sm:flex-none"
+          className="flex-1 max-sm:min-h-[44px] sm:flex-none"
           onClick={() => onPageChange(page + 1)}
           disabled={loading || page >= totalPages}
         >
@@ -91,7 +91,7 @@ export function ListControls({
   const showClear = activeFilterCount > 0 && typeof onClearFilters === 'function';
 
   return (
-    <div className="flex flex-col gap-3 border-b border-fk-border px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+    <div className="flex flex-col gap-3 border-b border-fk-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
       <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-1 sm:flex-wrap sm:items-center">
         {filters}
         {showSearch ? (
@@ -100,7 +100,7 @@ export function ListControls({
             value={searchInput ?? ''}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="h-9 w-full min-w-48 border-fk-border bg-fk-tint sm:flex-1"
+            className="w-full min-w-48 border-fk-border bg-fk-tint max-sm:h-11 max-sm:text-base sm:h-9 sm:flex-1"
             aria-label="Search"
           />
         ) : null}
@@ -110,7 +110,7 @@ export function ListControls({
             variant="ghost"
             size="sm"
             onClick={onClearFilters}
-            className="shrink-0 justify-self-start whitespace-nowrap text-fk-muted hover:text-fk-ink sm:ml-auto"
+            className="shrink-0 justify-self-start whitespace-nowrap text-fk-muted hover:text-fk-ink max-sm:min-h-[44px] sm:ml-auto"
           >
             Clear ({activeFilterCount})
           </Button>

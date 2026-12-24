@@ -8,11 +8,12 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatStrip } from '@/components/data-display/stat-strip';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { MessageCircleIcon } from '@/components/ui/icons';
 import { Label } from '@/components/ui/label';
@@ -191,9 +192,9 @@ function QueryDetailDialog({ item, onClose, onSaved, onDeleted }) {
       <div className="space-y-5">
         {inlineError ? <ErrorBanner title="Action could not be completed" message={inlineError} /> : null}
 
-        <section className="space-y-3 rounded-xl border border-fk-border bg-fk-canvas/50 p-3.5 text-sm">
+        <section className="space-y-3 rounded-xl border border-line bg-cream/40 p-3.5 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-xs font-semibold text-fk-ink">{item.referenceCode}</span>
+            <span className="text-xs font-medium text-fk-muted">Enquiry Status</span>
             <Badge variant={statusMeta.badgeVariant}>{statusMeta.label}</Badge>
           </div>
 
@@ -239,7 +240,7 @@ function QueryDetailDialog({ item, onClose, onSaved, onDeleted }) {
           {telHref ? (
             <a
               href={telHref}
-              className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-[38px]' })}
+              className={buttonVariants({ variant: 'outline', size: 'sm', className: 'max-sm:min-h-[44px]' })}
             >
               Call Parent
             </a>
@@ -249,7 +250,7 @@ function QueryDetailDialog({ item, onClose, onSaved, onDeleted }) {
               href={waHref}
               target="_blank"
               rel="noopener noreferrer"
-              className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-[38px]' })}
+              className={buttonVariants({ variant: 'outline', size: 'sm', className: 'max-sm:min-h-[44px]' })}
             >
               <MessageCircleIcon className="h-3.5 w-3.5 text-wa" />
               <span>WhatsApp</span>
@@ -257,7 +258,7 @@ function QueryDetailDialog({ item, onClose, onSaved, onDeleted }) {
           ) : null}
           <Link
             href={convertHref}
-            className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-[38px]' })}
+            className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'max-sm:min-h-[44px]' })}
           >
             Convert to Admission
           </Link>
@@ -458,7 +459,7 @@ export default function AdminAdmissionQueriesPage() {
           restrictedMessage="Admission queries are restricted to Super Admins."
         />
       ) : (
-        <div className="min-w-0 space-y-3.5 sm:space-y-6 lg:space-y-6">
+        <div className="min-w-0 space-y-5 lg:space-y-6">
           {toast ? (
             <ToastBanner
               variant={toast.variant}
@@ -468,34 +469,32 @@ export default function AdminAdmissionQueriesPage() {
             />
           ) : null}
 
-          <StatStrip items={statItems} />
-
-          <Card className="min-w-0">
-            <CardHeader className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-5 lg:py-4">
-              <div className="min-w-0">
-                <CardTitle>Admission Queries</CardTitle>
-                <CardDescription className="text-xs sm:text-sm">
-                  Review enquiries submitted from the public landing page.
-                </CardDescription>
-              </div>
+          <PageHeader
+            title="Admission Queries"
+            description="Review enquiries submitted from the public landing page."
+            actions={
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={list.reload}
                 disabled={list.loading}
-                className="shrink-0 self-start sm:self-auto"
+                className="shrink-0 max-sm:min-h-[44px]"
               >
                 Refresh
               </Button>
-            </CardHeader>
+            }
+          />
 
+          <StatStrip items={statItems} />
+
+          <Card className="min-w-0">
             <ListControls
               filters={
                 <Select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="h-9 w-full sm:w-44"
+                  className="w-full sm:h-9 sm:w-44"
                   aria-label="Filter by enquiry status"
                 >
                   <option value="">All Statuses</option>
@@ -605,12 +604,15 @@ export default function AdminAdmissionQueriesPage() {
                     </Table>
                   </div>
 
-                  <ul className="divide-y divide-fk-border lg:hidden">
+                  <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
                     {queries.map((item) => {
                       const statusMeta = getStatusMeta(item.status);
                       const telHref = buildSafeTelHref(item.phoneNormalized);
                       return (
-                        <li key={item.id} className="space-y-2.5 px-4 py-3.5">
+                        <li
+                          key={item.id}
+                          className="space-y-2.5 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                        >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-mono text-xs font-medium text-fk-ink">
                               {item.referenceCode}
@@ -619,7 +621,7 @@ export default function AdminAdmissionQueriesPage() {
                           </div>
 
                           <div className="min-w-0 space-y-0.5">
-                            <p className="break-words text-sm font-semibold text-fk-ink">
+                            <p className="break-words text-sm font-semibold text-navy">
                               {item.studentName || '—'}
                             </p>
                             <p className="break-words text-xs text-fk-muted">
@@ -638,7 +640,7 @@ export default function AdminAdmissionQueriesPage() {
                                 className={buttonVariants({
                                   variant: 'outline',
                                   size: 'sm',
-                                  className: 'min-h-[40px] flex-1 font-mono text-xs',
+                                  className: 'flex-1 font-mono text-xs max-sm:min-h-[44px]',
                                 })}
                               >
                                 {item.phoneNormalized}
@@ -648,7 +650,7 @@ export default function AdminAdmissionQueriesPage() {
                               type="button"
                               size="sm"
                               onClick={() => setSelectedItem(item)}
-                              className="min-h-[40px] flex-1"
+                              className="flex-1 max-sm:min-h-[44px]"
                             >
                               View / Update
                             </Button>
@@ -661,7 +663,7 @@ export default function AdminAdmissionQueriesPage() {
               )}
             </CardContent>
 
-            <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
               <ListPagination
                 page={list.page}
                 totalPages={list.totalPages}

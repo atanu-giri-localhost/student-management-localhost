@@ -7,11 +7,12 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button, PRIMARY_ACTION_CLASS } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { PlusIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
@@ -25,11 +26,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ToastBanner, useToastState } from '@/components/ui/toast';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { resetClientSessionCache, useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
+import { cn } from '@/lib/utils';
 
 const ADMIN_CREATION_ROLES = [
   { value: 'COACHING_ADMIN', label: 'Coaching Admin' },
@@ -353,12 +356,9 @@ function EditUserDialog({ user, isSelf, open, onClose, onSaved }) {
                     ? `${meta.label} (managed in ${meta.managedIn})`
                     : `${role} (read-only)`;
                   return (
-                    <span
-                      key={role}
-                      className="inline-flex items-center rounded-full border border-fk-border bg-fk-canvas px-2.5 py-0.5 text-xs font-medium text-fk-muted"
-                    >
+                    <Badge key={role} variant="default">
                       {chipLabel}
-                    </span>
+                    </Badge>
                   );
                 })}
               </div>
@@ -580,19 +580,15 @@ function UserDetailDialog({ userId, open, onClose }) {
       ) : !detail ? (
         <EmptyState variant="plain" title="No details" description="Select a user to inspect." />
       ) : (
-        <div className="space-y-6 text-sm">
-          <div className="grid gap-3 rounded-lg border border-fk-border p-3 sm:grid-cols-2 ">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">User ID</p>
-              <p className="mt-0.5 break-all font-mono text-xs text-fk-ink ">{detail.id}</p>
-            </div>
+        <div className="space-y-5 text-sm">
+          <div className="grid gap-3 rounded-xl border border-line bg-cream/40 p-3.5 sm:grid-cols-2">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">Phone</p>
-              <p className="mt-0.5 font-mono text-xs text-fk-ink ">{detail.phoneNormalized}</p>
+              <p className="mt-0.5 font-mono text-xs text-fk-ink">{detail.phoneNormalized}</p>
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">Email</p>
-              <p className="mt-0.5 text-fk-ink ">{detail.email || '—'}</p>
+              <p className="mt-0.5 text-fk-ink">{detail.email || '—'}</p>
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">Status</p>
@@ -606,53 +602,50 @@ function UserDetailDialog({ userId, open, onClose }) {
             <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-fk-muted">Assigned Roles</p>
             <div className="flex flex-wrap gap-1.5">
               {(detail.roles || []).map((r) => (
-                <span
-                  key={r}
-                  className="inline-flex items-center whitespace-nowrap rounded-md border border-fk-border bg-fk-canvas px-2 py-0.5 text-[11px] font-medium text-fk-muted   "
-                >
+                <Badge key={r} variant="default">
                   {r}
-                </span>
+                </Badge>
               ))}
             </div>
           </div>
 
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">Linked Domain Profiles</p>
-            <div className="space-y-2 rounded-lg border border-fk-border p-3 ">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-fk-muted ">Student Profile</span>
+            <div className="space-y-2 rounded-xl border border-line bg-cream/40 p-3.5">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-fk-muted">Student Profile</span>
                 {detail.profiles?.studentId ? (
                   <Link
                     href={`/admin/students/${detail.profiles.studentId}`}
-                    className="font-mono text-xs text-fk-blue hover:underline "
+                    className="text-xs font-semibold text-fk-blue hover:underline"
                   >
-                    {detail.profiles.studentId}
+                    View Student Profile →
                   </Link>
                 ) : (
                   <span className="text-xs text-fk-muted">Not linked</span>
                 )}
               </div>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-fk-muted ">Teacher Profile</span>
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-fk-muted">Teacher Profile</span>
                 {detail.profiles?.teacherProfileId ? (
                   <Link
                     href={`/admin/teachers/${detail.profiles.teacherProfileId}`}
-                    className="font-mono text-xs text-fk-blue hover:underline "
+                    className="text-xs font-semibold text-fk-blue hover:underline"
                   >
-                    {detail.profiles.teacherProfileId}
+                    View Teacher Profile →
                   </Link>
                 ) : (
                   <span className="text-xs text-fk-muted">Not linked</span>
                 )}
               </div>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-fk-muted ">Parent Profile</span>
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-fk-muted">Parent Profile</span>
                 {detail.profiles?.parentProfileId ? (
                   <Link
-                    href="/admin/parents"
-                    className="font-mono text-xs text-fk-blue hover:underline "
+                    href={`/admin/parents/${detail.profiles.parentProfileId}`}
+                    className="text-xs font-semibold text-fk-blue hover:underline"
                   >
-                    {detail.profiles.parentProfileId}
+                    View Parent Profile →
                   </Link>
                 ) : (
                   <span className="text-xs text-fk-muted">Not linked</span>
@@ -695,13 +688,22 @@ export default function AdminUsersPage() {
   const [reactivateTarget, setReactivateTarget] = useState(null);
   const [revokeTarget, setRevokeTarget] = useState(null);
   const [detailUserId, setDetailUserId] = useState(null);
-  const [statusMsg, setStatusMsg] = useState('');
+  const { toast, showToast, clearToast } = useToastState();
   const anyModalOpen =
     dialogOpen ||
     Boolean(editTarget || deactivateTarget || reactivateTarget || revokeTarget || detailUserId);
+  const activeFilterCount =
+    (filters.role ? 1 : 0) + (filters.isActive ? 1 : 0) + (list.searchInput.trim() ? 1 : 0);
+
+  function clearFilters() {
+    setFilters({ role: '', isActive: '' });
+    list.setSearchInput('');
+  }
 
   function handleMutationSuccess(msg) {
-    setStatusMsg(msg || '');
+    if (msg) {
+      showToast({ variant: 'success', title: 'Account updated', message: msg });
+    }
     list.reload();
   }
 
@@ -749,26 +751,41 @@ export default function AdminUsersPage() {
           restrictedMessage="User management is restricted to Super Admins."
         />
       ) : (
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          {statusMsg ? (
-            <p role="status" className="rounded-xl border border-fk-green bg-fk-green/10 px-4 py-3 text-sm text-fk-green   ">
-              {statusMsg}
-            </p>
+        <div className="space-y-5 lg:space-y-6">
+          {toast ? (
+            <ToastBanner
+              variant={toast.variant}
+              title={toast.title}
+              message={toast.message}
+              onDismiss={clearToast}
+            />
           ) : null}
 
-          <Card>
-            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-              <div className="min-w-0">
-                <CardTitle>Admin &amp; User Accounts</CardTitle>
-                <CardDescription className="text-xs sm:text-sm">
-                  New admins are created here. Teachers, Parents, and Students are added from their own pages.
-                </CardDescription>
-              </div>
-              <span className="hidden lg:inline-flex">
-                <Button onClick={() => setDialogOpen(true)} size="sm" className="shrink-0">
-                  Create Admin
-                </Button>
+          <PageHeader
+            title="Users & Admins"
+            description="New admins are created here. Teachers, Parents, and Students are added from their own pages."
+            actions={
+              <span className="hidden shrink-0 lg:inline-flex">
+                <button
+                  type="button"
+                  onClick={() => setDialogOpen(true)}
+                  className={PRIMARY_ACTION_CLASS}
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  <span>Create Admin</span>
+                </button>
               </span>
+            }
+          />
+
+          <Card>
+            <CardHeader className="pb-3">
+              <h2 className="font-serif text-lg font-semibold text-navy">Admin &amp; User Accounts</h2>
+              <CardDescription className="text-xs sm:text-sm">
+                {list.total > 0
+                  ? `${list.total} login account${list.total === 1 ? '' : 's'} registered.`
+                  : 'Inspect linked profiles, update roles, or manage sessions.'}
+              </CardDescription>
             </CardHeader>
             <ListControls
               filters={
@@ -776,7 +793,7 @@ export default function AdminUsersPage() {
                   <Select
                     value={filters.role}
                     onChange={(e) => setFilters((f) => ({ ...f, role: e.target.value }))}
-                    className="h-9 w-full sm:w-40"
+                    className="w-full sm:h-9 sm:w-40"
                     aria-label="Filter by role"
                   >
                     <option value="">All accounts</option>
@@ -789,7 +806,7 @@ export default function AdminUsersPage() {
                   <Select
                     value={filters.isActive}
                     onChange={(e) => setFilters((f) => ({ ...f, isActive: e.target.value }))}
-                    className="h-9 w-full sm:w-36"
+                    className="w-full sm:h-9 sm:w-36"
                     aria-label="Filter by active status"
                   >
                     <option value="">Any status</option>
@@ -801,6 +818,8 @@ export default function AdminUsersPage() {
               searchInput={list.searchInput}
               onSearchChange={list.setSearchInput}
               searchPlaceholder="Search by phone or email…"
+              activeFilterCount={activeFilterCount}
+              onClearFilters={clearFilters}
               page={list.page}
               totalPages={list.totalPages}
               total={list.total}
@@ -825,83 +844,165 @@ export default function AdminUsersPage() {
                   />
                 </div>
               ) : (
-                <Table variant="plain">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Sl No</TableHead>
-                      <TableHead>Phone</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Roles</TableHead>
-                      <TableHead>Created</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {users.map((u, i) => {
+                <>
+                  <div className="hidden lg:block">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Sl No</TableHead>
+                          <TableHead>Phone</TableHead>
+                          <TableHead>Email</TableHead>
+                          <TableHead>Roles</TableHead>
+                          <TableHead>Created</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {users.map((u, i) => {
+                          const isSelf = u.id === sessionData.user.id;
+                          return (
+                            <TableRow key={u.id}>
+                              <TableCell className="whitespace-nowrap text-fk-muted">
+                                {(list.page - 1) * list.pageSize + i + 1}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap font-mono text-xs">
+                                {u.phoneNormalized}
+                              </TableCell>
+                              <TableCell>{u.email || '—'}</TableCell>
+                              <TableCell>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(u.roles || []).map((r) => (
+                                    <Badge key={r} variant="default" className="whitespace-nowrap">
+                                      {r}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap font-mono text-xs text-fk-muted">
+                                {u.createdAt ? u.createdAt.slice(0, 10) : '—'}
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={u.isActive ? 'success' : 'default'}>
+                                  {u.isActive ? 'ACTIVE' : 'INACTIVE'}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <div className="flex flex-wrap justify-end gap-1.5">
+                                  <Button variant="outline" size="sm" onClick={() => setDetailUserId(u.id)}>
+                                    Details
+                                  </Button>
+                                  <Button variant="outline" size="sm" onClick={() => setEditTarget(u)}>
+                                    Edit Roles
+                                  </Button>
+                                  {u.isActive ? (
+                                    <Button variant="outline" size="sm" onClick={() => setRevokeTarget(u)}>
+                                      Revoke Sessions
+                                    </Button>
+                                  ) : null}
+                                  {u.isActive && !isSelf ? (
+                                    <Button variant="destructive" size="sm" onClick={() => setDeactivateTarget(u)}>
+                                      Deactivate
+                                    </Button>
+                                  ) : null}
+                                  {!u.isActive ? (
+                                    <Button variant="secondary" size="sm" onClick={() => setReactivateTarget(u)}>
+                                      Reactivate
+                                    </Button>
+                                  ) : null}
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
+                    {users.map((u) => {
                       const isSelf = u.id === sessionData.user.id;
                       return (
-                        <TableRow key={u.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted">
-                            {(list.page - 1) * list.pageSize + i + 1}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap font-mono text-xs">
-                            {u.phoneNormalized}
-                          </TableCell>
-                          <TableCell>{u.email || '—'}</TableCell>
-                          <TableCell>
-                            <div className="flex flex-wrap gap-1.5">
-                              {(u.roles || []).map((r) => (
-                                <span
-                                  key={r}
-                                  className="inline-flex items-center whitespace-nowrap rounded-md border border-fk-border bg-fk-canvas px-2 py-0.5 text-[11px] font-medium text-fk-muted   "
-                                >
-                                  {r}
-                                </span>
-                              ))}
+                        <li
+                          key={u.id}
+                          className="space-y-2.5 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-mono text-sm font-semibold text-navy">{u.phoneNormalized}</p>
+                              <p className="truncate text-xs text-fk-muted">
+                                {u.email || 'No email'} · {u.createdAt ? u.createdAt.slice(0, 10) : '—'}
+                              </p>
                             </div>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap font-mono text-xs text-fk-muted ">
-                            {u.createdAt ? u.createdAt.slice(0, 10) : '—'}
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={u.isActive ? 'success' : 'default'}>
+                            <Badge variant={u.isActive ? 'success' : 'default'} className="shrink-0">
                               {u.isActive ? 'ACTIVE' : 'INACTIVE'}
                             </Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex flex-wrap justify-end gap-1.5">
-                              <Button variant="outline" size="sm" onClick={() => setDetailUserId(u.id)}>
-                                Details
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5">
+                            {(u.roles || []).map((r) => (
+                              <Badge key={r} variant="default">
+                                {r}
+                              </Badge>
+                            ))}
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 pt-0.5">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="max-sm:min-h-[44px]"
+                              onClick={() => setDetailUserId(u.id)}
+                            >
+                              Details
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="max-sm:min-h-[44px]"
+                              onClick={() => setEditTarget(u)}
+                            >
+                              Edit Roles
+                            </Button>
+                            {u.isActive ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className={cn('max-sm:min-h-[44px]', isSelf ? 'col-span-2' : '')}
+                                onClick={() => setRevokeTarget(u)}
+                              >
+                                Revoke Sessions
                               </Button>
-                              <Button variant="outline" size="sm" onClick={() => setEditTarget(u)}>
-                                Edit Roles
+                            ) : null}
+                            {u.isActive && !isSelf ? (
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                className="max-sm:min-h-[44px]"
+                                onClick={() => setDeactivateTarget(u)}
+                              >
+                                Deactivate
                               </Button>
-                              {u.isActive ? (
-                                <Button variant="outline" size="sm" onClick={() => setRevokeTarget(u)}>
-                                  Revoke Sessions
-                                </Button>
-                              ) : null}
-                              {u.isActive && !isSelf ? (
-                                <Button variant="destructive" size="sm" onClick={() => setDeactivateTarget(u)}>
-                                  Deactivate
-                                </Button>
-                              ) : null}
-                              {!u.isActive ? (
-                                <Button variant="secondary" size="sm" onClick={() => setReactivateTarget(u)}>
-                                  Reactivate
-                                </Button>
-                              ) : null}
-                            </div>
-                          </TableCell>
-                        </TableRow>
+                            ) : null}
+                            {!u.isActive ? (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                className="col-span-2 max-sm:min-h-[44px]"
+                                onClick={() => setReactivateTarget(u)}
+                              >
+                                Reactivate
+                              </Button>
+                            ) : null}
+                          </div>
+                        </li>
                       );
                     })}
-                  </TableBody>
-                </Table>
+                  </ul>
+                </>
               )}
             </CardContent>
-            <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
               <ListPagination
                 page={list.page}
                 totalPages={list.totalPages}
@@ -961,7 +1062,7 @@ export default function AdminUsersPage() {
           type="button"
           onClick={() => setDialogOpen(true)}
           aria-label="Create Admin"
-          className="fixed bottom-24 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 lg:hidden"
+          className="fixed bottom-24 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 lg:hidden"
         >
           <PlusIcon className="h-6 w-6" />
         </button>

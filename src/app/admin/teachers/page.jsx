@@ -7,11 +7,12 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button, PRIMARY_ACTION_CLASS } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { PlusIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
@@ -23,6 +24,7 @@ import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { useSession } from '@/lib/auth/use-session';
 import { hasAnyRole } from '@/lib/portals';
+import { cn } from '@/lib/utils';
 
 function statusVariant(status) {
   return status === 'ACTIVE' ? 'success' : status === 'LEFT' ? 'danger' : 'default';
@@ -177,6 +179,7 @@ export default function AdminTeachersPage() {
   const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
 
   const [filters, setFilters] = useState({ employmentStatus: '', qualification: '', specialization: '' });
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const list = usePaginatedList(isAuthorized ? '/api/v1/teachers' : null, {
     search: true,
     pageSize: 25,
@@ -184,6 +187,12 @@ export default function AdminTeachersPage() {
   });
 
   const teachers = list.data;
+  const dropdownFilterCount = Object.values(filters).filter((v) => v !== '').length;
+  const activeFilterCount = dropdownFilterCount + (list.searchInput.trim() ? 1 : 0);
+  const clearFilters = () => {
+    setFilters({ employmentStatus: '', qualification: '', specialization: '' });
+    list.setSearchInput('');
+  };
   const [dialogOpen, setDialogOpen] = useState(false);
   const { toast, showToast, clearToast } = useToastState();
 
@@ -227,56 +236,92 @@ export default function AdminTeachersPage() {
           restrictedMessage="Teacher management is restricted to institute administrators."
         />
       ) : (
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
+        <div className="space-y-5 lg:space-y-6">
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <Card>
-            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-              <div className="min-w-0">
-                <CardTitle>Faculty Directory</CardTitle>
-                <CardDescription className="text-xs sm:text-sm">All teachers across the institute.</CardDescription>
-              </div>
-              {isSuperAdmin ? (
-                <span className="hidden lg:inline-flex">
-                  <Button onClick={() => setDialogOpen(true)} size="sm" className="shrink-0">Register Teacher</Button>
+          <PageHeader
+            title="Teachers"
+            description="All teachers across the institute."
+            actions={
+              isSuperAdmin ? (
+                <span className="hidden shrink-0 lg:inline-flex">
+                  <button
+                    type="button"
+                    onClick={() => setDialogOpen(true)}
+                    className={PRIMARY_ACTION_CLASS}
+                  >
+                    <PlusIcon className="h-4 w-4" />
+                    <span>Register Teacher</span>
+                  </button>
                 </span>
-              ) : null}
+              ) : null
+            }
+          />
+
+          <Card>
+            <CardHeader className="pb-3">
+              <h2 className="font-serif text-lg font-semibold text-navy">Faculty Directory</h2>
+              <CardDescription className="text-xs sm:text-sm">
+                {list.total > 0
+                  ? `${list.total} teacher profile${list.total === 1 ? '' : 's'} registered.`
+                  : 'Search and manage teacher profiles.'}
+              </CardDescription>
             </CardHeader>
             <ListControls
               filters={
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <Select
-                    value={filters.employmentStatus}
-                    onChange={(e) => setFilters((f) => ({ ...f, employmentStatus: e.target.value }))}
-                    className="h-9 w-full sm:w-40"
-                    aria-label="Filter by employment status"
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setMobileFiltersOpen((open) => !open)}
+                    className="w-full justify-between max-sm:min-h-[44px] sm:hidden"
+                    aria-expanded={mobileFiltersOpen}
                   >
-                    <option value="">All statuses</option>
-                    <option>ACTIVE</option>
-                    <option>INACTIVE</option>
-                    <option>LEFT</option>
-                  </Select>
-                  <Input
-                    value={filters.qualification}
-                    onChange={(e) => setFilters((f) => ({ ...f, qualification: e.target.value }))}
-                    placeholder="Qualification"
-                    aria-label="Filter by qualification"
-                    className="h-9 w-full sm:w-40"
-                  />
-                  <Input
-                    value={filters.specialization}
-                    onChange={(e) => setFilters((f) => ({ ...f, specialization: e.target.value }))}
-                    placeholder="Specialization"
-                    aria-label="Filter by specialization"
-                    className="h-9 w-full sm:w-40"
-                  />
-                </div>
+                    <span>Filters{dropdownFilterCount > 0 ? ` (${dropdownFilterCount})` : ''}</span>
+                    <span className="text-xs text-fk-muted">{mobileFiltersOpen ? 'Hide' : 'Show'}</span>
+                  </Button>
+                  <div
+                    className={cn(
+                      'grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center',
+                      mobileFiltersOpen ? 'grid' : 'hidden sm:flex'
+                    )}
+                  >
+                    <Select
+                      value={filters.employmentStatus}
+                      onChange={(e) => setFilters((f) => ({ ...f, employmentStatus: e.target.value }))}
+                      className="w-full sm:h-9 sm:w-40"
+                      aria-label="Filter by employment status"
+                    >
+                      <option value="">All statuses</option>
+                      <option>ACTIVE</option>
+                      <option>INACTIVE</option>
+                      <option>LEFT</option>
+                    </Select>
+                    <Input
+                      value={filters.qualification}
+                      onChange={(e) => setFilters((f) => ({ ...f, qualification: e.target.value }))}
+                      placeholder="Qualification"
+                      aria-label="Filter by qualification"
+                      className="w-full sm:h-9 sm:w-40"
+                    />
+                    <Input
+                      value={filters.specialization}
+                      onChange={(e) => setFilters((f) => ({ ...f, specialization: e.target.value }))}
+                      placeholder="Specialization"
+                      aria-label="Filter by specialization"
+                      className="w-full sm:h-9 sm:w-40"
+                    />
+                  </div>
+                </>
               }
               searchInput={list.searchInput}
               onSearchChange={list.setSearchInput}
               searchPlaceholder="Search by name or code…"
+              activeFilterCount={activeFilterCount}
+              onClearFilters={clearFilters}
               page={list.page}
               totalPages={list.totalPages}
               total={list.total}
@@ -295,41 +340,83 @@ export default function AdminTeachersPage() {
                   <EmptyState variant="plain" title="No teachers found" description="Teacher profiles will appear here once they are created." />
                 </div>
               ) : (
-                <Table variant="plain">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Sl No</TableHead>
-                      <TableHead>Employee Code</TableHead>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Qualification</TableHead>
-                      <TableHead>Specialization</TableHead>
-                      <TableHead>Joining Date</TableHead>
-                      <TableHead>Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {teachers.map((t, i) => (
-                      <TableRow key={t.id}>
-                        <TableCell className="whitespace-nowrap text-fk-muted">
-                          {(list.page - 1) * list.pageSize + i + 1}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs text-fk-muted ">{t.employeeCode}</TableCell>
-                        <TableCell className="font-medium text-fk-ink ">
-                          <Link href={`/admin/teachers/${t.id}`} className="hover:text-fk-blue hover:underline">
-                            {t.fullName}
-                          </Link>
-                        </TableCell>
-                        <TableCell>{t.qualification || '—'}</TableCell>
-                        <TableCell>{t.specialization || '—'}</TableCell>
-                        <TableCell className="font-mono text-xs text-fk-muted ">{t.joiningDate || '—'}</TableCell>
-                        <TableCell><Badge variant={statusVariant(t.employmentStatus)}>{t.employmentStatus}</Badge></TableCell>
-                      </TableRow>
+                <>
+                  <div className="hidden lg:block">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Sl No</TableHead>
+                          <TableHead>Employee Code</TableHead>
+                          <TableHead>Name</TableHead>
+                          <TableHead>Qualification</TableHead>
+                          <TableHead>Specialization</TableHead>
+                          <TableHead>Joining Date</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {teachers.map((t, i) => (
+                          <TableRow key={t.id}>
+                            <TableCell className="whitespace-nowrap text-fk-muted">
+                              {(list.page - 1) * list.pageSize + i + 1}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted">{t.employeeCode}</TableCell>
+                            <TableCell className="font-medium text-fk-ink">
+                              <Link href={`/admin/teachers/${t.id}`} className="hover:text-fk-blue hover:underline">
+                                {t.fullName}
+                              </Link>
+                            </TableCell>
+                            <TableCell>{t.qualification || '—'}</TableCell>
+                            <TableCell>{t.specialization || '—'}</TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted">{t.joiningDate || '—'}</TableCell>
+                            <TableCell><Badge variant={statusVariant(t.employmentStatus)}>{t.employmentStatus}</Badge></TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
+                    {teachers.map((t) => (
+                      <li
+                        key={t.id}
+                        className="rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <Link
+                              href={`/admin/teachers/${t.id}`}
+                              className="inline-flex min-h-[28px] items-center text-sm font-semibold text-navy hover:text-fk-blue hover:underline"
+                            >
+                              {t.fullName}
+                            </Link>
+                            <p className="font-mono text-xs text-fk-muted">{t.employeeCode}</p>
+                          </div>
+                          <Badge variant={statusVariant(t.employmentStatus)} className="shrink-0">
+                            {t.employmentStatus}
+                          </Badge>
+                        </div>
+                        <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                          <div>
+                            <dt className="text-fk-muted">Qualification</dt>
+                            <dd className="text-fk-ink">{t.qualification || '—'}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-fk-muted">Specialization</dt>
+                            <dd className="text-fk-ink">{t.specialization || '—'}</dd>
+                          </div>
+                          <div className="col-span-2">
+                            <dt className="text-fk-muted">Joined</dt>
+                            <dd className="font-mono text-fk-ink">{t.joiningDate || '—'}</dd>
+                          </div>
+                        </dl>
+                      </li>
                     ))}
-                  </TableBody>
-                </Table>
+                  </ul>
+                </>
               )}
             </CardContent>
-            <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
               <ListPagination
                 page={list.page}
                 totalPages={list.totalPages}
@@ -363,7 +450,7 @@ export default function AdminTeachersPage() {
           type="button"
           onClick={() => setDialogOpen(true)}
           aria-label="Register Teacher"
-          className="fixed bottom-24 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 lg:hidden"
+          className="fixed bottom-24 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 lg:hidden"
         >
           <PlusIcon className="h-6 w-6" />
         </button>

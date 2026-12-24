@@ -58,14 +58,14 @@ export function SessionsTab({
 }) {
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <CardTitle>Academic Years</CardTitle>
+          <CardTitle className="font-serif text-lg font-semibold text-navy">Academic Years</CardTitle>
           <CardDescription className="text-xs sm:text-sm">
-            Track your school or coaching years (e.g. 2026-2027). Only one year can be active at a time.
+            Only one academic year can be active at a time.
           </CardDescription>
         </div>
-        <Button onClick={() => onOpenDialog({ mode: 'create' })} size="sm" className="shrink-0">
+        <Button onClick={() => onOpenDialog({ mode: 'create' })} size="sm" className="shrink-0 max-sm:min-h-[44px]">
           + New Academic Year
         </Button>
       </CardHeader>
@@ -75,7 +75,7 @@ export function SessionsTab({
           <Select
             value={sessionFilters?.isActive ?? ''}
             onChange={(e) => setSessionFilters({ isActive: e.target.value })}
-            className="h-9 w-full sm:w-44"
+            className="w-full sm:h-9 sm:w-44"
             aria-label="Filter by academic year active state"
           >
             <option value="">All</option>
@@ -92,7 +92,7 @@ export function SessionsTab({
         showPagination={false}
       />
 
-      <CardContent className="space-y-3 px-3.5 py-3 sm:px-5 sm:py-4">
+      <CardContent className="space-y-2.5">
         {sessions.loading ? (
           <LoadingSkeleton rows={3} />
         ) : sessions.errorMsg ? (
@@ -107,7 +107,7 @@ export function SessionsTab({
             title="No academic years yet"
             description="Create your current academic year to start setting up classes and admissions."
             action={
-              <Button size="sm" onClick={() => onOpenDialog({ mode: 'create' })}>
+              <Button size="sm" className="max-sm:min-h-[44px]" onClick={() => onOpenDialog({ mode: 'create' })}>
                 + Create First Academic Year
               </Button>
             }
@@ -116,11 +116,11 @@ export function SessionsTab({
           sessions.data.map((s) => (
             <div
               key={s.id}
-              className="flex flex-col justify-between gap-3 rounded-lg border border-fk-border px-4 py-3 sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-cream/40 px-4 py-3 sm:flex-row sm:items-center"
             >
               <div>
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-semibold text-fk-ink">{s.name}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-navy">{s.name}</p>
                   <Badge variant={s.isActive ? 'success' : 'default'}>
                     {s.isActive ? 'ACTIVE' : 'INACTIVE'}
                   </Badge>
@@ -134,6 +134,7 @@ export function SessionsTab({
                   <Button
                     variant="outline"
                     size="sm"
+                    className="max-sm:min-h-[44px]"
                     disabled={activatingId === s.id}
                     onClick={() => onActivateSession(s)}
                   >
@@ -143,6 +144,7 @@ export function SessionsTab({
                 <Button
                   variant="outline"
                   size="sm"
+                  className="max-sm:min-h-[44px]"
                   onClick={() => onOpenDialog({ mode: 'edit', item: s })}
                 >
                   Edit
@@ -154,7 +156,7 @@ export function SessionsTab({
       </CardContent>
 
       {sessions.data.length > 0 && typeof onNextStep === 'function' ? (
-        <div className="flex flex-col gap-2 border-t border-fk-border bg-fk-canvas/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-5">
+        <div className="flex flex-col gap-2 border-t border-line bg-cream/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <p className="text-xs text-fk-muted">
             {hasActiveSession
               ? 'Active academic year is ready. Continue to add your classes and batches.'
@@ -165,7 +167,7 @@ export function SessionsTab({
             variant={hasActiveSession ? 'default' : 'outline'}
             size="sm"
             onClick={onNextStep}
-            className="shrink-0"
+            className="shrink-0 max-sm:min-h-[44px]"
           >
             Next: Add Classes
             <ArrowRightIcon className="h-3.5 w-3.5" />
@@ -173,7 +175,7 @@ export function SessionsTab({
         </div>
       ) : null}
 
-      <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+      <div className="border-t border-line px-4 py-3 sm:px-5">
         <ListPagination
           page={sessions.page}
           totalPages={sessions.totalPages}

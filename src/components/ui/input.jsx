@@ -11,7 +11,7 @@ import { formatDisplayDate, isValidCalendarDate, todayIsoDate } from '@/lib/date
 import { cn } from '@/lib/utils';
 
 const BASE_CLASSES =
-  'flex h-10 w-full rounded-lg border bg-input-bg px-3 py-2 text-sm text-fk-ink placeholder:text-fk-muted transition-colors';
+  'flex h-10 w-full rounded-lg border bg-input-bg px-3 py-2 text-sm text-fk-ink placeholder:text-fk-muted transition-colors max-sm:h-11 max-sm:text-base';
 const STATE_CLASSES =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-fk-canvas disabled:opacity-60';
 const ERROR_CLASSES = 'border-fk-danger focus-visible:ring-fk-danger';

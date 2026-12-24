@@ -4,14 +4,13 @@ import { CheckIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 /**
- * Guided 4-step setup stepper for `/admin/academics`.
+ * Compact 3-step setup progress strip for `/admin/academics`.
  *
  * @param {{
- *   activeTab: 'sessions' | 'classes' | 'subjects' | 'curriculum',
- *   onSelectTab?: (tab: 'sessions' | 'classes' | 'subjects' | 'curriculum') => void,
+ *   activeTab: 'sessions' | 'classes' | 'curriculum',
+ *   onSelectTab?: (tab: 'sessions' | 'classes' | 'curriculum') => void,
  *   activeSessionName?: string,
  *   classesCount?: number,
- *   subjectsCount?: number,
  *   mappedSubjectsCount?: number,
  *   selectedClassLabel?: string,
  *   loadingSummary?: boolean,
@@ -22,7 +21,6 @@ export function AcademicsSetupStepper({
   onSelectTab,
   activeSessionName = '',
   classesCount = 0,
-  subjectsCount = 0,
   mappedSubjectsCount = 0,
   selectedClassLabel = '',
   loadingSummary = false,
@@ -30,7 +28,6 @@ export function AcademicsSetupStepper({
   const sessionName = typeof activeSessionName === 'string' ? activeSessionName.trim() : '';
   const classLabel = typeof selectedClassLabel === 'string' ? selectedClassLabel.trim() : '';
   const safeClassesCount = Number.isFinite(Number(classesCount)) ? Math.max(0, Number(classesCount)) : 0;
-  const safeSubjectsCount = Number.isFinite(Number(subjectsCount)) ? Math.max(0, Number(subjectsCount)) : 0;
   const safeMappedCount = Number.isFinite(Number(mappedSubjectsCount))
     ? Math.max(0, Number(mappedSubjectsCount))
     : 0;
@@ -38,39 +35,28 @@ export function AcademicsSetupStepper({
   const steps = [
     {
       id: 'sessions',
-      title: 'Step 1 · Academic Year',
+      title: 'Academic Year',
       ready: Boolean(sessionName),
       subtext: sessionName
         ? `Active: ${sessionName}`
         : loadingSummary
           ? 'Loading…'
-          : 'Create & activate year',
+          : 'Create & activate',
     },
     {
       id: 'classes',
-      title: 'Step 2 · Classes',
+      title: 'Classes',
       ready: safeClassesCount > 0,
       subtext:
         safeClassesCount > 0
           ? `${safeClassesCount} ${safeClassesCount === 1 ? 'class' : 'classes'}`
           : loadingSummary
             ? 'Loading…'
-            : 'Add classes or batches',
-    },
-    {
-      id: 'subjects',
-      title: 'Step 3 · Subjects',
-      ready: safeSubjectsCount > 0,
-      subtext:
-        safeSubjectsCount > 0
-          ? `${safeSubjectsCount} ${safeSubjectsCount === 1 ? 'subject' : 'subjects'}`
-          : loadingSummary
-            ? 'Loading…'
-            : 'Add your subjects',
+            : 'Add classes',
     },
     {
       id: 'curriculum',
-      title: 'Step 4 · Class Subjects & Teachers',
+      title: 'Subjects & Teachers',
       ready: safeMappedCount > 0,
       subtext:
         safeMappedCount > 0
@@ -78,8 +64,8 @@ export function AcademicsSetupStepper({
           : loadingSummary
             ? 'Loading…'
             : classLabel
-              ? `Set up ${classLabel}`
-              : 'Connect subjects & teachers',
+              ? `Map ${classLabel}`
+              : 'Map class subjects',
     },
   ];
 
@@ -87,7 +73,7 @@ export function AcademicsSetupStepper({
     <nav
       aria-label="Academics setup steps"
       aria-busy={loadingSummary || undefined}
-      className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+      className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0"
     >
       {steps.map((step, index) => {
         const isActive = activeTab === step.id;
@@ -98,44 +84,44 @@ export function AcademicsSetupStepper({
             aria-current={isActive ? 'step' : undefined}
             onClick={() => onSelectTab?.(step.id)}
             className={cn(
-              'flex min-h-[44px] w-full touch-manipulation items-start gap-3 rounded-xl border p-3 text-left transition-all duration-150',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue focus-visible:ring-offset-2',
+              'flex min-h-[44px] shrink-0 touch-manipulation items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors sm:w-full sm:gap-2.5 sm:px-3.5 sm:py-2.5',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 focus-visible:ring-offset-2',
               isActive
-                ? 'border-fk-blue bg-fk-blue/10 ring-1 ring-fk-blue/25'
-                : 'border-fk-border bg-fk-surface hover:border-fk-blue/50 hover:bg-fk-tint/60'
+                ? 'border-navy bg-cream-2 ring-1 ring-navy/15'
+                : 'border-line bg-white hover:border-navy/40 hover:bg-cream/60'
             )}
           >
             {step.ready ? (
               <span
                 aria-hidden="true"
-                className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-fk-green bg-fk-green/10 text-fk-green"
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-fk-green bg-fk-green/10 text-fk-green sm:h-6 sm:w-6"
               >
-                <CheckIcon className="h-3.5 w-3.5" />
+                <CheckIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               </span>
             ) : (
               <span
                 aria-hidden="true"
                 className={cn(
-                  'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums',
+                  'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold tabular-nums sm:h-6 sm:w-6 sm:text-xs',
                   isActive
-                    ? 'border-fk-blue bg-fk-blue text-white'
-                    : 'border-fk-border bg-fk-canvas text-fk-muted',
-                  loadingSummary && 'animate-pulse'
+                    ? 'border-navy bg-navy text-white'
+                    : 'border-line bg-cream text-fk-muted',
+                  loadingSummary ? 'animate-pulse' : ''
                 )}
               >
                 {index + 1}
               </span>
             )}
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 sm:flex-1">
               <span
                 className={cn(
-                  'block truncate text-xs font-semibold sm:text-sm',
-                  isActive ? 'text-fk-blue-hover' : 'text-fk-ink'
+                  'block whitespace-nowrap text-xs font-semibold sm:truncate',
+                  isActive ? 'text-navy' : 'text-fk-ink'
                 )}
               >
                 {step.title}
               </span>
-              <span className="mt-0.5 block truncate text-xs text-fk-muted tabular-nums">
+              <span className="block whitespace-nowrap text-[11px] text-fk-muted tabular-nums sm:truncate sm:text-xs">
                 {step.subtext}
               </span>
             </span>

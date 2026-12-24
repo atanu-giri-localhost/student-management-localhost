@@ -52,14 +52,14 @@ export function ClassesTab({
 }) {
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <CardTitle>Classes &amp; Batches</CardTitle>
+          <CardTitle className="font-serif text-lg font-semibold text-navy">Classes &amp; Batches</CardTitle>
           <CardDescription className="text-xs sm:text-sm">
-            Add your classes or coaching batches and connect their subjects and teachers.
+            Add classes or batches and link their subjects and teachers.
           </CardDescription>
         </div>
-        <Button onClick={() => onOpenDialog({ mode: 'create' })} size="sm" className="shrink-0">
+        <Button onClick={() => onOpenDialog({ mode: 'create' })} size="sm" className="shrink-0 max-sm:min-h-[44px]">
           + New Class
         </Button>
       </CardHeader>
@@ -74,7 +74,7 @@ export function ClassesTab({
             onChange={(e) => setClassFilters({ gradeLevel: e.target.value })}
             placeholder="Grade / order…"
             aria-label="Filter by grade or sort order"
-            className="h-9 w-full sm:w-36"
+            className="w-full sm:h-9 sm:w-36"
           />
         }
         searchInput={classes.searchInput}
@@ -109,70 +109,111 @@ export function ClassesTab({
               title="No classes yet"
               description="Add your classes or coaching batches to start connecting subjects and enrolling students."
               action={
-                <Button size="sm" onClick={() => onOpenDialog({ mode: 'create' })}>
+                <Button size="sm" className="max-sm:min-h-[44px]" onClick={() => onOpenDialog({ mode: 'create' })}>
                   + Add First Class
                 </Button>
               }
             />
           </div>
         ) : (
-          <Table variant="plain">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Sl No</TableHead>
-                <TableHead>Class</TableHead>
-                <TableHead>Grade / Order</TableHead>
-                <TableHead>Section</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {classes.data.map((c, i) => (
-                <TableRow key={c.id}>
-                  <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
-                    {(classes.page - 1) * classes.pageSize + i + 1}
-                  </TableCell>
-                  <TableCell className="font-medium text-fk-ink">{c.name}</TableCell>
-                  <TableCell className="tabular-nums">{c.gradeLevel}</TableCell>
-                  <TableCell>{c.section || '—'}</TableCell>
-                  <TableCell className="text-right">
-                    <div className="inline-flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onOpenSubjectsForClass(c)}
-                      >
-                        Subjects &amp; Teachers
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onOpenDialog({ mode: 'edit', item: c })}
-                      >
-                        Edit
-                      </Button>
+          <>
+            <div className="hidden md:block">
+              <Table variant="plain">
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-5">Sl No</TableHead>
+                    <TableHead>Class</TableHead>
+                    <TableHead>Grade / Order</TableHead>
+                    <TableHead>Section</TableHead>
+                    <TableHead className="pr-5 text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {classes.data.map((c, i) => (
+                    <TableRow key={c.id}>
+                      <TableCell className="whitespace-nowrap pl-5 text-fk-muted tabular-nums">
+                        {(classes.page - 1) * classes.pageSize + i + 1}
+                      </TableCell>
+                      <TableCell className="font-medium text-fk-ink">{c.name}</TableCell>
+                      <TableCell className="tabular-nums">{c.gradeLevel}</TableCell>
+                      <TableCell>{c.section || '—'}</TableCell>
+                      <TableCell className="pr-5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => onOpenSubjectsForClass(c)}
+                          >
+                            Subjects &amp; Teachers
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => onOpenDialog({ mode: 'edit', item: c })}
+                          >
+                            Edit
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="space-y-2.5 p-4 md:hidden">
+              {classes.data.map((c) => (
+                <div
+                  key={c.id}
+                  className="rounded-xl border border-line bg-cream/40 p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-navy">{c.name}</p>
+                      <p className="mt-0.5 text-xs text-fk-muted tabular-nums">
+                        Grade {c.gradeLevel}
+                        {c.section ? ` · Section ${c.section}` : ''}
+                      </p>
                     </div>
-                  </TableCell>
-                </TableRow>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 max-sm:min-h-[44px]"
+                      onClick={() => onOpenSubjectsForClass(c)}
+                    >
+                      Subjects &amp; Teachers
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="max-sm:min-h-[44px]"
+                      onClick={() => onOpenDialog({ mode: 'edit', item: c })}
+                    >
+                      Edit
+                    </Button>
+                  </div>
+                </div>
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          </>
         )}
       </CardContent>
 
       {classes.data.length > 0 && typeof onNextStep === 'function' ? (
-        <div className="flex flex-col gap-2 border-t border-fk-border bg-fk-canvas/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-5">
+        <div className="flex flex-col gap-2 border-t border-line bg-cream/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <p className="text-xs text-fk-muted">
-            Classes added. Continue to Step 3 to add your subjects.
+            Classes added. Continue to assign subjects &amp; teachers.
           </p>
-          <Button type="button" size="sm" onClick={onNextStep} className="shrink-0">
-            Next: Add Subjects
+          <Button type="button" size="sm" onClick={onNextStep} className="shrink-0 max-sm:min-h-[44px]">
+            Next: Subjects &amp; Teachers
             <ArrowRightIcon className="h-3.5 w-3.5" />
           </Button>
         </div>
       ) : null}
 
-      <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+      <div className="border-t border-line px-4 py-3 sm:px-5">
         <ListPagination
           page={classes.page}
           totalPages={classes.totalPages}

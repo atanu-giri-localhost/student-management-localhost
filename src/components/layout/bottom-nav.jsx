@@ -9,7 +9,6 @@ import {
   GraduationCapIcon,
   HomeIcon,
   MenuIcon,
-  ShieldCheckIcon,
   TrendUpIcon,
   UsersIcon,
   WalletIcon,
@@ -35,7 +34,6 @@ const ICON_BY_LABEL = {
   Reports: TrendUpIcon,
   Performance: TrendUpIcon,
   'Daily Performance': TrendUpIcon,
-  Settings: ShieldCheckIcon,
 };
 
 /**

@@ -41,6 +41,7 @@ export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${crimsonPro.variable} ${sourceSans3.variable}`}
     >
       <body className="min-h-screen bg-fk-canvas text-fk-ink antialiased font-sans">

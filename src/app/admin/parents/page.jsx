@@ -7,10 +7,12 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button, PRIMARY_ACTION_CLASS } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -186,23 +188,41 @@ export default function AdminParentsPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <Card>
-            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-              <div className="min-w-0">
-                <CardTitle>Parent Directory</CardTitle>
-                <CardDescription className="text-xs sm:text-sm">Guardian accounts. Inspect or manage linked students and verification status.</CardDescription>
-              </div>
-              {isSuperAdmin ? (
-                <span className="hidden lg:inline-flex">
-                  <Button onClick={() => setRegisterOpen(true)} size="sm" className="shrink-0">Register Parent</Button>
+        <div className="space-y-5 lg:space-y-6">
+          <PageHeader
+            title="Parents"
+            description="Guardian accounts. Inspect or manage linked students and verification status."
+            actions={
+              isSuperAdmin ? (
+                <span className="hidden shrink-0 lg:inline-flex">
+                  <button
+                    type="button"
+                    onClick={() => setRegisterOpen(true)}
+                    className={PRIMARY_ACTION_CLASS}
+                  >
+                    <PlusIcon className="h-4 w-4" />
+                    <span>Register Parent</span>
+                  </button>
                 </span>
-              ) : null}
+              ) : null
+            }
+          />
+
+          <Card>
+            <CardHeader className="pb-3">
+              <h2 className="font-serif text-lg font-semibold text-navy">Parent Directory</h2>
+              <CardDescription className="text-xs sm:text-sm">
+                {list.total > 0
+                  ? `${list.total} guardian account${list.total === 1 ? '' : 's'} registered.`
+                  : 'Search and manage guardian records.'}
+              </CardDescription>
             </CardHeader>
             <ListControls
               searchInput={list.searchInput}
               onSearchChange={list.setSearchInput}
               searchPlaceholder="Search by name or phone…"
+              activeFilterCount={list.searchInput.trim() ? 1 : 0}
+              onClearFilters={() => list.setSearchInput('')}
               page={list.page}
               totalPages={list.totalPages}
               total={list.total}
@@ -223,44 +243,79 @@ export default function AdminParentsPage() {
                   <EmptyState variant="plain" title="No parents" description="Register a parent to create a guardian account." />
                 </div>
               ) : (
-                <Table variant="plain">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Sl No</TableHead>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Phone</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Relationship</TableHead>
-                      <TableHead>Linked Children</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {parents.map((p, i) => {
+                <>
+                  <div className="hidden lg:block">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Sl No</TableHead>
+                          <TableHead>Name</TableHead>
+                          <TableHead>Phone</TableHead>
+                          <TableHead>Email</TableHead>
+                          <TableHead>Relationship</TableHead>
+                          <TableHead>Linked Children</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {parents.map((p, i) => {
+                          const childCount = p.linkedChildrenCount;
+                          return (
+                            <TableRow key={p.id}>
+                              <TableCell className="whitespace-nowrap text-fk-muted">
+                                {(list.page - 1) * list.pageSize + i + 1}
+                              </TableCell>
+                              <TableCell className="font-medium text-fk-ink">
+                                <Link href={`/admin/parents/${p.id}`} className="hover:text-fk-blue hover:underline">
+                                  {p.fullName}
+                                </Link>
+                              </TableCell>
+                              <TableCell className="font-mono text-xs text-fk-muted">{p.phoneNormalized}</TableCell>
+                              <TableCell>{p.email || '—'}</TableCell>
+                              <TableCell>{p.relationshipType}</TableCell>
+                              <TableCell className="text-xs text-fk-muted tabular-nums">
+                                {typeof childCount === 'number' ? `${childCount} linked` : 'View'}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
+                    {parents.map((p) => {
                       const childCount = p.linkedChildrenCount;
                       return (
-                        <TableRow key={p.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted">
-                            {(list.page - 1) * list.pageSize + i + 1}
-                          </TableCell>
-                          <TableCell className="font-medium text-fk-ink ">
-                            <Link href={`/admin/parents/${p.id}`} className="hover:text-fk-blue hover:underline">
-                              {p.fullName}
-                            </Link>
-                          </TableCell>
-                          <TableCell className="font-mono text-xs text-fk-muted ">{p.phoneNormalized}</TableCell>
-                          <TableCell>{p.email || '—'}</TableCell>
-                          <TableCell>{p.relationshipType}</TableCell>
-                          <TableCell className="text-xs text-fk-muted  tabular-nums">
-                            {typeof childCount === 'number' ? `${childCount} linked` : 'View'}
-                          </TableCell>
-                        </TableRow>
+                        <li
+                          key={p.id}
+                          className="rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <Link
+                                href={`/admin/parents/${p.id}`}
+                                className="inline-flex min-h-[28px] items-center text-sm font-semibold text-navy hover:text-fk-blue hover:underline"
+                              >
+                                {p.fullName}
+                              </Link>
+                              <p className="font-mono text-xs text-fk-muted">{p.phoneNormalized}</p>
+                            </div>
+                            <Badge variant="default" className="shrink-0">{p.relationshipType || 'Guardian'}</Badge>
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-fk-muted">
+                            <span className="truncate">{p.email || 'No email'}</span>
+                            <span className="font-medium text-fk-ink tabular-nums">
+                              {typeof childCount === 'number' ? `${childCount} linked` : 'View children'}
+                            </span>
+                          </div>
+                        </li>
                       );
                     })}
-                  </TableBody>
-                </Table>
+                  </ul>
+                </>
               )}
             </CardContent>
-            <div className="border-t border-fk-border px-4 py-3 lg:px-5 ">
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
               <ListPagination
                 page={list.page}
                 totalPages={list.totalPages}
@@ -284,7 +339,7 @@ export default function AdminParentsPage() {
             type="button"
             onClick={() => setRegisterOpen(true)}
             aria-label="Register Parent"
-            className="fixed bottom-24 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 lg:hidden"
+            className="fixed bottom-24 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 lg:hidden"
           >
             <PlusIcon className="h-6 w-6" />
           </button>

@@ -1,13 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatStrip } from '@/components/data-display/stat-strip';
 import { ListControls } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Button } from '@/components/ui/button';
@@ -22,14 +21,6 @@ import { formatDisplayDate, isValidCalendarDate, todayIsoDate } from '@/lib/date
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 import { cn } from '@/lib/utils';
-
-const ATTENDANCE_NAV_LINKS = [
-  { label: 'Daily Registers', href: '/admin/attendance?tab=daily' },
-  { label: 'Period Registers', href: '/admin/attendance?tab=period' },
-  { label: 'Attendance Summary', href: '/admin/attendance?tab=summary' },
-  { label: 'Audit Corrections', href: '/admin/attendance?tab=corrections' },
-  { label: 'Teacher Attendance', href: '/admin/teacher-attendance', current: true },
-];
 
 const STATUS_OPTIONS = [
   {
@@ -197,18 +188,6 @@ export default function AdminTeacherAttendancePage() {
     }
     return summary;
   }, [teachers, statuses]);
-
-  const statItems = useMemo(
-    () => [
-      { label: 'Total', value: teachersLoading ? '—' : teachers.length, color: 'ink' },
-      { label: 'Present', value: teachersLoading ? '—' : counts.PRESENT, color: 'green' },
-      { label: 'Absent', value: teachersLoading ? '—' : counts.ABSENT, color: 'danger' },
-      { label: 'Late', value: teachersLoading ? '—' : counts.LATE, color: 'orange' },
-      { label: 'Leave', value: teachersLoading ? '—' : counts.LEAVE, color: 'blue' },
-      { label: 'Unmarked', value: teachersLoading ? '—' : counts.unmarked, color: 'ink' },
-    ],
-    [teachersLoading, teachers.length, counts]
-  );
 
   const filteredTeachers = useMemo(() => {
     const query = searchInput.trim().toLowerCase();
@@ -388,32 +367,12 @@ export default function AdminTeacherAttendancePage() {
           restrictedMessage="Teacher attendance administration is restricted to institute administrators."
         />
       ) : (
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <nav
-            aria-label="Attendance workspace navigation"
-            className="flex flex-wrap gap-2 border-b border-fk-border pb-2 lg:hidden"
-          >
-            {ATTENDANCE_NAV_LINKS.map((item) =>
-              item.current ? (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current="page"
-                  className="rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white"
-                >
-                  {item.label}
-                </Link>
-              ) : (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas"
-                >
-                  {item.label}
-                </Link>
-              )
-            )}
-          </nav>
+        <div className="space-y-5 lg:space-y-6">
+          <PageHeader
+            title="Teacher Attendance"
+            backLink={{ href: '/admin/attendance', label: 'Back to Attendance' }}
+            description="Select a date, mark each active teacher, and save changes."
+          />
 
           {toast ? (
             <ToastBanner
@@ -427,20 +386,61 @@ export default function AdminTeacherAttendancePage() {
           {teachersError ? <ErrorBanner title="Unable to load teachers" message={teachersError} /> : null}
           {errorMsg ? <ErrorBanner title="Attendance error" message={errorMsg} /> : null}
 
-          <StatStrip items={statItems} />
-
           <Card>
-            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-              <div className="min-w-0">
-                <CardTitle>Mark Teacher Attendance</CardTitle>
-                <CardDescription className="text-xs sm:text-sm">
-                  Select a date, mark each teacher, then save to update records.
-                </CardDescription>
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 space-y-2">
+                <div>
+                  <CardTitle className="font-serif text-lg font-semibold text-navy">
+                    Mark Teacher Attendance
+                  </CardTitle>
+                  <CardDescription className="text-xs sm:text-sm">
+                    Select a date, mark each teacher, then save to update records.
+                  </CardDescription>
+                </div>
+                <div
+                  aria-label="Teacher attendance counts"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-fk-muted tabular-nums"
+                >
+                  <span>
+                    Total{' '}
+                    <strong className="font-semibold text-navy">
+                      {teachersLoading ? '—' : teachers.length}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Present{' '}
+                    <strong className="font-semibold text-fk-green">
+                      {teachersLoading ? '—' : counts.PRESENT}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Absent{' '}
+                    <strong className="font-semibold text-fk-danger">
+                      {teachersLoading ? '—' : counts.ABSENT}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Late{' '}
+                    <strong className="font-semibold text-gold-text">
+                      {teachersLoading ? '—' : counts.LATE}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Leave{' '}
+                    <strong className="font-semibold text-navy">
+                      {teachersLoading ? '—' : counts.LEAVE}
+                    </strong>
+                  </span>
+                </div>
                 <p
                   className={cn(
-                    'mt-1 text-xs font-medium',
+                    'hidden text-xs font-medium lg:block',
                     hasChanges
-                      ? 'text-fk-cta'
+                      ? 'text-gold-text'
                       : savedAt && !recordsLoading
                         ? 'text-fk-green'
                         : 'text-fk-muted'
@@ -459,7 +459,7 @@ export default function AdminTeacherAttendancePage() {
                     disabled={saving}
                     aria-label="Previous day"
                     title="Previous day"
-                    className="h-9 w-9 shrink-0 px-0"
+                    className="w-9 shrink-0 px-0 max-sm:min-h-[44px] max-sm:min-w-[44px] sm:h-9"
                   >
                     <ChevronLeftIcon className="h-4 w-4" />
                   </Button>
@@ -472,7 +472,7 @@ export default function AdminTeacherAttendancePage() {
                       placeholder="Select date"
                       aria-label="Attendance date"
                       disabled={saving}
-                      className="h-9 w-full sm:w-40"
+                      className="w-full sm:h-9 sm:w-40"
                     />
                   </div>
                   <Button
@@ -483,7 +483,7 @@ export default function AdminTeacherAttendancePage() {
                     disabled={saving}
                     aria-label="Next day"
                     title="Next day"
-                    className="h-9 w-9 shrink-0 px-0"
+                    className="w-9 shrink-0 px-0 max-sm:min-h-[44px] max-sm:min-w-[44px] sm:h-9"
                   >
                     <ChevronRightIcon className="h-4 w-4" />
                   </Button>
@@ -493,20 +493,22 @@ export default function AdminTeacherAttendancePage() {
                     size="sm"
                     onClick={() => changeDate(todayIsoDate())}
                     disabled={saving || isToday}
-                    className="h-9 shrink-0"
+                    className="shrink-0 max-sm:min-h-[44px] sm:h-9"
                   >
                     Today
                   </Button>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={handleSave}
-                  disabled={saving || recordsLoading || !hasChanges}
-                  className="hidden h-9 shrink-0 px-4 lg:inline-flex"
-                >
-                  {saving ? 'Saving…' : 'Save'}
-                </Button>
+                <span className="hidden shrink-0 lg:inline-flex">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleSave}
+                    disabled={saving || recordsLoading || !hasChanges}
+                    className="h-9 px-4"
+                  >
+                    {saving ? 'Saving…' : 'Save'}
+                  </Button>
+                </span>
               </div>
             </CardHeader>
 
@@ -516,7 +518,7 @@ export default function AdminTeacherAttendancePage() {
                   <Select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="h-9 w-full sm:w-36"
+                    className="w-full sm:h-9 sm:w-36"
                     aria-label="Filter by attendance status"
                   >
                     <option value="">All statuses</option>
@@ -534,7 +536,7 @@ export default function AdminTeacherAttendancePage() {
                       onClick={() => markAll('PRESENT')}
                       disabled={saving || recordsLoading || teachersLoading || teachers.length === 0}
                       title="Mark all active teachers present"
-                      className="h-9"
+                      className="max-sm:min-h-[44px] sm:h-9"
                     >
                       All Present
                     </Button>
@@ -545,7 +547,7 @@ export default function AdminTeacherAttendancePage() {
                       onClick={() => markAll('ABSENT')}
                       disabled={saving || recordsLoading || teachersLoading || teachers.length === 0}
                       title="Mark all active teachers absent"
-                      className="h-9"
+                      className="max-sm:min-h-[44px] sm:h-9"
                     >
                       All Absent
                     </Button>
@@ -555,7 +557,7 @@ export default function AdminTeacherAttendancePage() {
                       size="sm"
                       onClick={resetUnsaved}
                       disabled={saving || recordsLoading || !hasChanges}
-                      className="h-9 text-fk-muted hover:text-fk-ink"
+                      className="text-fk-muted hover:text-fk-ink max-sm:min-h-[44px] sm:h-9"
                     >
                       Reset Unsaved
                     </Button>
@@ -673,21 +675,21 @@ export default function AdminTeacherAttendancePage() {
                     </Table>
                   </div>
 
-                  <div className="space-y-2.5 p-3.5 sm:p-5 lg:hidden">
+                  <div className="space-y-2.5 p-4 lg:hidden">
                     {filteredTeachers.map((teacher) => {
                       const status = statuses[teacher.id];
                       const teacherName = teacher.fullName || 'Unnamed teacher';
                       return (
                         <div
                           key={teacher.id}
-                          className="rounded-xl border border-fk-border bg-fk-surface p-3"
+                          className="rounded-xl border border-line bg-cream/40 p-3.5"
                         >
                           <div className="flex items-center gap-2.5">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fk-canvas text-xs font-semibold text-fk-muted">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-xs font-semibold text-navy">
                               {toInitials(teacher.fullName)}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium text-fk-ink">
+                              <p className="truncate text-sm font-semibold text-navy">
                                 {teacherName}
                               </p>
                               <p className="truncate font-mono text-[11px] text-fk-muted">
@@ -729,7 +731,7 @@ export default function AdminTeacherAttendancePage() {
                             maxLength={500}
                             placeholder="Add remark (optional)…"
                             aria-label={`Remarks for ${teacherName}`}
-                            className="mt-2 h-9 text-sm"
+                            className="mt-2 sm:h-9"
                           />
                         </div>
                       );

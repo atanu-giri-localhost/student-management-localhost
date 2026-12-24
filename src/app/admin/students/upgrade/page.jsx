@@ -5,22 +5,24 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatStrip } from '@/components/data-display/stat-strip';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { CloseIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ToastBanner } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
+import { cn } from '@/lib/utils';
 
 const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
@@ -371,28 +373,29 @@ export default function AdminStudentUpgradePage() {
           restrictedMessage="Administrator privileges are required to upgrade students."
         />
       ) : (
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-3 px-3.5 py-3 sm:px-5 sm:py-4">
-              <div className="min-w-0">
-                <CardTitle>1. Select Source &amp; Target Academic Session</CardTitle>
-                <CardDescription className="text-xs sm:text-sm">
-                  Create the next academic session in Academics first if it does not appear below. Student login passwords remain unchanged.
-                </CardDescription>
-              </div>
+        <div className="space-y-5 lg:space-y-6">
+          <PageHeader
+            title="Session-End Student Upgradation"
+            description="Create the next academic session in Academics first if it does not appear below. Student login passwords remain unchanged."
+            actions={
               <Link
                 href="/admin/students"
                 aria-label="Close and go back"
-                className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'shrink-0' })}
+                className={buttonVariants({ variant: 'ghost', size: 'icon' })}
               >
                 <CloseIcon className="h-4 w-4" />
               </Link>
+            }
+          />
+
+          <Card>
+            <CardHeader className="pb-3">
+              <h2 className="font-serif text-lg font-semibold text-navy">
+                1. Select Source &amp; Target Academic Session
+              </h2>
             </CardHeader>
-            <CardContent className="space-y-3 px-3.5 py-3 sm:px-5 sm:py-4">
-              <p className="text-xs text-fk-muted">
-                Fields marked <span className="text-fk-danger">*</span> are required.
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <CardContent className="pt-0">
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
                 <div className="space-y-1.5">
                   <Label htmlFor="up-src-session" required>Source Session</Label>
                   <Select
@@ -477,35 +480,34 @@ export default function AdminStudentUpgradePage() {
             </CardContent>
           </Card>
 
-          {rows.length > 0 ? (
-            <StatStrip
-              items={[
-                { label: 'Selected', value: selectedCount, color: 'blue' },
-                { label: 'Pass', value: passCount, color: 'green' },
-                { label: 'Repeat', value: failCount, color: 'orange' },
-              ]}
-            />
-          ) : null}
-
           {submitResult ? (
-            <div className="rounded-xl border border-fk-green bg-fk-green/10 p-4 text-sm text-fk-green">
-              <p className="font-semibold">
-                Upgrade completed: {submitResult.totalUpgraded} student(s) processed ({submitResult.promotedCount} promoted,{' '}
-                {submitResult.repeatedCount} repeated).
-              </p>
-              <p className="mt-1 text-xs opacity-90">
-                Previous session records remain preserved, and student login passwords remain unchanged.
-              </p>
-            </div>
+            <ToastBanner
+              variant="success"
+              title={`Upgrade completed: ${submitResult.totalUpgraded} student(s) processed (${submitResult.promotedCount} promoted, ${submitResult.repeatedCount} repeated).`}
+              message="Previous session records remain preserved, and student login passwords remain unchanged."
+            />
           ) : null}
 
           {rowsError ? <ErrorBanner title="Failed to load class roster" message={rowsError} onRetry={loadRoster} /> : null}
           {submitError ? <ErrorBanner title="Upgrade failed" message={submitError} /> : null}
 
           <Card>
-            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-              <div className="min-w-0">
-                <CardTitle>2. Review Class, Pass/Fail &amp; New Roll Numbers</CardTitle>
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-serif text-lg font-semibold text-navy">
+                    2. Review Class, Pass/Fail &amp; New Roll Numbers
+                  </h2>
+                  {rows.length > 0 ? (
+                    <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-line bg-cream-2 px-2.5 py-0.5 text-xs font-medium text-navy tabular-nums">
+                      <span>Selected {selectedCount}</span>
+                      <span className="text-fk-muted">·</span>
+                      <span className="text-fk-green">Pass {passCount}</span>
+                      <span className="text-fk-muted">·</span>
+                      <span className="text-fk-orange">Repeat {failCount}</span>
+                    </span>
+                  ) : null}
+                </div>
                 <CardDescription className="text-xs sm:text-sm">
                   Pass upgrades to the upper class; Fail keeps the student in the same class. Roll numbers can be edited or auto-assigned serially.
                 </CardDescription>
@@ -515,6 +517,7 @@ export default function AdminStudentUpgradePage() {
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="max-sm:min-h-[44px]"
                   disabled={!targetSessionId || selectedCount === 0 || assigningRolls}
                   onClick={autoAssignSerialRolls}
                 >
@@ -545,74 +548,165 @@ export default function AdminStudentUpgradePage() {
                 </div>
               ) : (
                 <form onSubmit={handleSubmit}>
-                  <Table variant="plain">
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-10 px-3">
-                          <input
-                            type="checkbox"
-                            aria-label="Select all students"
-                            checked={rows.length > 0 && rows.every((r) => r.selected)}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              setRows((prev) => prev.map((r) => ({ ...r, selected: checked })));
-                            }}
-                            className="h-4 w-4 rounded border-fk-border accent-fk-blue"
-                          />
-                        </TableHead>
-                        <TableHead>Sl No</TableHead>
-                        <TableHead>Student</TableHead>
-                        <TableHead>Old Roll</TableHead>
-                        <TableHead>Exam</TableHead>
-                        <TableHead>Result / Outcome</TableHead>
-                        <TableHead>Target Class</TableHead>
-                        <TableHead>New Roll Number</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {rows.map((row, i) => (
-                        <TableRow key={row.enrollmentId} className={!row.selected ? 'opacity-50' : ''}>
-                          <TableCell className="px-3">
+                  <div className="hidden lg:block">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-10 px-3">
+                            <input
+                              type="checkbox"
+                              aria-label="Select all students"
+                              checked={rows.length > 0 && rows.every((r) => r.selected)}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setRows((prev) => prev.map((r) => ({ ...r, selected: checked })));
+                              }}
+                              className="h-4 w-4 rounded border-fk-border accent-fk-blue"
+                            />
+                          </TableHead>
+                          <TableHead>Sl No</TableHead>
+                          <TableHead>Student</TableHead>
+                          <TableHead>Old Roll</TableHead>
+                          <TableHead>Exam</TableHead>
+                          <TableHead>Result / Outcome</TableHead>
+                          <TableHead>Target Class</TableHead>
+                          <TableHead>New Roll Number</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {rows.map((row, i) => (
+                          <TableRow key={row.enrollmentId} className={row.selected ? '' : 'opacity-50'}>
+                            <TableCell className="px-3">
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${row.fullName}`}
+                                checked={row.selected}
+                                onChange={(e) => updateRow(row.enrollmentId, { selected: e.target.checked })}
+                                className="h-4 w-4 rounded border-fk-border accent-fk-blue"
+                              />
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                              {i + 1}
+                            </TableCell>
+                            <TableCell>
+                              <div className="font-medium text-fk-ink">{row.fullName}</div>
+                              <div className="font-mono text-xs text-fk-muted">{row.admissionNumber}</div>
+                            </TableCell>
+                            <TableCell className="font-mono text-xs text-fk-muted tabular-nums">
+                              {row.currentRollNumber}
+                            </TableCell>
+                            <TableCell>
+                              {row.examStatus ? (
+                                <Badge variant={row.examStatus === 'PASS' ? 'success' : 'danger'}>{row.examStatus}</Badge>
+                              ) : (
+                                <span className="text-xs text-fk-muted">—</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <Select
+                                value={row.outcome}
+                                onChange={(e) => setOutcomeForRow(row.enrollmentId, e.target.value)}
+                                className="min-w-[160px] sm:h-8"
+                                aria-label={`Outcome for ${row.fullName}`}
+                              >
+                                <option value="PROMOTED">PASS → Upgrade (PROMOTED)</option>
+                                <option value="REPEATED">FAIL → Same Class (REPEATED)</option>
+                              </Select>
+                            </TableCell>
+                            <TableCell>
+                              <Select
+                                value={row.targetClassId}
+                                onChange={(e) => updateRow(row.enrollmentId, { targetClassId: e.target.value })}
+                                className="min-w-[170px] sm:h-8"
+                                aria-label={`Target class for ${row.fullName}`}
+                              >
+                                {sortedClasses.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {formatClassLabel(c)}
+                                  </option>
+                                ))}
+                              </Select>
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                value={row.newRollNumber}
+                                onChange={(e) => updateRow(row.enrollmentId, { newRollNumber: e.target.value })}
+                                className="w-28 font-mono sm:h-8"
+                                placeholder="Roll #"
+                                aria-label={`New roll number for ${row.fullName}`}
+                                required={row.selected}
+                              />
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  <div className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
+                    <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-cream-2 px-3.5 py-2 text-sm font-medium text-navy">
+                      <input
+                        type="checkbox"
+                        checked={rows.length > 0 && rows.every((r) => r.selected)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setRows((prev) => prev.map((r) => ({ ...r, selected: checked })));
+                        }}
+                        className="h-4 w-4 rounded border-fk-border accent-fk-blue"
+                      />
+                      <span>Select all ({selectedCount}/{rows.length})</span>
+                    </label>
+                    {rows.map((row, i) => (
+                      <div
+                        key={row.enrollmentId}
+                        className={cn(
+                          'space-y-3 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2',
+                          row.selected ? '' : 'opacity-60'
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <label className="flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                             <input
                               type="checkbox"
                               aria-label={`Select ${row.fullName}`}
                               checked={row.selected}
                               onChange={(e) => updateRow(row.enrollmentId, { selected: e.target.checked })}
-                              className="h-4 w-4 rounded border-fk-border accent-fk-blue"
+                              className="h-4 w-4 shrink-0 rounded border-fk-border accent-fk-blue"
                             />
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
-                            {i + 1}
-                          </TableCell>
-                          <TableCell>
-                            <div className="font-medium text-fk-ink">{row.fullName}</div>
-                            <div className="font-mono text-xs text-fk-muted">{row.admissionNumber}</div>
-                          </TableCell>
-                          <TableCell className="font-mono text-xs text-fk-muted tabular-nums">
-                            {row.currentRollNumber}
-                          </TableCell>
-                          <TableCell>
-                            {row.examStatus ? (
-                              <Badge variant={row.examStatus === 'PASS' ? 'success' : 'danger'}>{row.examStatus}</Badge>
-                            ) : (
-                              <span className="text-xs text-fk-muted">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-fk-ink">
+                                {i + 1}. {row.fullName}
+                              </p>
+                              <p className="font-mono text-xs text-fk-muted">
+                                {row.admissionNumber} · Old Roll: {row.currentRollNumber}
+                              </p>
+                            </div>
+                          </label>
+                          {row.examStatus ? (
+                            <Badge variant={row.examStatus === 'PASS' ? 'success' : 'danger'} className="shrink-0">
+                              {row.examStatus}
+                            </Badge>
+                          ) : null}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2.5">
+                          <div className="space-y-1">
+                            <Label htmlFor={`up-m-out-${row.enrollmentId}`}>Result / Outcome</Label>
                             <Select
+                              id={`up-m-out-${row.enrollmentId}`}
                               value={row.outcome}
                               onChange={(e) => setOutcomeForRow(row.enrollmentId, e.target.value)}
-                              className="h-8 min-w-[160px]"
                             >
                               <option value="PROMOTED">PASS → Upgrade (PROMOTED)</option>
                               <option value="REPEATED">FAIL → Same Class (REPEATED)</option>
                             </Select>
-                          </TableCell>
-                          <TableCell>
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor={`up-m-cls-${row.enrollmentId}`}>Target Class</Label>
                             <Select
+                              id={`up-m-cls-${row.enrollmentId}`}
                               value={row.targetClassId}
                               onChange={(e) => updateRow(row.enrollmentId, { targetClassId: e.target.value })}
-                              className="h-8 min-w-[170px]"
                             >
                               {sortedClasses.map((c) => (
                                 <option key={c.id} value={c.id}>
@@ -620,29 +714,36 @@ export default function AdminStudentUpgradePage() {
                                 </option>
                               ))}
                             </Select>
-                          </TableCell>
-                          <TableCell>
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor={`up-m-roll-${row.enrollmentId}`}>New Roll Number</Label>
                             <Input
+                              id={`up-m-roll-${row.enrollmentId}`}
                               value={row.newRollNumber}
                               onChange={(e) => updateRow(row.enrollmentId, { newRollNumber: e.target.value })}
-                              className="h-8 w-28 font-mono"
+                              className="font-mono"
                               placeholder="Roll #"
                               required={row.selected}
                             />
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                  <div className="space-y-3 border-t border-fk-border px-3.5 py-3 sm:px-5 sm:py-4">
-                    <p className="text-xs text-fk-muted">
-                      Upgrading {selectedCount} student(s) into target session with preserved passwords.
-                    </p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="px-4 py-3 sm:px-5 sm:py-4">
                     <div className={FORM_FOOTER}>
-                      <Link href="/admin/students" className={buttonVariants({ variant: 'outline' })}>
+                      <Link
+                        href="/admin/students"
+                        className={buttonVariants({ variant: 'outline', className: 'max-sm:min-h-[44px]' })}
+                      >
                         Cancel
                       </Link>
-                      <Button type="submit" disabled={submitting || !targetSessionId || selectedCount === 0}>
+                      <Button
+                        type="submit"
+                        className="max-sm:min-h-[44px]"
+                        disabled={submitting || !targetSessionId || selectedCount === 0}
+                      >
                         {submitting ? 'Upgrading Students…' : `Upgrade ${selectedCount} Student(s)`}
                       </Button>
                     </div>

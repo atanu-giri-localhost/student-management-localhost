@@ -9,7 +9,6 @@ import { ListControls, ListPagination } from '@/components/layout/list-controls'
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
-import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -289,12 +288,6 @@ export default function TeacherPerformancePage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-        <SectionHeader
-          className="hidden sm:flex"
-          title="Daily Marks & Remarks"
-          description="Record daily marks, class test scores, and feedback for assigned class students. Saved entries are immediately visible to parents."
-        />
-
         <div className="rounded-lg border border-fk-border bg-fk-canvas/70 px-3.5 py-2.5 text-xs text-fk-muted sm:text-sm">
           {hasClassTeacherRole ? (
             <>

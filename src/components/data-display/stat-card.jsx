@@ -1,27 +1,66 @@
+import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
+const TONE_CLASSES = {
+  navy: 'text-navy',
+  green: 'text-fk-green',
+  danger: 'text-fk-danger',
+  gold: 'text-gold-text',
+  blue: 'text-fk-blue',
+  ink: 'text-fk-ink',
+  orange: 'text-fk-orange',
+};
+
 /**
- * Dashboard metric summary card. The value is the visual anchor (large type);
- * the title is a quiet label above it, and the subtitle adds specifics below.
+ * Super Admin KPI metric card matching the dashboard card design. Supports
+ * both `label`/`sub` and legacy `title`/`subtitle` props.
  *
  * @param {{
- *   title: string,
- *   value: string | number,
- *   subtitle?: string,
+ *   title?: string,
+ *   label?: string,
+ *   value: import('react').ReactNode,
+ *   subtitle?: import('react').ReactNode,
+ *   sub?: import('react').ReactNode,
+ *   tone?: keyof typeof TONE_CLASSES,
+ *   loading?: boolean,
  *   className?: string,
  * }} props
  */
-export function StatCard({ title, value, subtitle, className }) {
+export function StatCard({
+  title,
+  label,
+  value,
+  subtitle,
+  sub,
+  tone = 'navy',
+  loading = false,
+  className,
+}) {
+  const heading = label ?? title ?? '';
+  const helper = sub ?? subtitle;
+  const toneClass = TONE_CLASSES[tone] ?? TONE_CLASSES.navy;
+
   return (
-    <div
-      className={cn(
-        'rounded-[16px] border border-fk-border bg-fk-surface p-2.5 shadow-card transition-colors hover:border-fk-blue sm:p-4',
-        className
+    <Card className={cn('p-4 sm:p-5', className)}>
+      <p className="text-xs font-medium uppercase tracking-wide text-fk-muted">{heading}</p>
+      {loading ? (
+        <div role="status" aria-label={`Loading ${heading}`} className="mt-2.5 space-y-2">
+          <div className="h-8 w-24 animate-pulse rounded-md bg-cream-2" />
+          <div className="h-3.5 w-28 animate-pulse rounded bg-cream-2" />
+        </div>
+      ) : (
+        <>
+          <p
+            className={cn(
+              'mt-2 break-words font-serif text-2xl font-bold leading-tight tabular-nums sm:text-3xl',
+              toneClass
+            )}
+          >
+            {value}
+          </p>
+          {helper ? <p className="mt-1.5 text-xs text-fk-muted">{helper}</p> : null}
+        </>
       )}
-    >
-      <p className="text-[10px] font-medium uppercase tracking-wide text-fk-muted sm:text-xs sm:tracking-wider ">{title}</p>
-      <p className="mt-1 text-lg font-bold tracking-tight text-fk-ink sm:mt-2 sm:text-3xl ">{value}</p>
-      {subtitle ? <p className="mt-0.5 text-[10px] text-fk-muted sm:mt-1 sm:text-xs ">{subtitle}</p> : null}
-    </div>
+    </Card>
   );
 }

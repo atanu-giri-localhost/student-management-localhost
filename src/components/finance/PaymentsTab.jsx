@@ -1,10 +1,10 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatStrip } from '@/components/data-display/stat-strip';
+import { StatCard } from '@/components/data-display/stat-card';
 import { StudentPicker } from '@/components/finance/StudentPicker';
 import {
   PAYMENT_STATUS_VARIANTS,
@@ -15,6 +15,7 @@ import {
   resolveStudentDisplay,
 } from '@/components/finance/finance-helpers';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
+import { PortalTabs } from '@/components/layout/portal-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -131,7 +132,6 @@ export function PaymentsTab({
   onReverse,
 }) {
   const [activeSubTab, setActiveSubTab] = useState('payments');
-  const tabRefs = useRef({});
 
   const fallbackStudentMap = useMemo(() => {
     const map = new Map();
@@ -167,229 +167,174 @@ export function PaymentsTab({
     (paymentFilter?.status ? 1 : 0) + (paymentFilter?.studentId ? 1 : 0);
   const receiptActiveFilterCount = receiptFilter?.status ? 1 : 0;
 
-  function handleTabKeyDown(event) {
-    const currentIndex = SUB_TABS.findIndex((tab) => tab.id === activeSubTab);
-    let nextIndex = -1;
-    if (event.key === 'ArrowRight') {
-      nextIndex = (currentIndex + 1) % SUB_TABS.length;
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = (currentIndex - 1 + SUB_TABS.length) % SUB_TABS.length;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = SUB_TABS.length - 1;
-    }
-    if (nextIndex === -1) return;
-    event.preventDefault();
-    const nextTab = SUB_TABS[nextIndex];
-    setActiveSubTab(nextTab.id);
-    tabRefs.current[nextTab.id]?.focus();
-  }
+  const subTabs = SUB_TABS.map((tab) => ({
+    key: tab.id,
+    label: tab.label,
+    count: countsById[tab.id] ?? undefined,
+  }));
 
-  const cardContent = (
-    <Card>
-      <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-        <div className="min-w-0">
-          <CardTitle>{activeMeta.title}</CardTitle>
+  return (
+    <div className="space-y-5 lg:space-y-6">
+      <section aria-label="Payments summary" className="grid grid-cols-2 gap-3 lg:gap-4">
+        <StatCard
+          label="Total Payments"
+          loading={isInitialPaymentsLoading}
+          value={payments.total}
+          sub="Matching current filters"
+        />
+        <StatCard
+          label="Collected"
+          loading={isInitialPaymentsLoading}
+          value={hasAllFilteredCollected ? formatINR(resolvedTotalCollectedPaise) : '—'}
+          tone={
+            hasAllFilteredCollected && resolvedTotalCollectedPaise > 0 ? 'green' : 'navy'
+          }
+          sub="Across all filtered payments"
+        />
+      </section>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-lg text-navy">{activeMeta.title}</CardTitle>
           <CardDescription className="text-xs sm:text-sm">
             {activeMeta.description}
           </CardDescription>
-        </div>
+        </CardHeader>
 
-        <div
-          role="tablist"
-          aria-label="Payments sections"
-          className="inline-flex w-full shrink-0 items-center gap-1 overflow-x-auto rounded-lg border border-fk-border bg-fk-canvas p-1 sm:w-auto"
-        >
-          {SUB_TABS.map((tab) => {
-            const isSelected = activeSubTab === tab.id;
-            const count = countsById[tab.id];
-            return (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  tabRefs.current[tab.id] = el;
-                }}
-                id={`payments-subtab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                aria-controls={`payments-panel-${tab.id}`}
-                tabIndex={isSelected ? 0 : -1}
-                onClick={() => setActiveSubTab(tab.id)}
-                onKeyDown={handleTabKeyDown}
-                className={cn(
-                  'inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60 focus-visible:ring-offset-1 sm:flex-none',
-                  isSelected
-                    ? 'bg-fk-surface text-fk-ink shadow-sm ring-1 ring-fk-border'
-                    : 'text-fk-muted hover:text-fk-ink'
-                )}
-              >
-                <span>{tab.label}</span>
-                {count !== null ? (
-                  <span
-                    className={cn(
-                      'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums',
-                      isSelected ? 'bg-fk-blue/10 text-fk-blue-hover' : 'bg-fk-surface text-fk-muted'
-                    )}
-                  >
-                    {count}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </CardHeader>
-
-      {activeSubTab === 'payments' ? (
-        <div
-          id="payments-panel-payments"
-          role="tabpanel"
-          aria-labelledby="payments-subtab-payments"
-        >
-          <ListControls
-            filters={
-              <>
-                <Select
-                  value={paymentFilter?.status || ''}
-                  onChange={(e) =>
-                    onPaymentFilterChange({
-                      status: e.target.value,
-                      studentId: paymentFilter?.studentId || '',
-                    })
-                  }
-                  className="h-9 w-full sm:w-40"
-                  aria-label="Filter payments by status"
-                >
-                  <option value="">All statuses</option>
-                  {PAYMENT_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {formatEnumLabel(status)}
-                    </option>
-                  ))}
-                </Select>
-                <StudentPicker
-                  value={paymentFilter?.studentId || ''}
-                  selectedLabel={filterStudentLabel}
-                  onChange={(nextId) =>
-                    onPaymentFilterChange({
-                      status: paymentFilter?.status || '',
-                      studentId: nextId,
-                    })
-                  }
-                  placeholder="All students"
-                  aria-label="Filter payments by student"
-                  className="w-full sm:w-56"
-                />
-              </>
-            }
-            activeFilterCount={paymentActiveFilterCount}
-            onClearFilters={() => onPaymentFilterChange({ status: '', studentId: '' })}
-            showPagination={false}
+        <div className="px-4 sm:px-5">
+          <PortalTabs
+            tabs={subTabs}
+            activeKey={activeSubTab}
+            onChange={setActiveSubTab}
+            ariaLabel="Payments sections"
           />
-          <CardContent className="p-0">
-            {payments.loading ? (
-              <div className="p-4">
-                <LoadingSkeleton rows={4} />
-              </div>
-            ) : payments.errorMsg ? (
-              <div className="p-4">
-                <ErrorBanner
-                  title="Could not load payments"
-                  message={payments.errorMsg}
-                  onRetry={payments.reload}
-                />
-              </div>
-            ) : payments.data.length === 0 ? (
-              <div className="p-4">
-                <EmptyState
-                  variant="plain"
-                  title="No payments"
-                  description="Recorded fee payments will appear here."
-                />
-              </div>
-            ) : (
-              <Table variant="plain">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className={STICKY_HEAD_CLASS}>Date</TableHead>
-                    <TableHead>Student</TableHead>
-                    <TableHead>Receipt / Ref</TableHead>
-                    <TableHead>Method</TableHead>
-                    <TableHead className="text-right tabular-nums">Amount</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {payments.data.map((p) => {
-                    const linkedReceipt = mapGet(receiptByPaymentMap, p.id);
-                    const receiptNumber =
-                      p.receipt?.receiptNumber || linkedReceipt?.receiptNumber || null;
-                    const receiptId = p.receipt?.id || linkedReceipt?.id || undefined;
-                    const txnRef = p.transactionReference || null;
-                    const canAllocate =
-                      p.status === 'POSTED' &&
-                      (p.unallocatedPaise === undefined || p.unallocatedPaise > 0);
-                    const hasAdvance =
-                      p.status === 'POSTED' &&
-                      typeof p.unallocatedPaise === 'number' &&
-                      p.unallocatedPaise > 0;
-                    return (
-                      <TableRow key={p.id} className="group">
-                        <TableCell
-                          className={cn(
-                            STICKY_CELL_CLASS,
-                            'whitespace-nowrap text-xs text-fk-muted tabular-nums'
-                          )}
+        </div>
+
+        {activeSubTab === 'payments' ? (
+          <div id="payments-panel-payments" role="tabpanel">
+            <ListControls
+              filters={
+                <>
+                  <Select
+                    value={paymentFilter?.status || ''}
+                    onChange={(e) =>
+                      onPaymentFilterChange({
+                        status: e.target.value,
+                        studentId: paymentFilter?.studentId || '',
+                      })
+                    }
+                    className="w-full sm:h-9 sm:w-40"
+                    aria-label="Filter payments by status"
+                  >
+                    <option value="">All statuses</option>
+                    {PAYMENT_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {formatEnumLabel(status)}
+                      </option>
+                    ))}
+                  </Select>
+                  <StudentPicker
+                    value={paymentFilter?.studentId || ''}
+                    selectedLabel={filterStudentLabel}
+                    onChange={(nextId) =>
+                      onPaymentFilterChange({
+                        status: paymentFilter?.status || '',
+                        studentId: nextId,
+                      })
+                    }
+                    placeholder="All students"
+                    aria-label="Filter payments by student"
+                    className="w-full sm:w-56"
+                  />
+                </>
+              }
+              activeFilterCount={paymentActiveFilterCount}
+              onClearFilters={() => onPaymentFilterChange({ status: '', studentId: '' })}
+              showPagination={false}
+            />
+            <CardContent className="p-0">
+              {payments.loading ? (
+                <div className="p-4">
+                  <LoadingSkeleton rows={4} />
+                </div>
+              ) : payments.errorMsg ? (
+                <div className="p-4">
+                  <ErrorBanner
+                    title="Could not load payments"
+                    message={payments.errorMsg}
+                    onRetry={payments.reload}
+                  />
+                </div>
+              ) : payments.data.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState
+                    variant="plain"
+                    title="No payments"
+                    description="Recorded fee payments will appear here."
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-3 p-4 lg:hidden">
+                    {payments.data.map((p) => {
+                      const linkedReceipt = mapGet(receiptByPaymentMap, p.id);
+                      const receiptNumber =
+                        p.receipt?.receiptNumber || linkedReceipt?.receiptNumber || null;
+                      const receiptId = p.receipt?.id || linkedReceipt?.id || undefined;
+                      const txnRef = p.transactionReference || null;
+                      const canAllocate =
+                        p.status === 'POSTED' &&
+                        (p.unallocatedPaise === undefined || p.unallocatedPaise > 0);
+                      const hasAdvance =
+                        p.status === 'POSTED' &&
+                        typeof p.unallocatedPaise === 'number' &&
+                        p.unallocatedPaise > 0;
+
+                      return (
+                        <div
+                          key={p.id}
+                          className="space-y-2.5 rounded-xl border border-line bg-cream/40 p-3.5"
                         >
-                          {formatDateShort(p.paymentDate)}
-                        </TableCell>
-                        <TableCell>
-                          <span className="text-fk-ink">
-                            {resolveStudentDisplay(p, resolvedStudentMap)}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          {receiptNumber || txnRef ? (
-                            <div>
-                              {receiptNumber ? (
-                                <div className="font-mono text-xs font-semibold text-fk-ink">
-                                  {receiptNumber}
-                                </div>
-                              ) : null}
-                              {txnRef ? (
-                                <div className="font-mono text-xs text-fk-muted">{txnRef}</div>
-                              ) : null}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-navy">
+                                {resolveStudentDisplay(p, resolvedStudentMap)}
+                              </p>
+                              <p className="text-xs text-fk-muted">
+                                {formatDateShort(p.paymentDate)} · {formatEnumLabel(p.paymentMethod)}
+                              </p>
                             </div>
-                          ) : (
-                            <span className="text-fk-muted">—</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-fk-ink">
-                          {formatEnumLabel(p.paymentMethod)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          <div className="font-semibold text-fk-ink">
-                            {formatINR(p.amountPaidPaise)}
+                            <Badge variant={PAYMENT_STATUS_VARIANTS[p.status] || 'default'} className="shrink-0">
+                              {formatEnumLabel(p.status)}
+                            </Badge>
                           </div>
-                          {hasAdvance ? (
-                            <div className="mt-0.5 text-[11px] font-medium text-gold-text">
-                              Advance: {formatINR(p.unallocatedPaise)}
+
+                          <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-2.5">
+                            <div className="text-xs text-fk-muted">
+                              {receiptNumber ? (
+                                <span className="font-mono font-semibold text-fk-ink">
+                                  {receiptNumber}
+                                </span>
+                              ) : null}
+                              {receiptNumber && txnRef ? ' · ' : null}
+                              {txnRef ? <span className="font-mono">{txnRef}</span> : null}
+                              {!receiptNumber && !txnRef ? 'No receipt ref' : null}
                             </div>
-                          ) : null}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={PAYMENT_STATUS_VARIANTS[p.status] || 'default'}>
-                            {formatEnumLabel(p.status)}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-1.5">
+                            <div className="text-right tabular-nums">
+                              <p className="font-semibold text-navy">{formatINR(p.amountPaidPaise)}</p>
+                              {hasAdvance ? (
+                                <p className="text-[11px] font-medium text-gold-text">
+                                  Advance: {formatINR(p.unallocatedPaise)}
+                                </p>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
                             <Button
                               size="sm"
                               variant="outline"
+                              className="flex-1 max-sm:min-h-[44px]"
                               onClick={() =>
                                 onViewReceipt(
                                   receiptId
@@ -404,6 +349,7 @@ export function PaymentsTab({
                               <Button
                                 size="sm"
                                 variant="outline"
+                                className="flex-1 max-sm:min-h-[44px]"
                                 onClick={() => onAllocate(p)}
                               >
                                 Apply to Bill
@@ -413,292 +359,473 @@ export function PaymentsTab({
                               <Button
                                 variant="destructive"
                                 size="sm"
+                                className="w-full max-sm:min-h-[44px]"
                                 onClick={() => onReverse(p)}
                               >
                                 Reverse
                               </Button>
                             ) : null}
                           </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-          <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
-            <ListPagination
-              page={payments.page}
-              totalPages={payments.totalPages}
-              total={payments.total}
-              pageSize={payments.pageSize}
-              onPageChange={payments.setPage}
-              loading={payments.loading}
-            />
-          </div>
-        </div>
-      ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
 
-      {activeSubTab === 'receipts' ? (
-        <div
-          id="payments-panel-receipts"
-          role="tabpanel"
-          aria-labelledby="payments-subtab-receipts"
-        >
-          <ListControls
-            filters={
-              <>
-                <Select
-                  value={receiptFilter?.status || ''}
-                  onChange={(e) => onReceiptFilterChange({ status: e.target.value })}
-                  className="h-9 w-full sm:w-40"
-                  aria-label="Filter receipts by status"
-                >
-                  <option value="">All statuses</option>
-                  {RECEIPT_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {formatEnumLabel(status)}
-                    </option>
-                  ))}
-                </Select>
-              </>
-            }
-            activeFilterCount={receiptActiveFilterCount}
-            onClearFilters={() => onReceiptFilterChange({ status: '' })}
-            showPagination={false}
-          />
-          <CardContent className="p-0">
-            {receipts.loading ? (
-              <div className="p-4">
-                <LoadingSkeleton rows={3} />
-              </div>
-            ) : receipts.errorMsg ? (
-              <div className="p-4">
-                <ErrorBanner
-                  title="Could not load receipts"
-                  message={receipts.errorMsg}
-                  onRetry={receipts.reload}
-                />
-              </div>
-            ) : receipts.data.length === 0 ? (
-              <div className="p-4">
-                <EmptyState
-                  variant="plain"
-                  title="No receipts"
-                  description="Receipts appear automatically when payments are recorded."
-                />
-              </div>
-            ) : (
-              <Table variant="plain">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className={STICKY_HEAD_CLASS}>Receipt #</TableHead>
-                    <TableHead>Student</TableHead>
-                    <TableHead>Method</TableHead>
-                    <TableHead>Issued</TableHead>
-                    <TableHead className="text-right tabular-nums">Amount</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {receipts.data.map((r) => (
-                    <TableRow key={r.id} className="group">
-                      <TableCell
-                        className={cn(
-                          STICKY_CELL_CLASS,
-                          'font-mono text-xs font-semibold text-fk-ink'
-                        )}
+                  <div className="hidden lg:block">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className={STICKY_HEAD_CLASS}>Date</TableHead>
+                          <TableHead>Student</TableHead>
+                          <TableHead>Receipt / Ref</TableHead>
+                          <TableHead>Method</TableHead>
+                          <TableHead className="text-right tabular-nums">Amount</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {payments.data.map((p) => {
+                          const linkedReceipt = mapGet(receiptByPaymentMap, p.id);
+                          const receiptNumber =
+                            p.receipt?.receiptNumber || linkedReceipt?.receiptNumber || null;
+                          const receiptId = p.receipt?.id || linkedReceipt?.id || undefined;
+                          const txnRef = p.transactionReference || null;
+                          const canAllocate =
+                            p.status === 'POSTED' &&
+                            (p.unallocatedPaise === undefined || p.unallocatedPaise > 0);
+                          const hasAdvance =
+                            p.status === 'POSTED' &&
+                            typeof p.unallocatedPaise === 'number' &&
+                            p.unallocatedPaise > 0;
+                          return (
+                            <TableRow key={p.id} className="group">
+                              <TableCell
+                                className={cn(
+                                  STICKY_CELL_CLASS,
+                                  'whitespace-nowrap text-xs text-fk-muted tabular-nums'
+                                )}
+                              >
+                                {formatDateShort(p.paymentDate)}
+                              </TableCell>
+                              <TableCell>
+                                <span className="text-fk-ink">
+                                  {resolveStudentDisplay(p, resolvedStudentMap)}
+                                </span>
+                              </TableCell>
+                              <TableCell>
+                                {receiptNumber || txnRef ? (
+                                  <div>
+                                    {receiptNumber ? (
+                                      <div className="font-mono text-xs font-semibold text-fk-ink">
+                                        {receiptNumber}
+                                      </div>
+                                    ) : null}
+                                    {txnRef ? (
+                                      <div className="font-mono text-xs text-fk-muted">{txnRef}</div>
+                                    ) : null}
+                                  </div>
+                                ) : (
+                                  <span className="text-fk-muted">—</span>
+                                )}
+                              </TableCell>
+                              <TableCell className="text-fk-ink">
+                                {formatEnumLabel(p.paymentMethod)}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                <div className="font-semibold text-fk-ink">
+                                  {formatINR(p.amountPaidPaise)}
+                                </div>
+                                {hasAdvance ? (
+                                  <div className="mt-0.5 text-[11px] font-medium text-gold-text">
+                                    Advance: {formatINR(p.unallocatedPaise)}
+                                  </div>
+                                ) : null}
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={PAYMENT_STATUS_VARIANTS[p.status] || 'default'}>
+                                  {formatEnumLabel(p.status)}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <div className="flex justify-end gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                      onViewReceipt(
+                                        receiptId
+                                          ? { receiptId, paymentId: p.id }
+                                          : { paymentId: p.id }
+                                      )
+                                    }
+                                  >
+                                    View Receipt
+                                  </Button>
+                                  {canAllocate ? (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => onAllocate(p)}
+                                    >
+                                      Apply to Bill
+                                    </Button>
+                                  ) : null}
+                                  {isSuperAdmin && p.status === 'POSTED' ? (
+                                    <Button
+                                      variant="destructive"
+                                      size="sm"
+                                      onClick={() => onReverse(p)}
+                                    >
+                                      Reverse
+                                    </Button>
+                                  ) : null}
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>
+              )}
+            </CardContent>
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
+              <ListPagination
+                page={payments.page}
+                totalPages={payments.totalPages}
+                total={payments.total}
+                pageSize={payments.pageSize}
+                onPageChange={payments.setPage}
+                loading={payments.loading}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {activeSubTab === 'receipts' ? (
+          <div id="payments-panel-receipts" role="tabpanel">
+            <ListControls
+              filters={
+                <>
+                  <Select
+                    value={receiptFilter?.status || ''}
+                    onChange={(e) => onReceiptFilterChange({ status: e.target.value })}
+                    className="w-full sm:h-9 sm:w-40"
+                    aria-label="Filter receipts by status"
+                  >
+                    <option value="">All statuses</option>
+                    {RECEIPT_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {formatEnumLabel(status)}
+                      </option>
+                    ))}
+                  </Select>
+                </>
+              }
+              activeFilterCount={receiptActiveFilterCount}
+              onClearFilters={() => onReceiptFilterChange({ status: '' })}
+              showPagination={false}
+            />
+            <CardContent className="p-0">
+              {receipts.loading ? (
+                <div className="p-4">
+                  <LoadingSkeleton rows={3} />
+                </div>
+              ) : receipts.errorMsg ? (
+                <div className="p-4">
+                  <ErrorBanner
+                    title="Could not load receipts"
+                    message={receipts.errorMsg}
+                    onRetry={receipts.reload}
+                  />
+                </div>
+              ) : receipts.data.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState
+                    variant="plain"
+                    title="No receipts"
+                    description="Receipts appear automatically when payments are recorded."
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-3 p-4 lg:hidden">
+                    {receipts.data.map((r) => (
+                      <div
+                        key={r.id}
+                        className="space-y-2.5 rounded-xl border border-line bg-cream/40 p-3.5"
                       >
-                        {r.receiptNumber || '—'}
-                      </TableCell>
-                      <TableCell className="text-fk-ink">
-                        {resolveStudentDisplay(r, resolvedStudentMap)}
-                      </TableCell>
-                      <TableCell className="text-fk-ink">
-                        {formatEnumLabel(r.paymentMethod)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-xs text-fk-muted tabular-nums">
-                        {formatDateShort(r.issuedDate)}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold text-fk-ink tabular-nums">
-                        {formatINR(r.amountPaidPaise)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={RECEIPT_STATUS_VARIANTS[r.status] || 'default'}>
-                          {formatEnumLabel(r.status)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-mono text-xs font-semibold text-fk-ink">
+                              {r.receiptNumber || '—'}
+                            </p>
+                            <p className="mt-0.5 truncate font-semibold text-navy">
+                              {resolveStudentDisplay(r, resolvedStudentMap)}
+                            </p>
+                            <p className="text-xs text-fk-muted">
+                              {formatDateShort(r.issuedDate)} · {formatEnumLabel(r.paymentMethod)}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <Badge variant={RECEIPT_STATUS_VARIANTS[r.status] || 'default'}>
+                              {formatEnumLabel(r.status)}
+                            </Badge>
+                            <span className="font-semibold tabular-nums text-navy">
+                              {formatINR(r.amountPaidPaise)}
+                            </span>
+                          </div>
+                        </div>
                         <Button
                           size="sm"
                           variant="outline"
+                          className="w-full max-sm:min-h-[44px]"
                           onClick={() => onViewReceipt({ receiptId: r.id, paymentId: r.paymentId })}
                         >
                           View Receipt
                         </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-          <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
-            <ListPagination
-              page={receipts.page}
-              totalPages={receipts.totalPages}
-              total={receipts.total}
-              pageSize={receipts.pageSize}
-              onPageChange={receipts.setPage}
-              loading={receipts.loading}
-            />
-          </div>
-        </div>
-      ) : null}
+                      </div>
+                    ))}
+                  </div>
 
-      {activeSubTab === 'reversals' ? (
-        <div
-          id="payments-panel-reversals"
-          role="tabpanel"
-          aria-labelledby="payments-subtab-reversals"
-        >
-          <CardContent className="border-t border-fk-border p-0">
-            {reversals.loading ? (
-              <div className="p-4">
-                <LoadingSkeleton rows={2} />
-              </div>
-            ) : reversals.errorMsg ? (
-              <div className="p-4">
-                <ErrorBanner
-                  title="Could not load reversals"
-                  message={reversals.errorMsg}
-                  onRetry={reversals.reload}
-                />
-              </div>
-            ) : reversals.data.length === 0 ? (
-              <div className="p-4">
-                <EmptyState
-                  variant="plain"
-                  title="No refunds or reversals"
-                  description="No posted payments have been reversed."
-                />
-              </div>
-            ) : (
-              <Table variant="plain">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className={STICKY_HEAD_CLASS}>Receipt</TableHead>
-                    <TableHead>Student</TableHead>
-                    <TableHead className="text-right tabular-nums">Reversed Amount</TableHead>
-                    <TableHead>Reason</TableHead>
-                    <TableHead>Reversed By</TableHead>
-                    <TableHead>Date</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {reversals.data.map((rev) => {
-                    const linkedReceipt = mapGet(receiptByPaymentMap, rev.paymentId);
-                    const linkedPayment = mapGet(paymentMap, rev.paymentId);
-                    const linkedStudentId = linkedPayment?.studentId || linkedReceipt?.studentId;
-                    const receiptNumber =
-                      rev.receiptNumber || linkedReceipt?.receiptNumber || '—';
-                    const paymentMethod =
-                      rev.paymentMethod || linkedPayment?.paymentMethod || null;
-                    const paymentDate = rev.paymentDate || linkedPayment?.paymentDate || null;
-                    const receiptMetaParts = [
-                      paymentMethod ? formatEnumLabel(paymentMethod) : null,
-                      paymentDate ? formatDateShort(paymentDate) : null,
-                    ].filter(Boolean);
-                    const studentDisplay = resolveStudentDisplay(
-                      rev,
-                      resolvedStudentMap,
-                      linkedStudentId
-                    );
-                    const reversedByLabel =
-                      rev.reversedByLabel ||
-                      (rev.reversedByUserId && currentUser?.id === rev.reversedByUserId
-                        ? currentUser.fullName || currentUser.phoneNormalized || '—'
-                        : '—');
-                    return (
-                      <TableRow key={rev.id} className="group">
-                        <TableCell className={cn(STICKY_CELL_CLASS, 'whitespace-nowrap')}>
-                          <div className="font-mono text-xs font-semibold text-fk-ink">
-                            {receiptNumber}
-                          </div>
-                          {receiptMetaParts.length > 0 ? (
-                            <div className="text-[11px] font-normal text-fk-muted">
-                              {receiptMetaParts.join(' · ')}
+                  <div className="hidden lg:block">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className={STICKY_HEAD_CLASS}>Receipt #</TableHead>
+                          <TableHead>Student</TableHead>
+                          <TableHead>Method</TableHead>
+                          <TableHead>Issued</TableHead>
+                          <TableHead className="text-right tabular-nums">Amount</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Action</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {receipts.data.map((r) => (
+                          <TableRow key={r.id} className="group">
+                            <TableCell
+                              className={cn(
+                                STICKY_CELL_CLASS,
+                                'font-mono text-xs font-semibold text-fk-ink'
+                              )}
+                            >
+                              {r.receiptNumber || '—'}
+                            </TableCell>
+                            <TableCell className="text-fk-ink">
+                              {resolveStudentDisplay(r, resolvedStudentMap)}
+                            </TableCell>
+                            <TableCell className="text-fk-ink">
+                              {formatEnumLabel(r.paymentMethod)}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap text-xs text-fk-muted tabular-nums">
+                              {formatDateShort(r.issuedDate)}
+                            </TableCell>
+                            <TableCell className="text-right font-semibold text-fk-ink tabular-nums">
+                              {formatINR(r.amountPaidPaise)}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={RECEIPT_STATUS_VARIANTS[r.status] || 'default'}>
+                                {formatEnumLabel(r.status)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => onViewReceipt({ receiptId: r.id, paymentId: r.paymentId })}
+                              >
+                                View Receipt
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>
+              )}
+            </CardContent>
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
+              <ListPagination
+                page={receipts.page}
+                totalPages={receipts.totalPages}
+                total={receipts.total}
+                pageSize={receipts.pageSize}
+                onPageChange={receipts.setPage}
+                loading={receipts.loading}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {activeSubTab === 'reversals' ? (
+          <div id="payments-panel-reversals" role="tabpanel">
+            <CardContent className="p-0">
+              {reversals.loading ? (
+                <div className="p-4">
+                  <LoadingSkeleton rows={2} />
+                </div>
+              ) : reversals.errorMsg ? (
+                <div className="p-4">
+                  <ErrorBanner
+                    title="Could not load reversals"
+                    message={reversals.errorMsg}
+                    onRetry={reversals.reload}
+                  />
+                </div>
+              ) : reversals.data.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState
+                    variant="plain"
+                    title="No refunds or reversals"
+                    description="No posted payments have been reversed."
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-3 p-4 lg:hidden">
+                    {reversals.data.map((rev) => {
+                      const linkedReceipt = mapGet(receiptByPaymentMap, rev.paymentId);
+                      const linkedPayment = mapGet(paymentMap, rev.paymentId);
+                      const linkedStudentId = linkedPayment?.studentId || linkedReceipt?.studentId;
+                      const receiptNumber =
+                        rev.receiptNumber || linkedReceipt?.receiptNumber || '—';
+                      const paymentMethod =
+                        rev.paymentMethod || linkedPayment?.paymentMethod || null;
+                      const paymentDate = rev.paymentDate || linkedPayment?.paymentDate || null;
+                      const receiptMetaParts = [
+                        paymentMethod ? formatEnumLabel(paymentMethod) : null,
+                        paymentDate ? formatDateShort(paymentDate) : null,
+                      ].filter(Boolean);
+                      const studentDisplay = resolveStudentDisplay(
+                        rev,
+                        resolvedStudentMap,
+                        linkedStudentId
+                      );
+                      const reversedByLabel =
+                        rev.reversedByLabel ||
+                        (rev.reversedByUserId && currentUser?.id === rev.reversedByUserId
+                          ? currentUser.fullName || currentUser.phoneNormalized || '—'
+                          : '—');
+
+                      return (
+                        <div
+                          key={rev.id}
+                          className="space-y-2 rounded-xl border border-line bg-cream/40 p-3.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-mono text-xs font-semibold text-fk-ink">
+                                {receiptNumber}
+                              </p>
+                              <p className="mt-0.5 truncate font-semibold text-navy">
+                                {studentDisplay}
+                              </p>
+                              {receiptMetaParts.length > 0 ? (
+                                <p className="text-[11px] text-fk-muted">
+                                  {receiptMetaParts.join(' · ')}
+                                </p>
+                              ) : null}
                             </div>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="text-fk-ink">{studentDisplay}</TableCell>
-                        <TableCell className="text-right font-semibold text-fk-danger tabular-nums">
-                          {formatINR(rev.reversedAmountPaise)}
-                        </TableCell>
-                        <TableCell className="min-w-[160px] max-w-xs whitespace-normal text-fk-ink">
-                          {rev.reason || '—'}
-                        </TableCell>
-                        <TableCell className="text-xs text-fk-muted">
-                          {reversedByLabel}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs text-fk-muted tabular-nums">
-                          {formatDateShort(rev.createdAt)}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-          <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
-            <ListPagination
-              page={reversals.page}
-              totalPages={reversals.totalPages}
-              total={reversals.total}
-              pageSize={reversals.pageSize}
-              onPageChange={reversals.setPage}
-              loading={reversals.loading}
-            />
+                            <span className="shrink-0 font-semibold tabular-nums text-fk-danger">
+                              {formatINR(rev.reversedAmountPaise)}
+                            </span>
+                          </div>
+                          <p className="text-xs text-fk-ink">{rev.reason || '—'}</p>
+                          <p className="text-[11px] text-fk-muted">
+                            Reversed by {reversedByLabel} · {formatDateShort(rev.createdAt)}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hidden lg:block">
+                    <Table variant="plain">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className={STICKY_HEAD_CLASS}>Receipt</TableHead>
+                          <TableHead>Student</TableHead>
+                          <TableHead className="text-right tabular-nums">Reversed Amount</TableHead>
+                          <TableHead>Reason</TableHead>
+                          <TableHead>Reversed By</TableHead>
+                          <TableHead>Date</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {reversals.data.map((rev) => {
+                          const linkedReceipt = mapGet(receiptByPaymentMap, rev.paymentId);
+                          const linkedPayment = mapGet(paymentMap, rev.paymentId);
+                          const linkedStudentId = linkedPayment?.studentId || linkedReceipt?.studentId;
+                          const receiptNumber =
+                            rev.receiptNumber || linkedReceipt?.receiptNumber || '—';
+                          const paymentMethod =
+                            rev.paymentMethod || linkedPayment?.paymentMethod || null;
+                          const paymentDate = rev.paymentDate || linkedPayment?.paymentDate || null;
+                          const receiptMetaParts = [
+                            paymentMethod ? formatEnumLabel(paymentMethod) : null,
+                            paymentDate ? formatDateShort(paymentDate) : null,
+                          ].filter(Boolean);
+                          const studentDisplay = resolveStudentDisplay(
+                            rev,
+                            resolvedStudentMap,
+                            linkedStudentId
+                          );
+                          const reversedByLabel =
+                            rev.reversedByLabel ||
+                            (rev.reversedByUserId && currentUser?.id === rev.reversedByUserId
+                              ? currentUser.fullName || currentUser.phoneNormalized || '—'
+                              : '—');
+                          return (
+                            <TableRow key={rev.id} className="group">
+                              <TableCell className={cn(STICKY_CELL_CLASS, 'whitespace-nowrap')}>
+                                <div className="font-mono text-xs font-semibold text-fk-ink">
+                                  {receiptNumber}
+                                </div>
+                                {receiptMetaParts.length > 0 ? (
+                                  <div className="text-[11px] font-normal text-fk-muted">
+                                    {receiptMetaParts.join(' · ')}
+                                  </div>
+                                ) : null}
+                              </TableCell>
+                              <TableCell className="text-fk-ink">{studentDisplay}</TableCell>
+                              <TableCell className="text-right font-semibold text-fk-danger tabular-nums">
+                                {formatINR(rev.reversedAmountPaise)}
+                              </TableCell>
+                              <TableCell className="min-w-[160px] max-w-xs whitespace-normal text-fk-ink">
+                                {rev.reason || '—'}
+                              </TableCell>
+                              <TableCell className="text-xs text-fk-muted">
+                                {reversedByLabel}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-xs text-fk-muted tabular-nums">
+                                {formatDateShort(rev.createdAt)}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>
+              )}
+            </CardContent>
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
+              <ListPagination
+                page={reversals.page}
+                totalPages={reversals.totalPages}
+                total={reversals.total}
+                pageSize={reversals.pageSize}
+                onPageChange={reversals.setPage}
+                loading={reversals.loading}
+              />
+            </div>
           </div>
-        </div>
-      ) : null}
-    </Card>
-  );
-
-  if (!hasAllFilteredCollected) {
-    return cardContent;
-  }
-
-  return (
-    <div className="space-y-3.5 sm:space-y-6">
-      <StatStrip
-        items={[
-          {
-            label: 'Total Payments',
-            value: isInitialPaymentsLoading ? '—' : payments.total,
-            color: 'ink',
-          },
-          {
-            label: 'Collected (All Filtered)',
-            value: isInitialPaymentsLoading ? '—' : formatINR(resolvedTotalCollectedPaise),
-            color: resolvedTotalCollectedPaise > 0 ? 'green' : 'ink',
-          },
-          {
-            label: 'Receipts',
-            value: receipts.loading && receipts.data.length === 0 ? '—' : receipts.total,
-            color: 'blue',
-          },
-          {
-            label: 'Refunds / Reversals',
-            value: reversals.loading && reversals.data.length === 0 ? '—' : reversals.total,
-            color: reversals.total > 0 ? 'danger' : 'ink',
-          },
-        ]}
-      />
-      {cardContent}
+        ) : null}
+      </Card>
     </div>
   );
 }

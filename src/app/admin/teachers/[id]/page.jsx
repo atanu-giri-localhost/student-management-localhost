@@ -8,11 +8,12 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { EntityFilesPanel } from '@/components/files/entity-files-panel';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { CloseIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
@@ -178,9 +179,6 @@ export default function AdminTeacherDetailPage() {
     return s ? `${s.code} — ${s.name}` : id || '—';
   };
 
-  const classTeacherCount = assignments.filter((a) => a.responsibilityCategory === 'CLASS_TEACHER').length;
-  void classTeacherCount;
-
   return (
     <PortalShell
       roleName={adminRole}
@@ -202,7 +200,7 @@ export default function AdminTeacherDetailPage() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="mx-auto w-full max-w-5xl space-y-3.5 sm:space-y-6">
+        <div className="space-y-5 lg:space-y-6">
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
@@ -215,27 +213,40 @@ export default function AdminTeacherDetailPage() {
             <EmptyState title="Teacher not found" description="This teacher may have been removed or is outside your scope." />
           ) : (
             <>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <h1 className="truncate text-lg font-semibold text-fk-ink">{teacher.fullName || 'Teacher'}</h1>
-                  <Badge variant={statusVariant(teacher.employmentStatus)}>{teacher.employmentStatus}</Badge>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {canManage ? (
-                    <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
-                  ) : null}
-                  <Link
-                    href="/admin/teachers"
-                    aria-label="Close and go back"
-                    className={buttonVariants({ variant: 'ghost', size: 'icon' })}
-                  >
-                    <CloseIcon className="h-4 w-4" />
-                  </Link>
-                </div>
-              </div>
+              <PageHeader
+                showTitle
+                title={
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <span>{teacher.fullName || '—'}</span>
+                    <Badge variant={statusVariant(teacher.employmentStatus)}>{teacher.employmentStatus}</Badge>
+                  </span>
+                }
+                pill={teacher.employeeCode ? `Code: ${teacher.employeeCode}` : undefined}
+                actions={
+                  <>
+                    {canManage ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="max-sm:min-h-[44px]"
+                        onClick={() => setEditOpen(true)}
+                      >
+                        Edit
+                      </Button>
+                    ) : null}
+                    <Link
+                      href="/admin/teachers"
+                      aria-label="Close and go back"
+                      className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+                    >
+                      <CloseIcon className="h-4 w-4" />
+                    </Link>
+                  </>
+                }
+              />
 
               <Card>
-                <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4 lg:grid-cols-3">
+                <CardContent className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                   <Field label="Employee Code" value={teacher.employeeCode} mono />
                   <Field label="Qualification" value={teacher.qualification} />
                   <Field label="Specialization" value={teacher.specialization} />
@@ -245,12 +256,9 @@ export default function AdminTeacherDetailPage() {
                     value={
                       linkedUser
                         ? `${linkedUser.phoneNormalized}${linkedUser.email ? ` · ${linkedUser.email}` : ''}`
-                        : teacher.userId
+                        : '—'
                     }
-                    mono={!linkedUser}
                   />
-                  <Field label="User ID" value={teacher.userId} mono />
-                  <Field label="Photo File ID" value={teacher.photoFileId} mono />
                 </CardContent>
               </Card>
 
@@ -265,16 +273,16 @@ export default function AdminTeacherDetailPage() {
               />
 
               <Card>
-                <CardHeader className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <CardTitle>Class &amp; Subject Assignments</CardTitle>
+                    <h2 className="font-serif text-lg font-semibold text-navy">Class &amp; Subject Assignments</h2>
                     <CardDescription>Classes and subjects this teacher is responsible for.</CardDescription>
                   </div>
-                  <div className="flex flex-nowrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Select
                       value={sessionFilter}
                       onChange={(e) => setSessionFilter(e.target.value)}
-                      className="h-9 w-40"
+                      className="w-full sm:h-9 sm:w-44"
                       aria-label="Filter assignments by academic session"
                     >
                       <option value="">All sessions</option>
@@ -287,7 +295,7 @@ export default function AdminTeacherDetailPage() {
                     {canManage ? (
                       <Button
                         size="sm"
-                        className="shrink-0"
+                        className="w-full shrink-0 max-sm:min-h-[44px] sm:w-auto"
                         disabled={sessions.data.length === 0 || classes.data.length === 0 || subjects.data.length === 0}
                         onClick={() => setAssignOpen(true)}
                       >
@@ -306,66 +314,101 @@ export default function AdminTeacherDetailPage() {
                       />
                     </div>
                   ) : (
-                    <Table variant="plain">
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Session</TableHead>
-                          <TableHead>Class</TableHead>
-                          <TableHead>Subject</TableHead>
-                          <TableHead>Responsibility</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
+                    <>
+                      <div className="hidden lg:block">
+                        <Table variant="plain">
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Session</TableHead>
+                              <TableHead>Class</TableHead>
+                              <TableHead>Subject</TableHead>
+                              <TableHead>Responsibility</TableHead>
+                              <TableHead className="text-right">Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {filteredAssignments.map((a) => (
+                              <TableRow key={a.id}>
+                                <TableCell>{sessionLabel(a.academicSessionId)}</TableCell>
+                                <TableCell>{classLabel(a.classId)}</TableCell>
+                                <TableCell>{subjectLabel(a.subjectId)}</TableCell>
+                                <TableCell className={a.responsibilityCategory === 'CLASS_TEACHER' ? 'font-medium text-fk-ink' : 'text-fk-muted'}>
+                                  {a.responsibilityCategory}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  {canManage ? (
+                                    <Button
+                                      variant="destructive"
+                                      size="sm"
+                                      disabled={removingId === a.id}
+                                      onClick={() => handleRemoveAssignment(a.id)}
+                                    >
+                                      {removingId === a.id ? 'Removing…' : 'Remove'}
+                                    </Button>
+                                  ) : null}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+
+                      <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
                         {filteredAssignments.map((a) => (
-                          <TableRow key={a.id}>
-                            <TableCell>{sessionLabel(a.academicSessionId)}</TableCell>
-                            <TableCell>{classLabel(a.classId)}</TableCell>
-                            <TableCell>{subjectLabel(a.subjectId)}</TableCell>
-                            <TableCell className={a.responsibilityCategory === 'CLASS_TEACHER' ? 'font-medium text-fk-ink ' : 'text-fk-muted '}>
-                              {a.responsibilityCategory}
-                            </TableCell>
-                            <TableCell className="text-right">
-                              {canManage ? (
-                                <Button
-                                  variant="destructive"
-                                  size="sm"
-                                  disabled={removingId === a.id}
-                                  onClick={() => handleRemoveAssignment(a.id)}
-                                >
-                                  {removingId === a.id ? 'Removing…' : 'Remove'}
-                                </Button>
-                              ) : null}
-                            </TableCell>
-                          </TableRow>
+                          <li
+                            key={a.id}
+                            className="space-y-2.5 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-navy">{classLabel(a.classId)}</p>
+                                <p className="text-xs text-fk-ink">{subjectLabel(a.subjectId)}</p>
+                                <p className="mt-0.5 text-xs text-fk-muted">{sessionLabel(a.academicSessionId)}</p>
+                              </div>
+                              <Badge variant={a.responsibilityCategory === 'CLASS_TEACHER' ? 'info' : 'default'}>
+                                {a.responsibilityCategory}
+                              </Badge>
+                            </div>
+                            {canManage ? (
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                className="w-full max-sm:min-h-[44px]"
+                                disabled={removingId === a.id}
+                                onClick={() => handleRemoveAssignment(a.id)}
+                              >
+                                {removingId === a.id ? 'Removing…' : 'Remove'}
+                              </Button>
+                            ) : null}
+                          </li>
                         ))}
-                      </TableBody>
-                    </Table>
+                      </ul>
+                    </>
                   )}
                 </CardContent>
               </Card>
 
               {canManage ? (
-                <Card className="border-fk-danger/40">
-                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                    <CardTitle className="text-fk-danger">Delete teacher</CardTitle>
-                    <CardDescription>
+                <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-fk-danger">Delete teacher</p>
+                    <p className="text-xs text-fk-muted">
                       Permanently remove this teacher and unassign all classes/subjects. This cannot be undone.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex justify-end px-3.5 pb-4 sm:px-5">
-                    <Button
-                      variant="destructive"
-                      onClick={() => {
-                        setDeleteText('');
-                        setDeleteErr('');
-                        setDeleteOpen(true);
-                      }}
-                    >
-                      Delete teacher
-                    </Button>
-                  </CardContent>
-                </Card>
+                    </p>
+                  </div>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="shrink-0 max-sm:min-h-[44px]"
+                    onClick={() => {
+                      setDeleteText('');
+                      setDeleteErr('');
+                      setDeleteOpen(true);
+                    }}
+                  >
+                    Delete teacher
+                  </Button>
+                </div>
               ) : null}
 
               {editOpen ? (

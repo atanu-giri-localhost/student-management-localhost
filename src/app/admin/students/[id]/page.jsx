@@ -8,11 +8,12 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { EntityFilesPanel } from '@/components/files/entity-files-panel';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { CloseIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
@@ -71,7 +72,6 @@ export default function AdminStudentDetailPage() {
   const [linkGuardianOpen, setLinkGuardianOpen] = useState(false);
   const [guardianActionError, setGuardianActionError] = useState('');
   const [guardianBusyId, setGuardianBusyId] = useState('');
-  const [, setPhotoBroken] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteText, setDeleteText] = useState('');
   const [deleteErr, setDeleteErr] = useState('');
@@ -84,7 +84,6 @@ export default function AdminStudentDetailPage() {
     try {
       const res = await apiFetch(`/api/v1/students/${studentId}`);
       setStudent(res?.data ?? null);
-      setPhotoBroken(false);
     } catch (err) {
       setLoadError(err?.message || 'Unable to load student.');
     } finally {
@@ -101,7 +100,6 @@ export default function AdminStudentDetailPage() {
         const res = await apiFetch(`/api/v1/students/${studentId}`);
         if (cancelled) return;
         setStudent(res?.data ?? null);
-        setPhotoBroken(false);
         setLoadError('');
       } catch (err) {
         if (!cancelled) setLoadError(err?.message || 'Unable to load student.');
@@ -210,43 +208,59 @@ export default function AdminStudentDetailPage() {
           restrictedMessage="Student record details are restricted to institute administrators."
         />
       ) : (
-        <div className="mx-auto w-full max-w-5xl space-y-3.5 sm:space-y-6">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <h1 className="truncate text-lg font-semibold text-fk-ink">{student?.fullName || 'Student'}</h1>
-              {student ? (
-                <Badge variant={statusVariant(student.lifecycleStatus)}>{student.lifecycleStatus}</Badge>
-              ) : null}
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {student ? (
-                <>
-                  {student.userId ? (
+        <div className="space-y-5 lg:space-y-6">
+          <PageHeader
+            showTitle
+            title={
+              student ? (
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <span>{student.fullName || ''}</span>
+                  <Badge variant={statusVariant(student.lifecycleStatus)}>{student.lifecycleStatus}</Badge>
+                </span>
+              ) : (
+                ''
+              )
+            }
+            pill={student?.admissionNumber ? `Adm. No: ${student.admissionNumber}` : undefined}
+            actions={
+              <>
+                {student ? (
+                  <>
+                    {student.userId ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="max-sm:min-h-[44px]"
+                        onClick={() => {
+                          setPasswordErr('');
+                          setPasswordMsg('');
+                          setCustomPassword('');
+                          setPasswordOpen(true);
+                        }}
+                      >
+                        Password
+                      </Button>
+                    ) : null}
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        setPasswordErr('');
-                        setPasswordMsg('');
-                        setCustomPassword('');
-                        setPasswordOpen(true);
-                      }}
+                      className="max-sm:min-h-[44px]"
+                      onClick={() => setEditOpen(true)}
                     >
-                      Password
+                      Edit
                     </Button>
-                  ) : null}
-                  <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
-                </>
-              ) : null}
-              <Link
-                href="/admin/students"
-                aria-label="Close and go back"
-                className={buttonVariants({ variant: 'ghost', size: 'icon' })}
-              >
-                <CloseIcon className="h-4 w-4" />
-              </Link>
-            </div>
-          </div>
+                  </>
+                ) : null}
+                <Link
+                  href="/admin/students"
+                  aria-label="Close and go back"
+                  className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+                >
+                  <CloseIcon className="h-4 w-4" />
+                </Link>
+              </>
+            }
+          />
 
           {passwordOpen && student ? (
             <Dialog
@@ -343,16 +357,14 @@ export default function AdminStudentDetailPage() {
           ) : (
             <>
               <Card>
-                <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4">
+                <CardContent className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                   <Field label="Date of Birth" value={student.dateOfBirth} />
                   <Field label="Gender" value={student.gender} />
                   <Field label="Blood Group" value={student.bloodGroup} />
                   <Field label="Contact Phone" value={student.contactPhone} mono />
                   <Field label="Admission Date" value={student.admissionDate} mono />
                   <Field label="Emergency Contact" value={student.emergencyContactName} sub={student.emergencyContactPhone} />
-                  <Field label="Residential Address" value={student.residentialAddress} className="sm:col-span-2" />
-                  <Field label="Linked User ID" value={student.userId} mono />
-                  <Field label="Photo File ID" value={student.photoFileId} mono />
+                  <Field label="Residential Address" value={student.residentialAddress} className="sm:col-span-2 lg:col-span-3" />
                 </CardContent>
               </Card>
 
@@ -367,194 +379,270 @@ export default function AdminStudentDetailPage() {
               />
 
               <Card>
-                <CardHeader className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <CardHeader className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <CardTitle>Enrollments</CardTitle>
+                    <h2 className="font-serif text-lg font-semibold text-navy">Enrollments</h2>
                     <CardDescription>Session-scoped class enrollments and rollover history.</CardDescription>
                   </div>
-                  <Button variant="outline" size="sm" onClick={() => setEnrollOpen(true)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 max-sm:min-h-[44px]"
+                    onClick={() => setEnrollOpen(true)}
+                  >
                     Enroll in Session
                   </Button>
                 </CardHeader>
                 <CardContent className="p-0">
                   {!student.enrollments || student.enrollments.length === 0 ? (
-                    <div className="flex flex-col items-center gap-3 p-6 text-center">
-                      <p className="text-sm text-fk-muted">This student is not enrolled in any class yet.</p>
-                      <Button variant="outline" size="sm" onClick={() => setEnrollOpen(true)}>
-                        Enroll in Session
-                      </Button>
+                    <div className="p-4">
+                      <EmptyState
+                        variant="plain"
+                        title="No enrollments yet"
+                        description="Use Enroll in Session above to assign this student to a class."
+                      />
                     </div>
                   ) : (
-                    <Table variant="plain">
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Academic Session</TableHead>
-                          <TableHead>Class</TableHead>
-                          <TableHead>Roll</TableHead>
-                          <TableHead>Start</TableHead>
-                          <TableHead>End</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
+                    <>
+                      <div className="hidden lg:block">
+                        <Table variant="plain">
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Academic Session</TableHead>
+                              <TableHead>Class</TableHead>
+                              <TableHead>Roll</TableHead>
+                              <TableHead>Start</TableHead>
+                              <TableHead>End</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead className="text-right">Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {student.enrollments.map((e) => (
+                              <TableRow key={e.id}>
+                                <TableCell className="font-medium text-fk-ink">
+                                  {sessionLabel(e.academicSessionId)}
+                                </TableCell>
+                                <TableCell>{classLabel(e.classId)}</TableCell>
+                                <TableCell>{e.rollNumber || '—'}</TableCell>
+                                <TableCell className="font-mono text-xs text-fk-muted">{e.startDate || '—'}</TableCell>
+                                <TableCell className="font-mono text-xs text-fk-muted">{e.endDate || '—'}</TableCell>
+                                <TableCell>
+                                  <Badge variant={e.enrollmentStatus === 'ACTIVE' ? 'success' : 'default'}>
+                                    {e.enrollmentStatus}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  {e.enrollmentStatus === 'ACTIVE' ? (
+                                    <Button variant="outline" size="sm" onClick={() => setPromoteTarget(e)}>
+                                      Promote / Repeat
+                                    </Button>
+                                  ) : (
+                                    <span className="text-xs text-fk-muted">Closed</span>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+
+                      <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
                         {student.enrollments.map((e) => (
-                          <TableRow key={e.id}>
-                            <TableCell className="font-medium text-fk-ink ">
-                              {sessionLabel(e.academicSessionId)}
-                            </TableCell>
-                            <TableCell>{classLabel(e.classId)}</TableCell>
-                            <TableCell>{e.rollNumber || '—'}</TableCell>
-                            <TableCell className="font-mono text-xs text-fk-muted ">{e.startDate || '—'}</TableCell>
-                            <TableCell className="font-mono text-xs text-fk-muted ">{e.endDate || '—'}</TableCell>
-                            <TableCell>
+                          <li
+                            key={e.id}
+                            className="space-y-2.5 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-navy">{sessionLabel(e.academicSessionId)}</p>
+                                <p className="text-xs text-fk-ink">
+                                  {classLabel(e.classId)} · Roll: {e.rollNumber || '—'}
+                                </p>
+                              </div>
                               <Badge variant={e.enrollmentStatus === 'ACTIVE' ? 'success' : 'default'}>
                                 {e.enrollmentStatus}
                               </Badge>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              {e.enrollmentStatus === 'ACTIVE' ? (
-                                <Button variant="outline" size="sm" onClick={() => setPromoteTarget(e)}>
-                                  Promote / Repeat
-                                </Button>
-                              ) : (
-                                <span className="text-xs text-fk-muted">Closed</span>
-                              )}
-                            </TableCell>
-                          </TableRow>
+                            </div>
+                            <p className="font-mono text-xs text-fk-muted">
+                              {e.startDate || '—'} → {e.endDate || 'Present'}
+                            </p>
+                            {e.enrollmentStatus === 'ACTIVE' ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="w-full max-sm:min-h-[44px]"
+                                onClick={() => setPromoteTarget(e)}
+                              >
+                                Promote / Repeat
+                              </Button>
+                            ) : null}
+                          </li>
                         ))}
-                      </TableBody>
-                    </Table>
+                      </ul>
+                    </>
                   )}
                 </CardContent>
               </Card>
 
               <Card>
-                <CardHeader className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <CardHeader className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <CardTitle>Guardians</CardTitle>
+                    <h2 className="font-serif text-lg font-semibold text-navy">Guardians</h2>
                     <CardDescription>Link, verify, prioritize, or unlink parent/guardian relationships.</CardDescription>
                   </div>
-                  <Button variant="outline" size="sm" onClick={() => setLinkGuardianOpen(true)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 max-sm:min-h-[44px]"
+                    onClick={() => setLinkGuardianOpen(true)}
+                  >
                     Link Guardian
                   </Button>
                 </CardHeader>
                 <CardContent className="space-y-3 p-0">
                   {guardianActionError ? (
-                    <div className="px-4 pt-3">
+                    <div className="px-4 pt-3 sm:px-5">
                       <ErrorBanner title="Guardian update failed" message={guardianActionError} />
                     </div>
                   ) : null}
                   {!student.guardians || student.guardians.length === 0 ? (
-                    <div className="flex flex-col items-center gap-3 p-6 text-center">
-                      <p className="text-sm text-fk-muted">No parent or guardian is linked to this student yet.</p>
-                      <Button variant="outline" size="sm" onClick={() => setLinkGuardianOpen(true)}>
-                        Link Guardian
-                      </Button>
+                    <div className="p-4">
+                      <EmptyState
+                        variant="plain"
+                        title="No guardian linked yet"
+                        description="Use Link Guardian above to connect a parent or guardian."
+                      />
                     </div>
                   ) : (
-                    <Table variant="plain">
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Name</TableHead>
-                          <TableHead>Phone</TableHead>
-                          <TableHead>Relationship</TableHead>
-                          <TableHead>Primary</TableHead>
-                          <TableHead>Verification</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
+                    <>
+                      <div className="hidden lg:block">
+                        <Table variant="plain">
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Name</TableHead>
+                              <TableHead>Phone</TableHead>
+                              <TableHead>Relationship</TableHead>
+                              <TableHead>Primary</TableHead>
+                              <TableHead>Verification</TableHead>
+                              <TableHead className="text-right">Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {student.guardians.map((g) => {
+                              const busy = guardianBusyId === g.linkId;
+                              const isVerified = g.verificationStatus === 'VERIFIED';
+                              return (
+                                <TableRow key={g.linkId}>
+                                  <TableCell className="font-medium text-fk-ink">{g.fullName || '—'}</TableCell>
+                                  <TableCell className="font-mono text-xs text-fk-muted">{g.phoneNormalized || '—'}</TableCell>
+                                  <TableCell>{g.relationshipType || '—'}</TableCell>
+                                  <TableCell className={g.isPrimary ? 'font-medium text-fk-ink' : 'text-fk-muted'}>
+                                    {g.isPrimary ? 'Primary' : 'Secondary'}
+                                  </TableCell>
+                                  <TableCell>
+                                    <Badge variant={isVerified ? 'success' : 'warning'}>{g.verificationStatus}</Badge>
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    <div className="flex flex-wrap justify-end gap-1.5">
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          handleUpdateGuardianLink(g, {
+                                            verificationStatus: isVerified ? 'PENDING' : 'VERIFIED',
+                                          })
+                                        }
+                                      >
+                                        {isVerified ? 'Set Pending' : 'Verify'}
+                                      </Button>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          handleUpdateGuardianLink(g, { isPrimary: !g.isPrimary })
+                                        }
+                                      >
+                                        {g.isPrimary ? 'Unset Primary' : 'Make Primary'}
+                                      </Button>
+                                      <Button
+                                        variant="destructive"
+                                        size="sm"
+                                        disabled={busy}
+                                        onClick={() => handleUnlinkGuardian(g)}
+                                      >
+                                        Unlink
+                                      </Button>
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </div>
+
+                      <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
                         {student.guardians.map((g) => {
                           const busy = guardianBusyId === g.linkId;
                           const isVerified = g.verificationStatus === 'VERIFIED';
                           return (
-                            <TableRow key={g.linkId}>
-                              <TableCell className="font-medium text-fk-ink ">{g.fullName || '—'}</TableCell>
-                              <TableCell className="font-mono text-xs text-fk-muted ">{g.phoneNormalized || '—'}</TableCell>
-                              <TableCell>{g.relationshipType || '—'}</TableCell>
-                              <TableCell className={g.isPrimary ? 'font-medium text-fk-ink ' : 'text-fk-muted '}>
-                                {g.isPrimary ? 'Primary' : 'Secondary'}
-                              </TableCell>
-                              <TableCell>
-                                <Badge variant={isVerified ? 'success' : 'warning'}>{g.verificationStatus}</Badge>
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <div className="hidden flex-wrap justify-end gap-1.5 lg:flex">
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      handleUpdateGuardianLink(g, {
-                                        verificationStatus: isVerified ? 'PENDING' : 'VERIFIED',
-                                      })
-                                    }
-                                  >
-                                    {isVerified ? 'Set Pending' : 'Verify'}
-                                  </Button>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      handleUpdateGuardianLink(g, { isPrimary: !g.isPrimary })
-                                    }
-                                  >
-                                    {g.isPrimary ? 'Unset Primary' : 'Make Primary'}
-                                  </Button>
-                                  <Button
-                                    variant="destructive"
-                                    size="sm"
-                                    disabled={busy}
-                                    onClick={() => handleUnlinkGuardian(g)}
-                                  >
-                                    Unlink
-                                  </Button>
+                            <li
+                              key={g.linkId}
+                              className="space-y-2.5 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-navy">{g.fullName || '—'}</p>
+                                  <p className="font-mono text-xs text-fk-muted">{g.phoneNormalized || '—'}</p>
+                                  <p className="mt-0.5 text-xs text-fk-muted">
+                                    {g.relationshipType || 'Guardian'} · {g.isPrimary ? 'Primary' : 'Secondary'}
+                                  </p>
                                 </div>
-                                <details className="relative inline-block text-left lg:hidden">
-                                  <summary className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                                    Manage
-                                  </summary>
-                                  <div className="absolute right-0 z-10 mt-1 flex w-40 flex-col gap-1.5 rounded-lg border border-fk-border bg-fk-surface p-1.5 shadow-md">
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={busy}
-                                      onClick={() =>
-                                        handleUpdateGuardianLink(g, {
-                                          verificationStatus: isVerified ? 'PENDING' : 'VERIFIED',
-                                        })
-                                      }
-                                    >
-                                      {isVerified ? 'Set Pending' : 'Verify'}
-                                    </Button>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={busy}
-                                      onClick={() =>
-                                        handleUpdateGuardianLink(g, { isPrimary: !g.isPrimary })
-                                      }
-                                    >
-                                      {g.isPrimary ? 'Unset Primary' : 'Make Primary'}
-                                    </Button>
-                                    <Button
-                                      variant="destructive"
-                                      size="sm"
-                                      disabled={busy}
-                                      onClick={() => handleUnlinkGuardian(g)}
-                                    >
-                                      Unlink
-                                    </Button>
-                                  </div>
-                                </details>
-                              </TableCell>
-                            </TableRow>
+                                <Badge variant={isVerified ? 'success' : 'warning'}>{g.verificationStatus}</Badge>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="flex-1 max-sm:min-h-[44px]"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    handleUpdateGuardianLink(g, {
+                                      verificationStatus: isVerified ? 'PENDING' : 'VERIFIED',
+                                    })
+                                  }
+                                >
+                                  {isVerified ? 'Set Pending' : 'Verify'}
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="flex-1 max-sm:min-h-[44px]"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    handleUpdateGuardianLink(g, { isPrimary: !g.isPrimary })
+                                  }
+                                >
+                                  {g.isPrimary ? 'Unset Primary' : 'Make Primary'}
+                                </Button>
+                                <Button
+                                  variant="destructive"
+                                  size="sm"
+                                  className="w-full max-sm:min-h-[44px]"
+                                  disabled={busy}
+                                  onClick={() => handleUnlinkGuardian(g)}
+                                >
+                                  Unlink
+                                </Button>
+                              </div>
+                            </li>
                           );
                         })}
-                      </TableBody>
-                    </Table>
+                      </ul>
+                    </>
                   )}
                 </CardContent>
               </Card>
@@ -567,33 +655,33 @@ export default function AdminStudentDetailPage() {
               />
 
               {student.updatedAt ? (
-                <p className="text-center text-xs text-fk-muted ">
+                <p className="text-center text-xs text-fk-muted">
                   Last updated {new Date(student.updatedAt).toLocaleString()}
                   {student.updatedByLabel ? ` by ${student.updatedByLabel}` : ''}
                 </p>
               ) : null}
 
               {canManage ? (
-                <Card className="border-fk-danger/40">
-                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                    <CardTitle className="text-fk-danger">Delete student</CardTitle>
-                    <CardDescription>
+                <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-fk-danger">Delete student</p>
+                    <p className="text-xs text-fk-muted">
                       Permanently remove this student and all linked records. This cannot be undone.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex justify-end px-3.5 pb-4 sm:px-5">
-                    <Button
-                      variant="destructive"
-                      onClick={() => {
-                        setDeleteText('');
-                        setDeleteErr('');
-                        setDeleteOpen(true);
-                      }}
-                    >
-                      Delete student
-                    </Button>
-                  </CardContent>
-                </Card>
+                    </p>
+                  </div>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="shrink-0 max-sm:min-h-[44px]"
+                    onClick={() => {
+                      setDeleteText('');
+                      setDeleteErr('');
+                      setDeleteOpen(true);
+                    }}
+                  >
+                    Delete student
+                  </Button>
+                </div>
               ) : null}
 
               {editOpen ? (
@@ -1151,7 +1239,6 @@ function StudentSessionHistoryCard({ studentId, enrollments, sessionLabel, class
   const [historyError, setHistoryError] = useState('');
   const [attendance, setAttendance] = useState([]);
   const [examResults, setExamResults] = useState([]);
-  const [, setPerformance] = useState([]);
 
   const effectiveSessionId =
     selectedSessionId ||
@@ -1167,16 +1254,14 @@ function StudentSessionHistoryCard({ studentId, enrollments, sessionLabel, class
       setHistoryError('');
       try {
         const qs = `academicSessionId=${encodeURIComponent(effectiveSessionId)}`;
-        const [attRes, resRes, perfRes] = await Promise.all([
+        const [attRes, resRes] = await Promise.all([
           apiFetch(`/api/v1/attendance/students/${studentId}?${qs}&page=1&pageSize=100`),
           apiFetch(`/api/v1/performance/students/${studentId}/results?${qs}`),
-          apiFetch(`/api/v1/performance/records?studentId=${encodeURIComponent(studentId)}&${qs}&page=1&pageSize=50`),
         ]);
         if (cancelled) return;
         setAttendance(Array.isArray(attRes?.data) ? attRes.data : []);
         const rawResults = resRes?.data?.results ?? resRes?.data;
         setExamResults(Array.isArray(rawResults) ? rawResults : []);
-        setPerformance(Array.isArray(perfRes?.data) ? perfRes.data : []);
       } catch (err) {
         if (!cancelled) setHistoryError(err?.message || 'Unable to load session history.');
       } finally {
@@ -1197,18 +1282,18 @@ function StudentSessionHistoryCard({ studentId, enrollments, sessionLabel, class
 
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+      <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <CardTitle>Academic Session Records</CardTitle>
+          <h2 className="font-serif text-lg font-semibold text-navy">Academic Session Records</h2>
           <CardDescription>
-            View stored attendance, exam results, and daily performance across current and previous academic sessions.
+            View stored attendance and exam results across current and previous academic sessions.
           </CardDescription>
         </div>
         <Select
           aria-label="Filter academic session records"
           value={effectiveSessionId}
           onChange={(e) => setSelectedSessionId(e.target.value)}
-          className="h-9 w-full sm:w-64"
+          className="w-full sm:h-9 sm:w-64"
         >
           {enrollments.map((e) => (
             <option key={e.id} value={e.academicSessionId}>
@@ -1217,7 +1302,7 @@ function StudentSessionHistoryCard({ studentId, enrollments, sessionLabel, class
           ))}
         </Select>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 pt-0">
         {historyError ? <ErrorBanner title="Session records error" message={historyError} /> : null}
         {loadingHistory ? (
           <LoadingSkeleton rows={3} />
@@ -1225,55 +1310,95 @@ function StudentSessionHistoryCard({ studentId, enrollments, sessionLabel, class
           <>
             {dailyAtt.length > 0 ? (
               <div>
-                <div className="flex items-center justify-between text-xs text-fk-muted ">
+                <div className="flex items-center justify-between text-xs text-fk-muted">
                   <span>Attendance</span>
-                  <span>
-                    {presentCount}/{dailyAtt.length} days
+                  <span className="tabular-nums">
+                    {presentCount}/{dailyAtt.length} days ({attPctNum}%)
                   </span>
                 </div>
-                <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-fk-tint">
+                <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-cream-2">
                   <div className="h-full rounded-full bg-fk-green" style={{ width: `${attPctNum}%` }} />
                 </div>
               </div>
             ) : null}
 
             {examResults.length > 0 ? (
-              <Table variant="plain">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Examination</TableHead>
-                    <TableHead>Marks</TableHead>
-                    <TableHead>Percentage</TableHead>
-                    <TableHead>Grade</TableHead>
-                    <TableHead>Outcome</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+              <>
+                <div className="hidden lg:block">
+                  <Table variant="plain">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Examination</TableHead>
+                        <TableHead>Marks</TableHead>
+                        <TableHead>Percentage</TableHead>
+                        <TableHead>Grade</TableHead>
+                        <TableHead>Outcome</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {examResults.map((res, idx) => (
+                        <TableRow key={res.examination?.id || idx}>
+                          <TableCell className="font-medium text-fk-ink">
+                            {res.examination?.name || 'Examination'}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs text-fk-muted">
+                            {res.totalMarksObtained ?? 0} / {res.gradedMaxMarks ?? 0}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs text-fk-muted">
+                            {res.percentage !== null && res.percentage !== undefined ? `${res.percentage}%` : '—'}
+                          </TableCell>
+                          <TableCell className="text-fk-ink">
+                            {res.grade?.gradeLabel || res.grade?.label || '—'}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={res.overallPassed ? 'success' : res.incomplete ? 'warning' : 'danger'}>
+                              {res.overallPassed ? 'PASS' : res.incomplete ? 'INCOMPLETE' : 'FAIL'}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                <ul className="space-y-2.5 lg:hidden">
                   {examResults.map((res, idx) => (
-                    <TableRow key={res.examination?.id || idx}>
-                      <TableCell className="font-medium text-fk-ink ">
-                        {res.examination?.name || 'Examination'}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-fk-muted ">
-                        {res.totalMarksObtained ?? 0} / {res.gradedMaxMarks ?? 0}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-fk-muted ">
-                        {res.percentage !== null && res.percentage !== undefined ? `${res.percentage}%` : '—'}
-                      </TableCell>
-                      <TableCell className="text-fk-ink ">
-                        {res.grade?.gradeLabel || res.grade?.label || '—'}
-                      </TableCell>
-                      <TableCell>
+                    <li
+                      key={res.examination?.id || idx}
+                      className="rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-semibold text-navy">
+                          {res.examination?.name || 'Examination'}
+                        </p>
                         <Badge variant={res.overallPassed ? 'success' : res.incomplete ? 'warning' : 'danger'}>
                           {res.overallPassed ? 'PASS' : res.incomplete ? 'INCOMPLETE' : 'FAIL'}
                         </Badge>
-                      </TableCell>
-                    </TableRow>
+                      </div>
+                      <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                        <div>
+                          <dt className="text-fk-muted">Marks</dt>
+                          <dd className="font-mono text-fk-ink">
+                            {res.totalMarksObtained ?? 0}/{res.gradedMaxMarks ?? 0}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-fk-muted">Percent</dt>
+                          <dd className="font-mono text-fk-ink">
+                            {res.percentage !== null && res.percentage !== undefined ? `${res.percentage}%` : '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-fk-muted">Grade</dt>
+                          <dd className="text-fk-ink">{res.grade?.gradeLabel || res.grade?.label || '—'}</dd>
+                        </div>
+                      </dl>
+                    </li>
                   ))}
-                </TableBody>
-              </Table>
+                </ul>
+              </>
             ) : (
-              <p className="text-xs text-fk-muted ">
+              <p className="text-xs text-fk-muted">
                 No examination results recorded for this academic session.
               </p>
             )}

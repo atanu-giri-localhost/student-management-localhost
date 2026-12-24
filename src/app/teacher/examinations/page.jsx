@@ -657,7 +657,7 @@ export default function TeacherExaminationsPage() {
               <Card>
                 <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
                   <div className="min-w-0">
-                    <CardTitle>Examinations</CardTitle>
+                    <CardTitle>Class Exams</CardTitle>
                     <CardDescription className="text-xs sm:text-sm">
                       Manage exams owned by your class(es). Session-wide exams are shared — manage your own class&apos;s papers and marks only.
                     </CardDescription>

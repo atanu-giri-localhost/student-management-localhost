@@ -288,9 +288,9 @@ export function MarksEntryPanel({
 
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <CardTitle>
+          <CardTitle className="text-lg text-navy">
             Marks Entry — {classLabel} · {subjectLabel}
           </CardTitle>
           <CardDescription className="text-xs sm:text-sm">
@@ -300,7 +300,7 @@ export function MarksEntryPanel({
         {!readOnly ? (
           <Button
             size="sm"
-            className="shrink-0"
+            className="shrink-0 max-sm:min-h-[44px]"
             disabled={dirtyCount === 0 || savingAll}
             onClick={handleSaveAllDirty}
           >
@@ -312,7 +312,7 @@ export function MarksEntryPanel({
       </CardHeader>
 
       {readOnly && readOnlyReason ? (
-        <div className="mx-3.5 mb-3 rounded-lg border border-fk-gold/50 bg-fk-gold/10 px-3.5 py-2.5 text-xs text-gold-text sm:mx-5 sm:text-sm">
+        <div className="mx-4 mb-3 rounded-lg border border-fk-gold/50 bg-fk-gold/10 px-3.5 py-2.5 text-xs text-gold-text sm:mx-5 sm:text-sm">
           {readOnlyReason}
         </div>
       ) : null}
@@ -379,7 +379,7 @@ export function MarksEntryPanel({
                             marksObtained: e.target.checked ? '' : d.marksObtained,
                           })
                         }
-                        className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue disabled:cursor-not-allowed disabled:opacity-60"
+                        className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue disabled:cursor-not-allowed disabled:opacity-60 max-sm:h-5 max-sm:w-5"
                       />
                     </TableCell>
                     <TableCell>
@@ -393,7 +393,7 @@ export function MarksEntryPanel({
                         onChange={(e) => updateDraft(row, { marksObtained: e.target.value })}
                         placeholder={d.isAbsent ? 'AB' : 'Marks'}
                         aria-label={`Marks obtained for ${row.fullName}`}
-                        className="h-8 w-28 text-xs"
+                        className="w-28 text-xs max-sm:h-11 max-sm:text-base sm:h-8"
                       />
                     </TableCell>
                     <TableCell>
@@ -404,7 +404,7 @@ export function MarksEntryPanel({
                         maxLength={500}
                         placeholder="Optional note…"
                         aria-label={`Remarks for ${row.fullName}`}
-                        className="h-8 min-w-[140px] text-xs"
+                        className="min-w-[140px] text-xs max-sm:h-11 max-sm:text-base sm:h-8"
                       />
                     </TableCell>
                     <TableCell>
@@ -420,6 +420,7 @@ export function MarksEntryPanel({
                       <Button
                         variant="outline"
                         size="sm"
+                        className="max-sm:min-h-[44px]"
                         disabled={readOnly || savingId === row.enrollmentId || savingAll}
                         onClick={() => handleSaveRow(row)}
                       >

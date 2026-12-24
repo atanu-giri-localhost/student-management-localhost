@@ -126,14 +126,13 @@ describe('academics-helpers', () => {
 });
 
 describe('AcademicsSetupStepper', () => {
-  it('renders all 4 accessible steps with active state, subtexts, and ready CheckIcon badges', () => {
+  it('renders all 3 accessible steps with active state, subtexts, and ready CheckIcon badges', () => {
     const html = renderToStaticMarkup(
       createElement(AcademicsSetupStepper, {
         activeTab: 'classes',
         onSelectTab: () => {},
         activeSessionName: '2026-2027',
         classesCount: 1,
-        subjectsCount: 3,
         mappedSubjectsCount: 0,
         selectedClassLabel: 'Class 10 - A',
         loadingSummary: false,
@@ -141,17 +140,15 @@ describe('AcademicsSetupStepper', () => {
     );
 
     expect(html).toContain('aria-label="Academics setup steps"');
-    expect(html).toContain('Step 1 · Academic Year');
+    expect(html).toContain('Academic Year');
     expect(html).toContain('Active: 2026-2027');
-    expect(html).toContain('Step 2 · Classes');
+    expect(html).toContain('Classes');
     expect(html).toContain('1 class');
-    expect(html).toContain('Step 3 · Subjects');
-    expect(html).toContain('3 subjects');
-    expect(html).toContain('Step 4 · Class Subjects &amp; Teachers');
-    expect(html).toContain('Set up Class 10 - A');
+    expect(html).toContain('Subjects &amp; Teachers');
+    expect(html).toContain('Map Class 10 - A');
     expect(html).toContain('aria-current="step"');
-    expect(html).toContain('bg-fk-blue/10');
-    expect(html).toContain('border-fk-blue');
+    expect(html).toContain('bg-cream-2');
+    expect(html).toContain('border-navy');
     expect(html).toContain('text-fk-green');
     expect(html).toContain('<svg');
   });
@@ -162,16 +159,14 @@ describe('AcademicsSetupStepper', () => {
         activeTab: 'sessions',
         activeSessionName: '',
         classesCount: 0,
-        subjectsCount: 0,
         mappedSubjectsCount: 0,
         selectedClassLabel: '',
       })
     );
 
-    expect(html).toContain('Create &amp; activate year');
-    expect(html).toContain('Add classes or batches');
-    expect(html).toContain('Add your subjects');
-    expect(html).toContain('Connect subjects &amp; teachers');
+    expect(html).toContain('Create &amp; activate');
+    expect(html).toContain('Add classes');
+    expect(html).toContain('Map class subjects');
     expect(html).not.toContain('text-fk-green');
   });
 });

@@ -7,6 +7,7 @@ import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatStrip } from '@/components/data-display/stat-strip';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import {
@@ -16,8 +17,12 @@ import {
   PinGlyph,
 } from '@/components/notices/notices-feed';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Button,
+  PRIMARY_ACTION_CLASS,
+  SECONDARY_ACTION_CLASS,
+} from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { PlusIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
@@ -38,6 +43,7 @@ import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { useSession } from '@/lib/auth/use-session';
 import { formatDisplayDate, todayIsoDate } from '@/lib/dates/format';
 import { hasAnyRole } from '@/lib/portals';
+import { cn } from '@/lib/utils';
 
 const STATUS_OPTIONS = [
   { value: 'PUBLISHED', label: 'Published', badgeVariant: 'success' },
@@ -418,6 +424,7 @@ export default function AdminNoticesPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [audienceFilter, setAudienceFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [dialogState, setDialogState] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const { toast, showToast, clearToast } = useToastState();
@@ -437,11 +444,9 @@ export default function AdminNoticesPage() {
   const notices = list.data;
   const counts = list.meta?.counts || {};
   const todayIst = todayIsoDate();
-  const activeFilterCount =
-    (statusFilter ? 1 : 0) +
-    (audienceFilter ? 1 : 0) +
-    (categoryFilter ? 1 : 0) +
-    (list.searchInput.trim() ? 1 : 0);
+  const dropdownFilterCount =
+    (statusFilter ? 1 : 0) + (audienceFilter ? 1 : 0) + (categoryFilter ? 1 : 0);
+  const activeFilterCount = dropdownFilterCount + (list.searchInput.trim() ? 1 : 0);
 
   const statItems = [
     { label: 'Total', value: counts.total ?? 0, color: 'ink' },
@@ -522,7 +527,7 @@ export default function AdminNoticesPage() {
         switchingPortal={switchingPortal}
         restrictedMessage="Administrator privileges are required to manage notices."
       >
-        <div className="min-w-0 space-y-3.5 sm:space-y-6 lg:space-y-6">
+        <div className="min-w-0 space-y-5 lg:space-y-6">
           {toast ? (
             <ToastBanner
               variant={toast.variant}
@@ -532,79 +537,94 @@ export default function AdminNoticesPage() {
             />
           ) : null}
 
-          <StatStrip items={statItems} />
-
-          <Card className="min-w-0">
-            <CardHeader className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-5 lg:py-4">
-              <div className="min-w-0">
-                <CardTitle>Notices</CardTitle>
-                <CardDescription className="text-xs sm:text-sm">
-                  Create, publish, pin, and target announcements across portals.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
+          <PageHeader
+            title="Notices"
+            description="Create, publish, pin, and target announcements across portals."
+            actions={
+              <>
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   onClick={list.reload}
                   disabled={list.loading}
+                  className={cn(SECONDARY_ACTION_CLASS, 'disabled:opacity-50')}
                 >
                   Refresh
-                </Button>
-                <Button
+                </button>
+                <button
                   type="button"
-                  size="sm"
                   onClick={() => setDialogState({ mode: 'create', item: null })}
+                  className={PRIMARY_ACTION_CLASS}
                 >
                   <PlusIcon className="h-4 w-4" />
                   <span>New Notice</span>
-                </Button>
-              </div>
-            </CardHeader>
+                </button>
+              </>
+            }
+          />
 
+          <StatStrip items={statItems} />
+
+          <Card className="min-w-0">
             <ListControls
               filters={
                 <>
-                  <Select
-                    value={statusFilter}
-                    onChange={(event) => setStatusFilter(event.target.value)}
-                    className="h-9 w-full sm:w-36"
-                    aria-label="Filter by status"
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setMobileFiltersOpen((open) => !open)}
+                    className="w-full justify-between max-sm:min-h-[44px] sm:hidden"
+                    aria-expanded={mobileFiltersOpen}
                   >
-                    <option value="">All Statuses</option>
-                    {STATUS_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select
-                    value={audienceFilter}
-                    onChange={(event) => setAudienceFilter(event.target.value)}
-                    className="h-9 w-full sm:w-36"
-                    aria-label="Filter by audience"
+                    <span>Filters{dropdownFilterCount > 0 ? ` (${dropdownFilterCount})` : ''}</span>
+                    <span className="text-xs text-fk-muted">{mobileFiltersOpen ? 'Hide' : 'Show'}</span>
+                  </Button>
+                  <div
+                    className={cn(
+                      'grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center',
+                      mobileFiltersOpen ? 'grid' : 'hidden sm:flex'
+                    )}
                   >
-                    <option value="">All Audiences</option>
-                    {AUDIENCE_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select
-                    value={categoryFilter}
-                    onChange={(event) => setCategoryFilter(event.target.value)}
-                    className="h-9 w-full sm:w-36"
-                    aria-label="Filter by category"
-                  >
-                    <option value="">All Categories</option>
-                    {NOTICE_CATEGORY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
+                    <Select
+                      value={statusFilter}
+                      onChange={(event) => setStatusFilter(event.target.value)}
+                      className="w-full sm:h-9 sm:w-36"
+                      aria-label="Filter by status"
+                    >
+                      <option value="">All Statuses</option>
+                      {STATUS_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                    <Select
+                      value={audienceFilter}
+                      onChange={(event) => setAudienceFilter(event.target.value)}
+                      className="w-full sm:h-9 sm:w-36"
+                      aria-label="Filter by audience"
+                    >
+                      <option value="">All Audiences</option>
+                      {AUDIENCE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                    <Select
+                      value={categoryFilter}
+                      onChange={(event) => setCategoryFilter(event.target.value)}
+                      className="w-full sm:h-9 sm:w-36"
+                      aria-label="Filter by category"
+                    >
+                      <option value="">All Categories</option>
+                      {NOTICE_CATEGORY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
                 </>
               }
               searchInput={list.searchInput}
@@ -757,7 +777,7 @@ export default function AdminNoticesPage() {
                     </Table>
                   </div>
 
-                  <ul className="divide-y divide-fk-border lg:hidden">
+                  <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
                     {notices.map((notice) => {
                       const categoryMeta = getNoticeCategoryMeta(notice.category);
                       const statusMeta = getStatusMeta(notice.status);
@@ -765,7 +785,10 @@ export default function AdminNoticesPage() {
                       const isConfirming = confirmDeleteId === notice.id;
 
                       return (
-                        <li key={notice.id} className="space-y-2.5 px-4 py-3.5">
+                        <li
+                          key={notice.id}
+                          className="space-y-2.5 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                        >
                           <div className="flex flex-wrap items-center gap-1.5">
                             {notice.isPinned ? (
                               <Badge variant="warning" className="gap-1">
@@ -778,7 +801,7 @@ export default function AdminNoticesPage() {
                           </div>
 
                           <div className="min-w-0 space-y-1">
-                            <p className="break-words text-sm font-semibold text-fk-ink">
+                            <p className="break-words text-sm font-semibold text-navy">
                               {notice.title}
                             </p>
                             <p className="line-clamp-2 break-words text-xs text-fk-muted">
@@ -810,6 +833,7 @@ export default function AdminNoticesPage() {
                                   type="button"
                                   variant="outline"
                                   size="sm"
+                                  className="max-sm:min-h-[44px]"
                                   onClick={() => setConfirmDeleteId(null)}
                                   disabled={deleteRowApi.loading}
                                 >
@@ -819,6 +843,7 @@ export default function AdminNoticesPage() {
                                   type="button"
                                   variant="destructive"
                                   size="sm"
+                                  className="max-sm:min-h-[44px]"
                                   onClick={() => handleInlineDelete(notice)}
                                   disabled={deleteRowApi.loading}
                                 >
@@ -833,7 +858,7 @@ export default function AdminNoticesPage() {
                                 variant="outline"
                                 size="sm"
                                 onClick={() => setDialogState({ mode: 'edit', item: notice })}
-                                className="min-h-[40px] flex-1"
+                                className="flex-1 max-sm:min-h-[44px]"
                               >
                                 Edit
                               </Button>
@@ -842,7 +867,7 @@ export default function AdminNoticesPage() {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setConfirmDeleteId(notice.id)}
-                                className="min-h-[40px] flex-1 text-fk-danger hover:bg-fk-danger/10 hover:text-fk-danger"
+                                className="flex-1 text-fk-danger hover:bg-fk-danger/10 hover:text-fk-danger max-sm:min-h-[44px]"
                               >
                                 Delete
                               </Button>
@@ -856,7 +881,7 @@ export default function AdminNoticesPage() {
               )}
             </CardContent>
 
-            <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
               <ListPagination
                 page={list.page}
                 totalPages={list.totalPages}

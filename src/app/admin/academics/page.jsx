@@ -6,12 +6,14 @@ import { AcademicsSetupStepper } from '@/components/academics/AcademicsSetupStep
 import { ClassesTab, ClassFormDialog } from '@/components/academics/ClassesTab';
 import { CurriculumTab } from '@/components/academics/CurriculumTab';
 import { SessionFormDialog, SessionsTab } from '@/components/academics/SessionsTab';
-import { SubjectFormDialog, SubjectsTab } from '@/components/academics/SubjectsTab';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { PortalTabs } from '@/components/layout/portal-tabs';
+import { CalendarIcon } from '@/components/ui/icons';
 import { ToastBanner, useToastState } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { usePaginatedList } from '@/lib/auth/use-paginated-list';
@@ -19,7 +21,7 @@ import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
-const VALID_TABS = new Set(['sessions', 'classes', 'subjects', 'curriculum']);
+const VALID_TABS = new Set(['sessions', 'classes', 'curriculum']);
 
 function formatClassLabel(cls) {
   if (!cls?.name) return '';
@@ -122,14 +124,6 @@ function AdminAcademicsContent() {
     }
   );
 
-  const subjects = usePaginatedList(
-    isAuthorized && visitedTabs.subjects ? '/api/v1/subjects' : null,
-    {
-      search: true,
-      pageSize: 25,
-    }
-  );
-
   const activeTeachers = useApiList(
     isAuthorized && visitedTabs.curriculum
       ? '/api/v1/teachers?employmentStatus=ACTIVE&pageSize=100'
@@ -139,7 +133,6 @@ function AdminAcademicsContent() {
   // Dialog and action state
   const [sessionDialog, setSessionDialog] = useState(null);
   const [classDialog, setClassDialog] = useState(null);
-  const [subjectDialog, setSubjectDialog] = useState(null);
   const [activatingId, setActivatingId] = useState('');
 
   // Curriculum scope state (manual selection takes precedence over URL lag; syncs on Back/Forward)
@@ -190,17 +183,6 @@ function AdminAcademicsContent() {
         )}&classId=${encodeURIComponent(effectiveCurriculumClassId)}&pageSize=100`
       : null;
   const curriculumAssignments = useApiList(curriculumAssignmentsUrl);
-
-  const existingSubjectCodes = useMemo(() => {
-    const codes = new Set();
-    for (const sub of allSubjects.data || []) {
-      if (sub?.code) codes.add(sub.code);
-    }
-    for (const sub of subjects.data || []) {
-      if (sub?.code) codes.add(sub.code);
-    }
-    return Array.from(codes);
-  }, [allSubjects.data, subjects.data]);
 
   const selectedClassItem = useMemo(
     () =>
@@ -292,6 +274,25 @@ function AdminAcademicsContent() {
 
   const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
   const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
+  const sessionsCount = allSessions.total || allSessions.data.length;
+  const classesCount = allClasses.total || allClasses.data.length;
+  const academicsTabs = [
+    {
+      key: 'sessions',
+      label: 'Academic Years',
+      count: loadingSummary ? undefined : sessionsCount,
+    },
+    {
+      key: 'classes',
+      label: 'Classes',
+      count: loadingSummary ? undefined : classesCount,
+    },
+    {
+      key: 'curriculum',
+      label: 'Subjects & Teachers',
+      count: visitedTabs.curriculum && !classSubjects.loading ? classSubjects.data.length : undefined,
+    },
+  ];
 
   return (
     <PortalShell
@@ -314,17 +315,33 @@ function AdminAcademicsContent() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <AcademicsSetupStepper
-            activeTab={activeTab}
-            onSelectTab={(nextTab) => navigateToTab(nextTab)}
-            activeSessionName={activeSessionName}
-            classesCount={allClasses.total || allClasses.data.length}
-            subjectsCount={allSubjects.total || allSubjects.data.length}
-            mappedSubjectsCount={visitedTabs.curriculum ? classSubjects.data.length : 0}
-            selectedClassLabel={selectedClassLabel}
-            loadingSummary={loadingSummary}
+        <div className="space-y-5 lg:space-y-6">
+          <PageHeader
+            title="Academics"
+            pill={activeSessionName ? `Active: ${activeSessionName}` : undefined}
+            pillIcon={activeSessionName ? <CalendarIcon className="h-3.5 w-3.5" /> : undefined}
+            description="Configure academic years, classes, subjects, and teacher assignments."
           />
+
+          <PortalTabs
+            tabs={academicsTabs}
+            activeKey={activeTab}
+            onChange={(nextTab) => navigateToTab(nextTab)}
+            ariaLabel="Academics sections"
+            className="lg:hidden"
+          />
+
+          {!loadingSummary && (!activeSessionName || classesCount === 0) ? (
+            <AcademicsSetupStepper
+              activeTab={activeTab}
+              onSelectTab={(nextTab) => navigateToTab(nextTab)}
+              activeSessionName={activeSessionName}
+              classesCount={classesCount}
+              mappedSubjectsCount={visitedTabs.curriculum ? classSubjects.data.length : 0}
+              selectedClassLabel={selectedClassLabel}
+              loadingSummary={loadingSummary}
+            />
+          ) : null}
 
           {toast ? (
             <ToastBanner
@@ -355,15 +372,6 @@ function AdminAcademicsContent() {
               setClassFilters={setClassFilters}
               onOpenDialog={setClassDialog}
               onOpenSubjectsForClass={(classItem) => navigateToTab('curriculum', classItem.id)}
-              onNextStep={() => navigateToTab('subjects')}
-            />
-          ) : null}
-
-          {activeTab === 'subjects' ? (
-            <SubjectsTab
-              subjects={subjects}
-              allSubjects={allSubjects}
-              onOpenDialog={setSubjectDialog}
               onNextStep={() => navigateToTab('curriculum')}
             />
           ) : null}
@@ -383,9 +391,6 @@ function AdminAcademicsContent() {
               curriculumAssignments={curriculumAssignments}
               onSubjectsChanged={() => {
                 allSubjects.reload();
-                if (visitedTabs.subjects) {
-                  subjects.reload();
-                }
               }}
               onGoToStep={(step) => navigateToTab(step)}
               showToast={showToast}
@@ -446,38 +451,6 @@ function AdminAcademicsContent() {
           />
         ) : null}
 
-        {subjectDialog ? (
-          <SubjectFormDialog
-            key={subjectDialog.item?.id || 'new-subject'}
-            mode={subjectDialog.mode}
-            item={subjectDialog.item}
-            existingCodes={existingSubjectCodes}
-            onClose={() => setSubjectDialog(null)}
-            onSaved={(saved, meta) => {
-              if (visitedTabs.subjects) {
-                subjects.reload();
-              }
-              allSubjects.reload();
-              if (visitedTabs.curriculum) {
-                classSubjects.reload();
-              }
-              const label =
-                saved?.code && saved?.name
-                  ? `${saved.code} — ${saved.name}`
-                  : saved?.name || '';
-              showToast({
-                variant: 'success',
-                title:
-                  subjectDialog.mode === 'create' ? 'Subject created' : 'Subject updated',
-                message: label
-                  ? meta?.addAnother
-                    ? `${label} saved. Add another subject below.`
-                    : `${label} saved.`
-                  : undefined,
-              });
-            }}
-          />
-        ) : null}
       </PortalRoleGuard>
     </PortalShell>
   );

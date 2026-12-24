@@ -3,9 +3,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { StatStrip } from '@/components/data-display/stat-strip';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import {
@@ -19,7 +19,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
-import { PlusIcon } from '@/components/ui/icons';
+import { CalendarIcon, PlusIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -618,6 +618,7 @@ function SchoolResultFormDialog({
               type="button"
               variant="outline"
               size="sm"
+              className="max-sm:min-h-[44px]"
               onClick={addSubjectRow}
               disabled={isBusy || form.subjects.length >= MAX_SUBJECTS}
             >
@@ -631,11 +632,11 @@ function SchoolResultFormDialog({
             ))}
           </datalist>
 
-          <div className="space-y-3">
+          <div className="divide-y divide-line border-y border-line">
             {form.subjects.map((row, index) => (
               <div
                 key={row.key}
-                className="space-y-2.5 rounded-xl border border-fk-border bg-fk-canvas/40 p-3"
+                className="space-y-2.5 py-3"
               >
                 <div className="grid gap-2.5 sm:grid-cols-12">
                   <div className="space-y-1 sm:col-span-6">
@@ -650,7 +651,7 @@ function SchoolResultFormDialog({
                       onChange={(e) => updateSubject(index, { subjectName: e.target.value })}
                       placeholder="e.g., Mathematics"
                       disabled={isBusy}
-                      className="h-9"
+                      className="sm:h-9"
                       required
                     />
                   </div>
@@ -668,7 +669,7 @@ function SchoolResultFormDialog({
                       onChange={(e) => updateSubject(index, { marksObtained: e.target.value })}
                       placeholder={row.isAbsent ? 'AB' : '0'}
                       disabled={isBusy || row.isAbsent}
-                      className="h-9 font-mono"
+                      className="font-mono sm:h-9"
                       required={!row.isAbsent}
                     />
                   </div>
@@ -686,20 +687,20 @@ function SchoolResultFormDialog({
                       onChange={(e) => updateSubject(index, { maxMarks: e.target.value })}
                       placeholder="100"
                       disabled={isBusy}
-                      className="h-9 font-mono"
+                      className="font-mono sm:h-9"
                       required
                     />
                   </div>
                 </div>
 
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium text-fk-ink">
+                  <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium text-fk-ink max-sm:min-h-[44px]">
                     <input
                       type="checkbox"
                       checked={row.isAbsent}
                       onChange={(e) => updateSubject(index, { isAbsent: e.target.checked })}
                       disabled={isBusy}
-                      className="h-4 w-4 rounded border-input-border accent-fk-blue"
+                      className="h-4 w-4 rounded border-input-border accent-fk-blue max-sm:h-5 max-sm:w-5"
                     />
                     Absent
                   </label>
@@ -710,7 +711,7 @@ function SchoolResultFormDialog({
                     placeholder="Subject remark (optional)"
                     aria-label={`Remarks for subject ${index + 1}`}
                     disabled={isBusy}
-                    className="h-8 text-xs sm:flex-1"
+                    className="text-xs sm:h-8 sm:flex-1"
                   />
                   <Button
                     type="button"
@@ -719,7 +720,7 @@ function SchoolResultFormDialog({
                     onClick={() => removeSubjectRow(index)}
                     disabled={isBusy || form.subjects.length <= 1}
                     aria-label={`Remove subject ${index + 1}`}
-                    className="h-8 shrink-0 self-end text-fk-danger hover:bg-fk-danger/10 hover:text-fk-danger sm:self-auto"
+                    className="shrink-0 self-end text-fk-danger hover:bg-fk-danger/10 hover:text-fk-danger max-sm:min-h-[44px] sm:h-8 sm:self-auto"
                   >
                     Remove
                   </Button>
@@ -728,11 +729,11 @@ function SchoolResultFormDialog({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-fk-border bg-fk-surface px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-cream/60 px-3.5 py-2.5 text-xs">
             <span className="font-medium text-fk-muted">
               Live preview (final values computed by server on save):
             </span>
-            <div className="flex items-center gap-3 font-mono font-semibold tabular-nums text-fk-ink">
+            <div className="flex items-center gap-3 font-mono font-semibold tabular-nums text-navy">
               <span>
                 Total: {formatMarkValue(preview.totalObtained)} / {formatMarkValue(preview.totalMax)}
               </span>
@@ -975,14 +976,8 @@ export default function AdminSchoolResultsPage() {
     (termFilter ? 1 : 0) +
     (list.searchInput.trim() ? 1 : 0);
 
-  const pageAvgPercentage = useMemo(() => {
-    if (!Array.isArray(items) || items.length === 0) return null;
-    const sum = items.reduce((acc, item) => acc + (Number(item.percentage) || 0), 0);
-    return Math.round((sum / items.length) * 100) / 100;
-  }, [items]);
-
   const activeSessionName = useMemo(
-    () => sessions.find((s) => s.isActive)?.name || '—',
+    () => sessions.find((s) => s.isActive)?.name || '',
     [sessions]
   );
 
@@ -1059,7 +1054,7 @@ export default function AdminSchoolResultsPage() {
         switchingPortal={switchingPortal}
         restrictedMessage="Administrator privileges are required to manage school results."
       >
-        <div className="min-w-0 space-y-3.5 sm:space-y-6 lg:space-y-6">
+        <div className="min-w-0 space-y-5 lg:space-y-6">
           {toast ? (
             <ToastBanner
               variant={toast.variant}
@@ -1069,42 +1064,35 @@ export default function AdminSchoolResultsPage() {
             />
           ) : null}
 
-          <StatStrip
-            items={[
-              { label: 'Total Results', value: list.loading ? '—' : list.total, color: 'ink' },
-              {
-                label: 'Page Avg %',
-                value: pageAvgPercentage === null ? '—' : formatPercentage(pageAvgPercentage),
-                color: 'blue',
-              },
-              { label: 'Active Session', value: activeSessionName, color: 'green' },
-            ]}
+          <PageHeader
+            title="School Results"
+            pill={activeSessionName || undefined}
+            pillIcon={
+              activeSessionName ? <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-gold-text" /> : undefined
+            }
+            description="Record and review external school exam marks alongside coaching performance."
+            actions={
+              <span className="hidden lg:inline-flex">
+                <Button
+                  type="button"
+                  onClick={handleOpenCreate}
+                  className="bg-navy text-white hover:bg-navy-2"
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  <span>Add School Result</span>
+                </Button>
+              </span>
+            }
           />
 
           <Card className="min-w-0">
-            <CardHeader className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-5 lg:py-4">
-              <div className="min-w-0">
-                <CardTitle>School Results</CardTitle>
-                <CardDescription className="text-xs sm:text-sm">
-                  Record and review external school exam marks alongside coaching performance.
-                </CardDescription>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={list.reload}
-                  disabled={list.loading}
-                >
-                  Refresh
-                </Button>
-                <span className="hidden lg:inline-flex">
-                  <Button type="button" size="sm" onClick={handleOpenCreate}>
-                    Add School Result
-                  </Button>
-                </span>
-              </div>
+            <CardHeader>
+              <CardTitle className="text-lg text-navy">Recorded School Results</CardTitle>
+              <CardDescription className="text-xs sm:text-sm">
+                {list.loading
+                  ? 'Loading results…'
+                  : `${list.total} ${list.total === 1 ? 'result' : 'results'}`}
+              </CardDescription>
             </CardHeader>
 
             <ListControls
@@ -1113,7 +1101,7 @@ export default function AdminSchoolResultsPage() {
                   <Select
                     value={sessionFilter}
                     onChange={(e) => setSessionFilter(e.target.value)}
-                    className="h-9 w-full sm:w-44"
+                    className="w-full sm:h-9 sm:w-44"
                     aria-label="Filter by academic session"
                   >
                     <option value="">All Sessions</option>
@@ -1127,7 +1115,7 @@ export default function AdminSchoolResultsPage() {
                   <Select
                     value={classFilter}
                     onChange={(e) => setClassFilter(e.target.value)}
-                    className="h-9 w-full sm:w-44"
+                    className="w-full sm:h-9 sm:w-44"
                     aria-label="Filter by class"
                   >
                     <option value="">All Classes</option>
@@ -1140,7 +1128,7 @@ export default function AdminSchoolResultsPage() {
                   <Select
                     value={termFilter}
                     onChange={(e) => setTermFilter(e.target.value)}
-                    className="h-9 w-full sm:w-40"
+                    className="w-full sm:h-9 sm:w-40"
                     aria-label="Filter by term type"
                   >
                     <option value="">All Terms</option>
@@ -1179,12 +1167,12 @@ export default function AdminSchoolResultsPage() {
                 emptyDescription={
                   activeFilterCount > 0
                     ? 'Try clearing your search or filters.'
-                    : 'Click Add School Result to record a student’s external school examination marks.'
+                    : 'Use Add School Result to record a student’s external school examination marks.'
                 }
               />
             </CardContent>
 
-            <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
               <ListPagination
                 page={list.page}
                 totalPages={list.totalPages}
@@ -1202,7 +1190,7 @@ export default function AdminSchoolResultsPage() {
             type="button"
             onClick={handleOpenCreate}
             aria-label="Add School Result"
-            className="fixed bottom-24 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-fk-surface shadow-lg shadow-fk-blue/40 transition-transform active:scale-95 lg:hidden"
+            className="fixed bottom-24 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-navy text-white shadow-lg shadow-navy/30 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 lg:hidden"
           >
             <PlusIcon className="h-6 w-6" />
           </button>

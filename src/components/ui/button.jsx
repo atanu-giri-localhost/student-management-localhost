@@ -14,7 +14,18 @@ const SIZE_CLASSES = {
   sm: 'h-8 px-3 text-xs',
   md: 'h-10 px-4 text-sm',
   lg: 'h-12 px-6 text-sm',
+  icon: 'h-10 w-10 max-sm:h-11 max-sm:w-11 p-0 shrink-0',
 };
+
+/**
+ * Shared action link class tokens matching the Super Admin dashboard buttons
+ * while guaranteeing >=44px tap targets on narrow mobile screens.
+ */
+export const SECONDARY_ACTION_CLASS =
+  'inline-flex h-10 max-sm:min-h-[44px] items-center gap-1.5 rounded-lg border border-line bg-white px-3.5 text-sm font-medium text-navy transition-colors hover:border-navy hover:bg-cream-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 focus-visible:ring-offset-2';
+
+export const PRIMARY_ACTION_CLASS =
+  'inline-flex h-10 max-sm:min-h-[44px] items-center gap-1.5 rounded-lg bg-navy px-4 text-sm font-medium text-white transition-colors hover:bg-navy-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 focus-visible:ring-offset-2';
 
 /**
  * Shared button class builder so links can be styled as buttons without
@@ -22,7 +33,7 @@ const SIZE_CLASSES = {
  *
  * @param {{
  *   variant?: 'default' | 'cta' | 'secondary' | 'outline' | 'ghost' | 'destructive',
- *   size?: 'sm' | 'md' | 'lg',
+ *   size?: 'sm' | 'md' | 'lg' | 'icon',
  *   className?: string,
  * }} [options]
  * @returns {string}
@@ -43,7 +54,7 @@ export function buttonVariants({ variant = 'default', size = 'md', className } =
  *
  * @param {{
  *   variant?: 'default' | 'cta' | 'secondary' | 'outline' | 'ghost' | 'destructive',
- *   size?: 'sm' | 'md' | 'lg',
+ *   size?: 'sm' | 'md' | 'lg' | 'icon',
  *   className?: string,
  *   type?: 'button' | 'submit' | 'reset',
  *   disabled?: boolean,

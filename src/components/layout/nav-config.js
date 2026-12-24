@@ -9,7 +9,6 @@ const ACADEMICS_NAV_ITEM = {
   children: [
     { label: 'Academic Sessions', href: '/admin/academics?tab=sessions' },
     { label: 'Classes', href: '/admin/academics?tab=classes' },
-    { label: 'Subjects', href: '/admin/academics?tab=subjects' },
     { label: 'Class Subjects & Teachers', href: '/admin/academics?tab=curriculum' },
   ],
 };
@@ -74,7 +73,6 @@ export const ROLE_PORTAL_NAVIGATION = {
     { label: 'Reports', href: '/admin/reports' },
     { label: 'Users & Admins', href: '/admin/users' },
     { label: 'Admission Query', href: '/admin/admission-queries' },
-    { label: 'Settings', href: '/admin/settings' },
   ],
   COACHING_ADMIN: [
     { label: 'Dashboard', href: '/admin/dashboard' },
@@ -89,7 +87,6 @@ export const ROLE_PORTAL_NAVIGATION = {
     { label: 'School Results', href: '/admin/school-results' },
     { label: 'Notices', href: '/admin/notices' },
     { label: 'Reports', href: '/admin/reports' },
-    { label: 'Settings', href: '/admin/settings' },
   ],
   TEACHER: [
     { label: 'Dashboard', href: '/teacher/dashboard' },

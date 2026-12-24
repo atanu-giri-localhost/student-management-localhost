@@ -7,13 +7,16 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { PortalTabs } from '@/components/layout/portal-tabs';
 import { WeeklyMatrix } from '@/components/timetable/weekly-matrix';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
+import { CalendarIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -28,9 +31,9 @@ import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
 const TABS = [
-  { id: 'matrix', label: 'Weekly Matrix & Slots' },
-  { id: 'rooms', label: 'Rooms Catalog' },
-  { id: 'calendar', label: 'Academic Calendar & Holidays' },
+  { key: 'matrix', label: 'Weekly Matrix & Slots' },
+  { key: 'rooms', label: 'Rooms Catalog' },
+  { key: 'calendar', label: 'Academic Calendar' },
 ];
 
 const VALID_TABS = new Set(['matrix', 'rooms', 'calendar']);
@@ -367,46 +370,39 @@ function AdminTimetableContent() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
+        <div className="space-y-5 lg:space-y-6">
+          <PageHeader
+            title="Timetable"
+            pill={activeSession?.name ? `Active: ${activeSession.name}` : undefined}
+            pillIcon={activeSession?.name ? <CalendarIcon className="h-3.5 w-3.5" /> : undefined}
+            description="Manage weekly class schedules, rooms, and academic calendar events."
+          />
+
+          <PortalTabs
+            tabs={TABS}
+            activeKey={activeTab}
+            onChange={(nextTab) => router.push(`/admin/timetable?tab=${nextTab}`)}
+            ariaLabel="Timetable sections"
+            className="lg:hidden"
+          />
+
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <div className="flex flex-wrap gap-2 border-b border-fk-border pb-2 lg:hidden" role="tablist" aria-label="Timetable sections">
-            {TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => router.push(`/admin/timetable?tab=${tab.id}`)}
-                  className={
-                    active
-                      ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white'
-                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas  '
-                  }
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
           {/* TAB 1: WEEKLY MATRIX & SLOTS */}
           {activeTab === 'matrix' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <CardTitle>Weekly Timetable Matrix</CardTitle>
+                  <CardTitle className="font-serif text-lg font-semibold text-navy">Weekly Timetable Matrix</CardTitle>
                   <CardDescription className="text-xs sm:text-sm">
-                    Click any slot card to edit or delete, or click + Add in an empty cell. Class and teacher time conflicts are blocked; room overlaps show a warning.
+                    Select a slot to edit or an empty cell to add. Conflicts are flagged automatically.
                   </CardDescription>
                 </div>
                 <Button
                   size="sm"
-                  className="shrink-0"
+                  className="shrink-0 max-sm:min-h-[44px]"
                   disabled={!effectiveSessionId || classes.data.length === 0 || subjects.data.length === 0 || teachers.data.length === 0}
                   onClick={() =>
                     setSlotDialog({
@@ -421,8 +417,8 @@ function AdminTimetableContent() {
                   + Add Slot
                 </Button>
               </CardHeader>
-              <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
-                <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="tt-session">Academic Session</Label>
                     <Select id="tt-session" value={effectiveSessionId} onChange={(e) => setMatrixSessionId(e.target.value)}>
@@ -513,12 +509,12 @@ function AdminTimetableContent() {
           {/* TAB 2: ROOMS CATALOG */}
           {activeTab === 'rooms' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <CardTitle>Rooms Catalog</CardTitle>
+                  <CardTitle className="font-serif text-lg font-semibold text-navy">Rooms Catalog</CardTitle>
                   <CardDescription className="text-xs sm:text-sm">Classrooms and laboratories available for timetable scheduling.</CardDescription>
                 </div>
-                <Button size="sm" className="shrink-0" onClick={() => setRoomDialog({ mode: 'create' })}>
+                <Button size="sm" className="shrink-0 max-sm:min-h-[44px]" onClick={() => setRoomDialog({ mode: 'create' })}>
                   + Add Room
                 </Button>
               </CardHeader>
@@ -527,7 +523,7 @@ function AdminTimetableContent() {
                   <Select
                     value={roomFilters.isActive}
                     onChange={(e) => setRoomFilters({ isActive: e.target.value })}
-                    className="h-9 w-40"
+                    className="w-full sm:h-9 sm:w-40"
                     aria-label="Filter rooms by active state"
                   >
                     <option value="">All rooms</option>
@@ -554,53 +550,99 @@ function AdminTimetableContent() {
                 ) : rooms.data.length === 0 ? (
                   <div className="p-4"><EmptyState variant="plain" title="No rooms" description="Add classrooms or labs to assign them to timetable slots." /></div>
                 ) : (
-                  <Table variant="plain">
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent ">
-                        <TableHead>Sl No</TableHead>
-                        <TableHead>Code</TableHead>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Capacity</TableHead>
-                        <TableHead>Floor / Building</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {rooms.data.map((r, i) => (
-                        <TableRow key={r.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
-                            {(rooms.page - 1) * rooms.pageSize + i + 1}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs text-fk-muted ">{r.code}</TableCell>
-                          <TableCell className="font-medium text-fk-ink ">{r.name}</TableCell>
-                          <TableCell className="tabular-nums">{r.capacity ?? '—'}</TableCell>
-                          <TableCell>{r.floorOrBuilding || '—'}</TableCell>
-                          <TableCell>
-                            <Badge variant={r.isActive ? 'success' : 'default'}>{r.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <Button variant="outline" size="sm" onClick={() => setRoomDialog({ mode: 'edit', item: r })}>
-                                Edit
-                              </Button>
-                              <Button
-                                variant="destructive"
-                                size="sm"
-                                disabled={deletingRoomId === r.id}
-                                onClick={() => handleDeleteRoom(r)}
-                              >
-                                {deletingRoomId === r.id ? 'Deleting…' : 'Delete'}
-                              </Button>
+                  <>
+                    <div className="hidden lg:block">
+                      <Table variant="plain">
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead className="pl-5">Sl No</TableHead>
+                            <TableHead>Code</TableHead>
+                            <TableHead>Name</TableHead>
+                            <TableHead>Capacity</TableHead>
+                            <TableHead>Floor / Building</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="pr-5 text-right">Actions</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {rooms.data.map((r, i) => (
+                            <TableRow key={r.id}>
+                              <TableCell className="whitespace-nowrap pl-5 text-fk-muted tabular-nums">
+                                {(rooms.page - 1) * rooms.pageSize + i + 1}
+                              </TableCell>
+                              <TableCell className="font-mono text-xs text-fk-muted">{r.code}</TableCell>
+                              <TableCell className="font-medium text-fk-ink">{r.name}</TableCell>
+                              <TableCell className="tabular-nums">{r.capacity ?? '—'}</TableCell>
+                              <TableCell>{r.floorOrBuilding || '—'}</TableCell>
+                              <TableCell>
+                                <Badge variant={r.isActive ? 'success' : 'default'}>{r.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge>
+                              </TableCell>
+                              <TableCell className="pr-5 text-right">
+                                <div className="inline-flex items-center gap-2">
+                                  <Button variant="outline" size="sm" onClick={() => setRoomDialog({ mode: 'edit', item: r })}>
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    variant="destructive"
+                                    size="sm"
+                                    disabled={deletingRoomId === r.id}
+                                    onClick={() => handleDeleteRoom(r)}
+                                  >
+                                    {deletingRoomId === r.id ? 'Deleting…' : 'Delete'}
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+
+                    <div className="space-y-2.5 p-4 lg:hidden">
+                      {rooms.data.map((r) => (
+                        <div
+                          key={r.id}
+                          className="space-y-3 rounded-xl border border-line bg-cream/40 p-3.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-navy">{r.name}</p>
+                              <p className="mt-0.5 font-mono text-xs text-fk-muted">{r.code}</p>
                             </div>
-                          </TableCell>
-                        </TableRow>
+                            <Badge variant={r.isActive ? 'success' : 'default'}>
+                              {r.isActive ? 'ACTIVE' : 'INACTIVE'}
+                            </Badge>
+                          </div>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-fk-muted">
+                            <span className="tabular-nums">Capacity: {r.capacity ?? '—'}</span>
+                            <span>{r.floorOrBuilding || 'Location not set'}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="flex-1 max-sm:min-h-[44px]"
+                              onClick={() => setRoomDialog({ mode: 'edit', item: r })}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              className="flex-1 max-sm:min-h-[44px]"
+                              disabled={deletingRoomId === r.id}
+                              onClick={() => handleDeleteRoom(r)}
+                            >
+                              {deletingRoomId === r.id ? 'Deleting…' : 'Delete'}
+                            </Button>
+                          </div>
+                        </div>
                       ))}
-                    </TableBody>
-                  </Table>
+                    </div>
+                  </>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-4 py-3 lg:px-5">
+              <div className="border-t border-line px-4 py-3 sm:px-5">
                 <ListPagination
                   page={rooms.page}
                   totalPages={rooms.totalPages}
@@ -616,14 +658,14 @@ function AdminTimetableContent() {
           {/* TAB 3: ACADEMIC CALENDAR & HOLIDAYS */}
           {activeTab === 'calendar' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <CardTitle>Academic Calendar &amp; Holidays</CardTitle>
-                  <CardDescription className="text-xs sm:text-sm">Manage working days, holidays, exam days, and special events (OD-06).</CardDescription>
+                  <CardTitle className="font-serif text-lg font-semibold text-navy">Academic Calendar &amp; Holidays</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm">Manage working days, holidays, exam days, and special events.</CardDescription>
                 </div>
                 <Button
                   size="sm"
-                  className="shrink-0"
+                  className="shrink-0 max-sm:min-h-[44px]"
                   disabled={sessions.data.length === 0}
                   onClick={() => setCalendarDialog({ mode: 'create' })}
                 >
@@ -636,7 +678,7 @@ function AdminTimetableContent() {
                     <Select
                       value={calendarFilters.academicSessionId}
                       onChange={(e) => setCalendarFilters((f) => ({ ...f, academicSessionId: e.target.value }))}
-                      className="h-9 w-full sm:w-44"
+                      className="w-full sm:h-9 sm:w-44"
                       aria-label="Filter calendar by academic session"
                     >
                       <option value="">All sessions</option>
@@ -647,7 +689,7 @@ function AdminTimetableContent() {
                     <Select
                       value={calendarFilters.dayType}
                       onChange={(e) => setCalendarFilters((f) => ({ ...f, dayType: e.target.value }))}
-                      className="h-9 w-full sm:w-40"
+                      className="w-full sm:h-9 sm:w-40"
                       aria-label="Filter by day type"
                     >
                       <option value="">All day types</option>
@@ -662,7 +704,7 @@ function AdminTimetableContent() {
                         onChange={(e) => setCalendarFilters((f) => ({ ...f, fromDate: e.target.value }))}
                         placeholder="From date"
                         aria-label="From date"
-                        className="h-9 w-full sm:w-40"
+                        className="w-full sm:h-9 sm:w-40"
                       />
                       <Input
                         type="date"
@@ -670,7 +712,7 @@ function AdminTimetableContent() {
                         onChange={(e) => setCalendarFilters((f) => ({ ...f, toDate: e.target.value }))}
                         placeholder="To date"
                         aria-label="To date"
-                        className="h-9 w-full sm:w-40"
+                        className="w-full sm:h-9 sm:w-40"
                       />
                     </div>
                   </>
@@ -689,63 +731,109 @@ function AdminTimetableContent() {
                 ) : calendar.data.length === 0 ? (
                   <div className="p-4"><EmptyState variant="plain" title="No calendar entries" description="Add holidays, exam days, and special events above." /></div>
                 ) : (
-                  <Table variant="plain">
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent ">
-                        <TableHead>Sl No</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Session</TableHead>
-                        <TableHead>Day Type</TableHead>
-                        <TableHead>Title</TableHead>
-                        <TableHead>Notes</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {calendar.data.map((c, i) => (
-                        <TableRow key={c.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
-                            {(calendar.page - 1) * calendar.pageSize + i + 1}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs text-fk-muted ">{c.calendarDate}</TableCell>
-                          <TableCell className="text-xs text-fk-muted ">
-                            {sessionMap.get(c.academicSessionId) || (c.academicSessionId ? `${c.academicSessionId.slice(0, 8)}…` : '—')}
-                          </TableCell>
-                          <TableCell>
-                            {c.dayType === 'HOLIDAY' || c.dayType === 'EXAM_DAY' ? (
-                              <Badge variant={c.dayType === 'HOLIDAY' ? 'warning' : 'danger'}>
-                                {formatDayType(c.dayType)}
-                              </Badge>
-                            ) : (
-                              <span className="text-xs text-fk-muted ">
-                                {formatDayType(c.dayType)}
-                              </span>
-                            )}
-                          </TableCell>
-                          <TableCell className="font-medium text-fk-ink ">{c.title || '—'}</TableCell>
-                          <TableCell>{c.notes || '—'}</TableCell>
-                          <TableCell className="text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <Button variant="outline" size="sm" onClick={() => setCalendarDialog({ mode: 'edit', item: c })}>
-                                Edit
-                              </Button>
-                              <Button
-                                variant="destructive"
-                                size="sm"
-                                disabled={deletingCalendarId === c.id}
-                                onClick={() => handleDeleteCalendarEntry(c)}
-                              >
-                                {deletingCalendarId === c.id ? 'Deleting…' : 'Delete'}
-                              </Button>
+                  <>
+                    <div className="hidden lg:block">
+                      <Table variant="plain">
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead className="pl-5">Sl No</TableHead>
+                            <TableHead>Date</TableHead>
+                            <TableHead>Session</TableHead>
+                            <TableHead>Day Type</TableHead>
+                            <TableHead>Title</TableHead>
+                            <TableHead>Notes</TableHead>
+                            <TableHead className="pr-5 text-right">Actions</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {calendar.data.map((c, i) => (
+                            <TableRow key={c.id}>
+                              <TableCell className="whitespace-nowrap pl-5 text-fk-muted tabular-nums">
+                                {(calendar.page - 1) * calendar.pageSize + i + 1}
+                              </TableCell>
+                              <TableCell className="font-mono text-xs text-fk-muted">{c.calendarDate}</TableCell>
+                              <TableCell className="text-xs text-fk-muted">
+                                {sessionMap.get(c.academicSessionId) || (c.academicSessionId ? `${c.academicSessionId.slice(0, 8)}…` : '—')}
+                              </TableCell>
+                              <TableCell>
+                                {c.dayType === 'HOLIDAY' || c.dayType === 'EXAM_DAY' ? (
+                                  <Badge variant={c.dayType === 'HOLIDAY' ? 'warning' : 'danger'}>
+                                    {formatDayType(c.dayType)}
+                                  </Badge>
+                                ) : (
+                                  <span className="text-xs text-fk-muted">
+                                    {formatDayType(c.dayType)}
+                                  </span>
+                                )}
+                              </TableCell>
+                              <TableCell className="font-medium text-fk-ink">{c.title || '—'}</TableCell>
+                              <TableCell>{c.notes || '—'}</TableCell>
+                              <TableCell className="pr-5 text-right">
+                                <div className="inline-flex items-center gap-2">
+                                  <Button variant="outline" size="sm" onClick={() => setCalendarDialog({ mode: 'edit', item: c })}>
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    variant="destructive"
+                                    size="sm"
+                                    disabled={deletingCalendarId === c.id}
+                                    onClick={() => handleDeleteCalendarEntry(c)}
+                                  >
+                                    {deletingCalendarId === c.id ? 'Deleting…' : 'Delete'}
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+
+                    <div className="space-y-2.5 p-4 lg:hidden">
+                      {calendar.data.map((c) => (
+                        <div
+                          key={c.id}
+                          className="space-y-3 rounded-xl border border-line bg-cream/40 p-3.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-navy">{c.title || '—'}</p>
+                              <p className="mt-0.5 font-mono text-xs text-fk-muted">
+                                {c.calendarDate}
+                                {sessionMap.get(c.academicSessionId) ? ` · ${sessionMap.get(c.academicSessionId)}` : ''}
+                              </p>
                             </div>
-                          </TableCell>
-                        </TableRow>
+                            <Badge variant={c.dayType === 'HOLIDAY' ? 'warning' : c.dayType === 'EXAM_DAY' ? 'danger' : 'default'}>
+                              {formatDayType(c.dayType)}
+                            </Badge>
+                          </div>
+                          {c.notes ? <p className="text-xs text-fk-ink">{c.notes}</p> : null}
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="flex-1 max-sm:min-h-[44px]"
+                              onClick={() => setCalendarDialog({ mode: 'edit', item: c })}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              className="flex-1 max-sm:min-h-[44px]"
+                              disabled={deletingCalendarId === c.id}
+                              onClick={() => handleDeleteCalendarEntry(c)}
+                            >
+                              {deletingCalendarId === c.id ? 'Deleting…' : 'Delete'}
+                            </Button>
+                          </div>
+                        </div>
                       ))}
-                    </TableBody>
-                  </Table>
+                    </div>
+                  </>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
+              <div className="border-t border-line px-4 py-3 sm:px-5">
                 <ListPagination
                   page={calendar.page}
                   totalPages={calendar.totalPages}

@@ -13,7 +13,7 @@ export function Card({ className, children, ...props }) {
 
 export function CardHeader({ className, children, ...props }) {
   return (
-    <div className={cn('flex flex-col gap-1 px-5 py-4', className)} {...props}>
+    <div className={cn('flex flex-col gap-1 px-4 py-3 sm:px-5 sm:py-4', className)} {...props}>
       {children}
     </div>
   );
@@ -37,7 +37,7 @@ export function CardDescription({ className, children, ...props }) {
 
 export function CardContent({ className, children, ...props }) {
   return (
-    <div className={cn('px-5 py-4', className)} {...props}>
+    <div className={cn('px-4 py-3 sm:px-5 sm:py-4', className)} {...props}>
       {children}
     </div>
   );

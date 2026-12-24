@@ -6,14 +6,16 @@ import { Suspense, useEffect, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { CloseIcon } from '@/components/ui/icons';
+import { ToastBanner } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { useSession } from '@/lib/auth/use-session';
@@ -368,13 +370,15 @@ function AdminNewStudentContent() {
           restrictedMessage="Student management is restricted to institute administrators."
         />
       ) : (
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-3 px-3.5 py-3 sm:px-5 sm:py-4">
-              <div className="min-w-0">
-                <CardTitle>Student Details</CardTitle>
-                <CardDescription>Fields marked <span className="text-fk-danger">*</span> are required.</CardDescription>
-              </div>
+        <div className="w-full space-y-5 lg:space-y-6">
+          <PageHeader
+            title="New Student"
+            description={
+              <>
+                Fields marked <span className="text-fk-danger">*</span> are required.
+              </>
+            }
+            actions={
               <Link
                 href="/admin/students"
                 aria-label="Close and go back"
@@ -382,20 +386,24 @@ function AdminNewStudentContent() {
               >
                 <CloseIcon className="h-4 w-4" />
               </Link>
-            </CardHeader>
-            <CardContent className="px-3.5 py-4 sm:px-5">
+            }
+          />
+
+          <Card>
+            <CardContent>
               <form onSubmit={handleSubmit} className="space-y-6">
                 {validationMsg || submitError ? (
                   <ErrorBanner title="Registration warning" message={validationMsg || submitError} />
                 ) : null}
                 {lastCreated ? (
-                  <div className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green   ">
-                    <span className="font-medium">{lastCreated.name}</span> registered successfully.
-                    {' '}Open the student profile to issue a setup code.
-                  </div>
+                  <ToastBanner
+                    variant="success"
+                    title={`${lastCreated.name} registered`}
+                    message="Open the student profile to issue a setup code."
+                  />
                 ) : null}
                 {createdStudentId ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-fk-blue bg-fk-blue/10 px-3 py-2 text-sm text-fk-blue   ">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-fk-blue/40 bg-fk-blue/5 px-4 py-3 text-sm text-fk-blue">
                     <span>Student saved. Finishing the remaining steps — if a step failed, press “Retry Remaining Steps” below.</span>
                     <Link href={`/admin/students/${createdStudentId}`} className="font-semibold underline">
                       View Created Student →
@@ -404,7 +412,7 @@ function AdminNewStudentContent() {
                 ) : null}
 
                 <section className="space-y-3">
-                  <h3 className="text-sm font-semibold text-fk-ink ">1. Student details</h3>
+                  <h2 className="font-serif text-lg font-semibold text-navy">1. Student details</h2>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="adm" required>Admission Number</Label>
@@ -480,7 +488,7 @@ function AdminNewStudentContent() {
                 <div className="border-t border-fk-border " />
 
                 <section className="space-y-3">
-                  <h3 className="text-sm font-semibold text-fk-ink ">2. Class &amp; roll number</h3>
+                  <h2 className="font-serif text-lg font-semibold text-navy">2. Class &amp; roll number</h2>
                   <p className="text-xs text-fk-muted ">
                     Roll number auto-fills as the next serial in the class. Issue a one-time account setup code from the student profile after registration.
                   </p>
@@ -525,7 +533,7 @@ function AdminNewStudentContent() {
                 <div className="border-t border-fk-border " />
 
                 <section className="space-y-3">
-                  <h3 className="text-sm font-semibold text-fk-ink ">3. Parent / Guardian</h3>
+                  <h2 className="font-serif text-lg font-semibold text-navy">3. Parent / Guardian</h2>
                   <p className="text-xs text-fk-muted ">
                     The parent signs in with this WhatsApp number to view attendance, fees, and results.
                   </p>
@@ -559,11 +567,11 @@ function AdminNewStudentContent() {
                 </section>
 
                 <div className="flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end">
-                  <Link href="/admin/students" className={buttonVariants({ variant: 'outline' })}>Cancel</Link>
-                  <Button type="submit" value="add-another" variant="outline" disabled={submitting}>
+                  <Link href="/admin/students" className={buttonVariants({ variant: 'outline', className: 'max-sm:min-h-[44px]' })}>Cancel</Link>
+                  <Button type="submit" value="add-another" variant="outline" className="max-sm:min-h-[44px]" disabled={submitting}>
                     Save &amp; add another
                   </Button>
-                  <Button type="submit" value="register" disabled={submitting}>
+                  <Button type="submit" value="register" className="max-sm:min-h-[44px]" disabled={submitting}>
                     {submitting ? 'Registering…' : createdStudentId ? 'Retry Remaining Steps' : 'Register Student'}
                   </Button>
                 </div>

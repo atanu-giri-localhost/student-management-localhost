@@ -364,7 +364,6 @@ const APPROVED_ADMIN_NAV_GROUPS = [
     children: [
       { label: 'Academic Sessions', href: '/admin/academics?tab=sessions' },
       { label: 'Classes', href: '/admin/academics?tab=classes' },
-      { label: 'Subjects', href: '/admin/academics?tab=subjects' },
       { label: 'Class Subjects & Teachers', href: '/admin/academics?tab=curriculum' },
     ],
   },

@@ -72,6 +72,16 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-top: 5rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   body {
     background-color: var(--fk-canvas);
     color: var(--fk-text);

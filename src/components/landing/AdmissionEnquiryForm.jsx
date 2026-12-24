@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { ArrowRightIcon, CheckIcon, MessageCircleIcon } from '@/components/ui/icons';
+import { CheckIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -14,6 +14,7 @@ const PROGRAM_OPTIONS = [
   { value: 'COACHING_ONLY', label: 'Coaching Only' },
 ];
 const INDIAN_MOBILE_PATTERN = /^[6-9]\d{9}$/;
+const FIELD_ORDER = ['parentName', 'studentName', 'targetClass', 'programType', 'phone', 'message'];
 
 const EMPTY_FORM = {
   parentName: '',
@@ -55,6 +56,64 @@ function formatRetryAfter(rawValue) {
   return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
 }
 
+function validateField(field, rawValue) {
+  switch (field) {
+    case 'parentName': {
+      const value = String(rawValue ?? '').trim();
+      if (value.length < 2 || value.length > 120) {
+        return 'Enter a parent or guardian name (2–120 characters).';
+      }
+      return undefined;
+    }
+    case 'studentName': {
+      const value = String(rawValue ?? '').trim();
+      if (value.length < 2 || value.length > 120) {
+        return 'Enter the student name (2–120 characters).';
+      }
+      return undefined;
+    }
+    case 'targetClass': {
+      if (!CLASS_OPTIONS.includes(rawValue)) {
+        return 'Select a class from V to X.';
+      }
+      return undefined;
+    }
+    case 'programType': {
+      if (!PROGRAM_OPTIONS.some((option) => option.value === rawValue)) {
+        return 'Select an option.';
+      }
+      return undefined;
+    }
+    case 'phone': {
+      const value = String(rawValue ?? '').trim();
+      if (!INDIAN_MOBILE_PATTERN.test(value)) {
+        return 'Enter a valid 10-digit Indian mobile number.';
+      }
+      return undefined;
+    }
+    case 'message': {
+      const value = String(rawValue ?? '').trim();
+      if (value.length > 1000) {
+        return 'Message must be 1000 characters or fewer.';
+      }
+      return undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+function validateFormValues(values) {
+  const nextErrors = {};
+  for (const field of FIELD_ORDER) {
+    const errorMessage = validateField(field, values[field]);
+    if (errorMessage) {
+      nextErrors[field] = errorMessage;
+    }
+  }
+  return nextErrors;
+}
+
 function FieldError({ id, message }) {
   if (!message) return null;
   return (
@@ -69,44 +128,43 @@ function FieldError({ id, message }) {
  */
 export function AdmissionEnquiryForm() {
   const [form, setForm] = useState(EMPTY_FORM);
+  const [touched, setTouched] = useState({});
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedReceipt, setSubmittedReceipt] = useState(null);
+  const fieldRefs = useRef({});
+
+  function focusFirstInvalidField(errors) {
+    const firstField = FIELD_ORDER.find((field) => Boolean(errors[field]));
+    if (firstField) {
+      fieldRefs.current[firstField]?.focus();
+    }
+  }
 
   function updateField(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (formError) setFormError('');
-    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+    if (fieldErrors[field]) {
+      const nextError = validateField(field, value);
+      if (!nextError) {
+        setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
+      }
+    }
   }
 
-  function validateClient() {
-    const nextErrors = {};
-    const parentName = form.parentName.trim();
-    const studentName = form.studentName.trim();
-    const phone = form.phone.trim();
-    const message = form.message.trim();
-
-    if (parentName.length < 2 || parentName.length > 120) {
-      nextErrors.parentName = 'Enter a parent or guardian name (2–120 characters).';
+  function handleBlur(field) {
+    const currentValue = form[field];
+    const hasValue = String(currentValue ?? '').trim().length > 0;
+    if (!hasValue && !fieldErrors[field] && !touched[field]) {
+      return;
     }
-    if (studentName.length < 2 || studentName.length > 120) {
-      nextErrors.studentName = 'Enter the student name (2–120 characters).';
-    }
-    if (!CLASS_OPTIONS.includes(form.targetClass)) {
-      nextErrors.targetClass = 'Select a class from V to X.';
-    }
-    if (!PROGRAM_OPTIONS.some((option) => option.value === form.programType)) {
-      nextErrors.programType = 'Select an option.';
-    }
-    if (!INDIAN_MOBILE_PATTERN.test(phone)) {
-      nextErrors.phone = 'Enter a valid 10-digit Indian mobile number.';
-    }
-    if (message.length > 1000) {
-      nextErrors.message = 'Message must be 1000 characters or fewer.';
-    }
-
-    return nextErrors;
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+    const errorMessage = validateField(field, currentValue);
+    setFieldErrors((prev) => {
+      if (prev[field] === errorMessage) return prev;
+      return { ...prev, [field]: errorMessage };
+    });
   }
 
   async function handleSubmit(event) {
@@ -114,9 +172,15 @@ export function AdmissionEnquiryForm() {
     if (submitting) return;
 
     setFormError('');
-    const clientErrors = validateClient();
+    const clientErrors = validateFormValues(form);
     if (Object.keys(clientErrors).length > 0) {
+      const allTouched = {};
+      for (const field of FIELD_ORDER) {
+        allTouched[field] = true;
+      }
+      setTouched(allTouched);
       setFieldErrors(clientErrors);
+      focusFirstInvalidField(clientErrors);
       return;
     }
 
@@ -154,6 +218,7 @@ export function AdmissionEnquiryForm() {
       if (response.status === 201 && response.ok && body?.data) {
         setSubmittedReceipt(body.data);
         setForm(EMPTY_FORM);
+        setTouched({});
         return;
       }
 
@@ -169,6 +234,9 @@ export function AdmissionEnquiryForm() {
         }
       }
       setFieldErrors(nextFieldErrors);
+      if (Object.keys(nextFieldErrors).length > 0) {
+        focusFirstInvalidField(nextFieldErrors);
+      }
 
       if (response.status === 429 || code === 'RATE_LIMITED') {
         const retryHeader = response.headers.get('Retry-After');
@@ -193,6 +261,7 @@ export function AdmissionEnquiryForm() {
   function handleResetForNewEnquiry() {
     setSubmittedReceipt(null);
     setForm(EMPTY_FORM);
+    setTouched({});
     setFieldErrors({});
     setFormError('');
   }
@@ -201,53 +270,29 @@ export function AdmissionEnquiryForm() {
     <section
       id="admission"
       aria-labelledby="admission-heading"
-      className="relative scroll-mt-16 border-t border-line bg-cream-2 pb-12 pt-14 sm:pb-16 sm:pt-16 lg:pb-14 lg:pt-[70px]"
+      className="scroll-mt-20 border-t border-line bg-cream-2 py-12 sm:py-16 lg:py-20"
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex -translate-y-1/2 items-center justify-center px-4">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-gradient-to-r from-transparent via-gold to-transparent"
-        />
-        <a
-          href="#admission"
-          className="pointer-events-auto relative inline-flex min-h-[42px] items-center gap-2.5 whitespace-nowrap rounded-full border border-gold-dk bg-gradient-to-b from-gold-2 to-gold py-1.5 pl-4 pr-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-navy shadow-card transition-all duration-150 hover:-translate-y-0.5 hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 sm:pl-5 sm:pr-2 sm:text-[13px] sm:tracking-[0.08em]"
-        >
-          <span>Admissions Open Now</span>
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-navy shadow-sm">
-            <ArrowRightIcon className="h-3.5 w-3.5" />
-          </span>
-        </a>
-      </div>
-
-      <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 sm:px-6 lg:grid-cols-[1fr_1.2fr] lg:items-start lg:gap-10">
-        <div id="contact" className="min-w-0 scroll-mt-20">
-          <div className="flex items-center gap-2.5">
-            <span aria-hidden="true" className="h-0.5 w-7 shrink-0 rounded-full bg-gold" />
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-gold-text sm:text-sm sm:tracking-[0.18em]">
-              Admissions
-            </p>
-          </div>
+      <div className="mx-auto w-full max-w-2xl px-3 sm:px-6">
+        <div className="text-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-gold-text">
+            Admissions Open · Classes V–X
+          </p>
           <h2
             id="admission-heading"
-            className="mt-3 font-serif text-3xl font-bold leading-tight text-navy sm:text-4xl"
+            className="mt-2 text-balance font-serif text-[clamp(1.75rem,1.25rem+1.6vw,2.25rem)] font-bold leading-tight text-navy"
           >
             Admission Enquiry
           </h2>
           <div
             aria-hidden="true"
-            className="mt-3.5 h-1 w-14 rounded-full bg-gradient-to-r from-gold to-gold-2"
+            className="mx-auto mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-gold to-gold-2"
           />
-          <p className="mt-4 max-w-md text-sm leading-6 text-fk-muted sm:text-base sm:leading-7">
-            Classes V–X · Coaching &amp; mess facility for boys. Fill the form and our office
-            will contact you.
-          </p>
-          <p className="mt-5 inline-flex max-w-md items-start gap-2.5 rounded-xl border border-line bg-cream/80 px-3.5 py-2.5 text-sm text-fk-muted">
-            <MessageCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-gold-dk" />
-            <span>Need help? Contact the institute office.</span>
+          <p className="mx-auto mt-3 max-w-md text-pretty text-sm leading-6 text-fk-muted sm:text-base">
+            Fill in the details below and our office will contact you shortly.
           </p>
         </div>
 
-        <div className="min-w-0 rounded-[16px] border border-fk-border bg-fk-surface p-4 shadow-card sm:p-6">
+        <div className="mt-7 rounded-[16px] border border-fk-border bg-fk-surface p-4 shadow-card sm:mt-8 sm:p-7">
           {submittedReceipt ? (
             <div
               role="status"
@@ -279,7 +324,12 @@ export function AdmissionEnquiryForm() {
               </Button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} noValidate className="grid gap-3.5 sm:grid-cols-2">
+            <form
+              aria-labelledby="admission-heading"
+              onSubmit={handleSubmit}
+              noValidate
+              className="grid gap-4 sm:grid-cols-2"
+            >
               {formError ? (
                 <div
                   role="alert"
@@ -294,18 +344,23 @@ export function AdmissionEnquiryForm() {
                   Parent / Guardian Name
                 </Label>
                 <Input
+                  ref={(node) => {
+                    fieldRefs.current.parentName = node;
+                  }}
                   id="enq-parent-name"
                   name="parentName"
                   type="text"
                   autoComplete="name"
+                  enterKeyHint="next"
                   required
                   maxLength={120}
                   value={form.parentName}
                   onChange={(event) => updateField('parentName', event.target.value)}
+                  onBlur={() => handleBlur('parentName')}
                   hasError={Boolean(fieldErrors.parentName)}
                   aria-describedby={fieldErrors.parentName ? 'enq-parent-name-error' : undefined}
                   placeholder="Enter parent or guardian name"
-                  className="h-11 sm:h-10"
+                  className="max-sm:h-11 max-sm:text-base"
                 />
                 <FieldError id="enq-parent-name-error" message={fieldErrors.parentName} />
               </div>
@@ -315,17 +370,22 @@ export function AdmissionEnquiryForm() {
                   Student Name
                 </Label>
                 <Input
+                  ref={(node) => {
+                    fieldRefs.current.studentName = node;
+                  }}
                   id="enq-student-name"
                   name="studentName"
                   type="text"
+                  enterKeyHint="next"
                   required
                   maxLength={120}
                   value={form.studentName}
                   onChange={(event) => updateField('studentName', event.target.value)}
+                  onBlur={() => handleBlur('studentName')}
                   hasError={Boolean(fieldErrors.studentName)}
                   aria-describedby={fieldErrors.studentName ? 'enq-student-name-error' : undefined}
                   placeholder="Enter student name"
-                  className="h-11 sm:h-10"
+                  className="max-sm:h-11 max-sm:text-base"
                 />
                 <FieldError id="enq-student-name-error" message={fieldErrors.studentName} />
               </div>
@@ -335,14 +395,19 @@ export function AdmissionEnquiryForm() {
                   Class
                 </Label>
                 <Select
+                  ref={(node) => {
+                    fieldRefs.current.targetClass = node;
+                  }}
                   id="enq-target-class"
                   name="targetClass"
+                  enterKeyHint="next"
                   required
                   value={form.targetClass}
                   onChange={(event) => updateField('targetClass', event.target.value)}
+                  onBlur={() => handleBlur('targetClass')}
                   hasError={Boolean(fieldErrors.targetClass)}
                   aria-describedby={fieldErrors.targetClass ? 'enq-target-class-error' : undefined}
-                  className="h-11 sm:h-10"
+                  className="max-sm:h-11 max-sm:text-base"
                 >
                   <option value="">Select class…</option>
                   {CLASS_OPTIONS.map((classLabel) => (
@@ -356,17 +421,22 @@ export function AdmissionEnquiryForm() {
 
               <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="enq-program-type" required>
-                  Required
+                  Program
                 </Label>
                 <Select
+                  ref={(node) => {
+                    fieldRefs.current.programType = node;
+                  }}
                   id="enq-program-type"
                   name="programType"
+                  enterKeyHint="next"
                   required
                   value={form.programType}
                   onChange={(event) => updateField('programType', event.target.value)}
+                  onBlur={() => handleBlur('programType')}
                   hasError={Boolean(fieldErrors.programType)}
                   aria-describedby={fieldErrors.programType ? 'enq-program-type-error' : undefined}
-                  className="h-11 sm:h-10"
+                  className="max-sm:h-11 max-sm:text-base"
                 >
                   {PROGRAM_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -382,19 +452,27 @@ export function AdmissionEnquiryForm() {
                   Mobile Number
                 </Label>
                 <Input
+                  ref={(node) => {
+                    fieldRefs.current.phone = node;
+                  }}
                   id="enq-phone"
                   name="phone"
                   type="tel"
                   inputMode="numeric"
                   autoComplete="tel"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="next"
                   required
                   maxLength={10}
                   value={form.phone}
                   onChange={(event) => updateField('phone', sanitizeMobileDigits(event.target.value))}
+                  onBlur={() => handleBlur('phone')}
                   hasError={Boolean(fieldErrors.phone)}
                   aria-describedby={fieldErrors.phone ? 'enq-phone-error' : undefined}
                   placeholder="10-digit mobile number"
-                  className="h-11 tabular-nums sm:h-10"
+                  className="tabular-nums max-sm:h-11 max-sm:text-base"
                 />
                 <FieldError id="enq-phone-error" message={fieldErrors.phone} />
               </div>
@@ -402,15 +480,20 @@ export function AdmissionEnquiryForm() {
               <div className="min-w-0 space-y-1.5 sm:col-span-2">
                 <Label htmlFor="enq-message">Message (optional)</Label>
                 <Textarea
+                  ref={(node) => {
+                    fieldRefs.current.message = node;
+                  }}
                   id="enq-message"
                   name="message"
                   rows={3}
                   maxLength={1000}
                   value={form.message}
                   onChange={(event) => updateField('message', event.target.value)}
+                  onBlur={() => handleBlur('message')}
                   hasError={Boolean(fieldErrors.message)}
                   aria-describedby={fieldErrors.message ? 'enq-message-error' : undefined}
                   placeholder="Questions about classes, timings, or admission…"
+                  className="max-sm:text-base"
                 />
                 <FieldError id="enq-message-error" message={fieldErrors.message} />
               </div>
@@ -434,7 +517,7 @@ export function AdmissionEnquiryForm() {
                   type="submit"
                   variant="cta"
                   disabled={submitting}
-                  className="min-h-[44px] w-full text-sm font-semibold"
+                  className="min-h-[48px] w-full text-sm font-semibold sm:min-h-[44px]"
                 >
                   {submitting ? 'Submitting...' : 'Send Admission Enquiry'}
                 </Button>

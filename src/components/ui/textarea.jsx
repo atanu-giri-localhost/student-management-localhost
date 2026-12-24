@@ -15,7 +15,7 @@ export function Textarea({ className, hasError = false, rows = 3, ...props }) {
       rows={rows}
       aria-invalid={hasError ? 'true' : undefined}
       className={cn(
-        'w-full resize-y rounded-lg border bg-input-bg px-3 py-2 text-sm text-fk-ink placeholder:text-fk-muted transition-colors',
+        'w-full resize-y rounded-lg border bg-input-bg px-3 py-2 text-sm text-fk-ink placeholder:text-fk-muted transition-colors max-sm:text-base',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold',
         'disabled:cursor-not-allowed disabled:opacity-60',
         hasError ? 'border-fk-danger' : 'border-input-border',

@@ -4,12 +4,18 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
+import { StatCard } from '@/components/data-display/stat-card';
 import { formatEnumLabel } from '@/components/finance/finance-helpers';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { LatestNoticesCard } from '@/components/notices/latest-notices-card';
-import { Button } from '@/components/ui/button';
+import {
+  Button,
+  PRIMARY_ACTION_CLASS,
+  SECONDARY_ACTION_CLASS,
+} from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
   ArrowRightIcon,
@@ -51,12 +57,6 @@ const ATTENDANCE_ITEMS = [
   { key: 'LEAVE', label: 'Leave', barClass: 'bg-navy', dotClass: 'bg-navy' },
   { key: 'ABSENT', label: 'Absent', barClass: 'bg-fk-danger', dotClass: 'bg-fk-danger' },
 ];
-
-const SECONDARY_ACTION_CLASS =
-  'inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-white px-3.5 text-sm font-medium text-navy transition-colors hover:border-navy hover:bg-cream-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 focus-visible:ring-offset-2';
-
-const PRIMARY_ACTION_CLASS =
-  'inline-flex h-10 items-center gap-1.5 rounded-lg bg-navy px-4 text-sm font-medium text-white transition-colors hover:bg-navy-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 focus-visible:ring-offset-2';
 
 function formatMonthLabel(monthKey, style = 'short') {
   const match = typeof monthKey === 'string' ? MONTH_KEY_PATTERN.exec(monthKey.trim()) : null;
@@ -104,36 +104,6 @@ function countLabel(value, singular, plural) {
 
 function getOtherStrengthCount(row) {
   return Number(row?.INACTIVE ?? 0) + Number(row?.ALUMNI ?? 0) + Number(row?.LEFT ?? 0);
-}
-
-function KpiCard({ label, value, sub, valueTone = 'navy', loading = false }) {
-  const valueToneClass =
-    valueTone === 'green'
-      ? 'text-fk-green'
-      : valueTone === 'danger'
-        ? 'text-fk-danger'
-        : 'text-navy';
-
-  return (
-    <Card className="p-4 sm:p-5">
-      <p className="text-xs font-medium uppercase tracking-wide text-fk-muted">{label}</p>
-      {loading ? (
-        <div role="status" aria-label={`Loading ${label}`} className="mt-2.5 space-y-2">
-          <div className="h-8 w-24 animate-pulse rounded-md bg-cream-2" />
-          <div className="h-3.5 w-28 animate-pulse rounded bg-cream-2" />
-        </div>
-      ) : (
-        <>
-          <p
-            className={`mt-2 break-words font-serif text-2xl font-bold leading-tight tabular-nums sm:text-3xl ${valueToneClass}`}
-          >
-            {value}
-          </p>
-          <p className="mt-1.5 text-xs text-fk-muted">{sub}</p>
-        </>
-      )}
-    </Card>
-  );
 }
 
 function FeeCollectionCard({ finance, collection }) {
@@ -579,24 +549,22 @@ export default function AdminDashboardPage() {
         switchingPortal={switchingPortal}
       >
         <div className="space-y-5 lg:space-y-6">
-          <div className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
-            <div className="min-w-0 space-y-2">
-              <h1 className="font-serif text-2xl font-bold text-navy">
-                {isSuperAdmin ? 'Super Admin Dashboard' : 'Admin Dashboard'}
-              </h1>
-              {overview ? (
-                <p className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-cream-2 px-3 py-1 text-xs font-medium text-navy">
-                  <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-gold-text" />
-                  <span className="truncate">{sessionRangeLabel}</span>
-                </p>
-              ) : overviewLoading ? (
-                <div className="h-6 w-52 animate-pulse rounded-full bg-cream-2" />
-              ) : null}
-            </div>
-            <Button variant="outline" size="sm" onClick={retryAll} className="h-9 shrink-0">
-              Refresh
-            </Button>
-          </div>
+          <PageHeader
+            title={isSuperAdmin ? 'Super Admin Dashboard' : 'Admin Dashboard'}
+            pill={
+              overview
+                ? sessionRangeLabel
+                : overviewLoading
+                  ? <span aria-hidden="true" className="inline-block h-3.5 w-44 animate-pulse rounded bg-cream" />
+                  : undefined
+            }
+            pillIcon={overview ? <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-gold-text" /> : undefined}
+            actions={
+              <Button variant="outline" size="sm" onClick={retryAll} className="h-9 shrink-0">
+                Refresh
+              </Button>
+            }
+          />
 
           <nav aria-label="Quick actions" className="flex flex-wrap gap-2">
             <Link href="/admin/students/new" className={PRIMARY_ACTION_CLASS}>
@@ -640,7 +608,7 @@ export default function AdminDashboardPage() {
             aria-label="Key totals"
             className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"
           >
-            <KpiCard
+            <StatCard
               label="Active Students"
               loading={activeStudents.loading}
               value={activeStudents.errorMsg ? '—' : activeStudents.total}
@@ -650,28 +618,28 @@ export default function AdminDashboardPage() {
                   : 'Currently enrolled'
               }
             />
-            <KpiCard
+            <StatCard
               label="Fees Collected"
               loading={overviewLoading}
               value={finance ? formatINR(finance.collectedPaise) : '—'}
-              valueTone={finance ? 'green' : 'navy'}
+              tone={finance ? 'green' : 'navy'}
               sub={
                 finance
                   ? countLabel(finance.postedPaymentCount ?? 0, 'posted payment', 'posted payments')
                   : 'Posted payments'
               }
             />
-            <KpiCard
+            <StatCard
               label="Fees Outstanding"
               loading={overviewLoading}
               value={finance ? formatINR(finance.outstandingPaise) : '—'}
               sub={finance ? `of ${formatINR(finance.netBilledPaise)} billed` : 'Balance due'}
             />
-            <KpiCard
+            <StatCard
               label="Overdue Invoices"
               loading={overviewLoading}
               value={finance ? overdueCount : '—'}
-              valueTone={finance && overdueCount > 0 ? 'danger' : 'navy'}
+              tone={finance && overdueCount > 0 ? 'danger' : 'navy'}
               sub={
                 collection?.throughDate
                   ? `as of ${formatDisplayDate(collection.throughDate)}`
@@ -728,7 +696,6 @@ export default function AdminDashboardPage() {
               { label: 'Timetable', href: '/admin/timetable' },
               { label: 'Examinations', href: '/admin/examinations' },
               { label: 'Reports', href: '/admin/reports' },
-              ...(isSuperAdmin ? [{ label: 'Settings', href: '/admin/settings' }] : []),
             ].map((item) => (
               <Link
                 key={item.href}

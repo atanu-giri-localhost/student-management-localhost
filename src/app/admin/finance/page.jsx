@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -28,11 +28,13 @@ import { PaymentModal } from '@/components/finance/payment-modal';
 import { ReceiptView } from '@/components/finance/receipt-view';
 import { TeacherPaymentsPanel } from '@/components/finance/teacher-payments-panel';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { PortalTabs } from '@/components/layout/portal-tabs';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { PlusIcon } from '@/components/ui/icons';
+import { CalendarIcon, PlusIcon } from '@/components/ui/icons';
 import { Label } from '@/components/ui/label';
 import { ToastBanner, useToastState } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
@@ -53,9 +55,14 @@ const EMPTY_INVOICE_FILTERS = {
   billingYear: '',
 };
 
-const STUDENT_FEES_VIEWS = [
-  { id: 'bills', tab: 'invoices', label: 'Monthly Bills' },
-  { id: 'adjustments', tab: 'adjustments', label: 'Discounts & Fines' },
+const FINANCE_PORTAL_TABS = FINANCE_TABS.map((tab) => ({
+  key: tab.id,
+  label: tab.label,
+}));
+
+const STUDENT_FEES_PORTAL_TABS = [
+  { key: 'bills', tab: 'invoices', label: 'Monthly Bills' },
+  { key: 'adjustments', tab: 'adjustments', label: 'Discounts & Fines' },
 ];
 
 export default function AdminFinancePage() {
@@ -86,9 +93,6 @@ function AdminFinanceContent() {
   } = useSession({ portalKey: 'admin' });
   const isAuthorized = hasAnyRole(sessionData, ['SUPER_ADMIN', 'COACHING_ADMIN']);
   const { toast, showToast, clearToast } = useToastState();
-
-  const mobileTabRefs = useRef({});
-  const studentViewRefs = useRef({});
 
   const rawTab = searchParams?.get('tab');
   const { activeTab, studentFeesView } = resolveFinanceTab(rawTab);
@@ -426,20 +430,6 @@ function AdminFinanceContent() {
     }
   }
 
-  function handleRovingKeyDown(event, items, currentId, refsMap, onSelect) {
-    const currentIndex = items.findIndex((item) => item.id === currentId);
-    let nextIndex = -1;
-    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % items.length;
-    else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + items.length) % items.length;
-    else if (event.key === 'Home') nextIndex = 0;
-    else if (event.key === 'End') nextIndex = items.length - 1;
-    if (nextIndex === -1) return;
-    event.preventDefault();
-    const nextItem = items[nextIndex];
-    onSelect(nextItem);
-    refsMap.current[nextItem.id]?.focus();
-  }
-
   if (sessionLoading) {
     return (
       <PageContainer size="wide" padding="default">
@@ -558,7 +548,7 @@ function AdminFinanceContent() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6">
+        <div className="space-y-5 lg:space-y-6">
           {toast ? (
             <ToastBanner
               variant={toast.variant}
@@ -568,125 +558,74 @@ function AdminFinanceContent() {
             />
           ) : null}
 
-          <div
-            role="tablist"
-            aria-label="Finance sections"
-            className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-fk-border bg-fk-surface p-1.5 lg:hidden"
-          >
-            {FINANCE_TABS.map((tab) => {
-              const isSelected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  id={`finance-tab-${tab.id}`}
-                  ref={(el) => {
-                    mobileTabRefs.current[tab.id] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  aria-controls={`finance-panel-${tab.id}`}
-                  tabIndex={isSelected ? 0 : -1}
-                  onClick={() => {
-                    markVisited(tab.id === 'invoices' ? 'bills' : tab.id);
-                    router.push(`/admin/finance?tab=${tab.id}`);
-                  }}
-                  onKeyDown={(e) =>
-                    handleRovingKeyDown(e, FINANCE_TABS, activeTab, mobileTabRefs, (next) => {
-                      markVisited(next.id === 'invoices' ? 'bills' : next.id);
-                      router.push(`/admin/finance?tab=${next.id}`);
-                    })
-                  }
-                  className={
-                    isSelected
-                      ? 'shrink-0 whitespace-nowrap rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60'
-                      : 'shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium text-fk-ink transition-colors hover:bg-fk-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60'
-                  }
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+          <PageHeader
+            title="Finance & Mess Fees"
+            pill={activeSession?.name}
+            pillIcon={
+              activeSession?.name ? (
+                <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-gold-text" />
+              ) : undefined
+            }
+            description="Manage student monthly bills, fee collections, concessions, fee rates, and teacher payouts."
+            actions={
+              isAuthorized && activeTab !== 'teachers' ? (
+                <div className="hidden items-center gap-2 lg:flex">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setGenerateInitialContext(null);
+                      setGenerateOpen(true);
+                    }}
+                    className="border-line bg-white text-navy hover:border-navy hover:bg-cream-2"
+                  >
+                    Make Monthly Bills
+                  </Button>
+                  <Button
+                    onClick={() => setPaymentModalCtx({})}
+                    className="bg-navy text-white hover:bg-navy-2"
+                  >
+                    <PlusIcon className="h-4 w-4" />
+                    <span>Collect Fee</span>
+                  </Button>
+                </div>
+              ) : null
+            }
+          />
 
-          {isAuthorized && activeTab !== 'teachers' ? (
-            <div className="hidden items-center justify-end gap-2 lg:flex">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setGenerateInitialContext(null);
-                  setGenerateOpen(true);
-                }}
-              >
-                Make Monthly Bills
-              </Button>
-              <Button variant="cta" size="sm" onClick={() => setPaymentModalCtx({})}>
-                Collect Fee
-              </Button>
-            </div>
-          ) : null}
+          <PortalTabs
+            tabs={FINANCE_PORTAL_TABS}
+            activeKey={activeTab}
+            onChange={(tabKey) => {
+              markVisited(tabKey === 'invoices' ? 'bills' : tabKey);
+              router.push(`/admin/finance?tab=${tabKey}`);
+            }}
+            ariaLabel="Finance sections"
+            className="lg:hidden"
+          />
 
           <div
             id={`finance-panel-${activeTab}`}
             role="tabpanel"
-            aria-labelledby={`finance-tab-${activeTab}`}
           >
             {activeTab === 'teachers' ? (
               <TeacherPaymentsPanel isSuperAdmin={isSuperAdmin} sessions={sessions.data} />
             ) : activeTab === 'invoices' ? (
-              <div className="space-y-3.5 sm:space-y-5">
-                <div
-                  role="tablist"
-                  aria-label="Student Fees views"
-                  className="inline-flex w-full items-center gap-1 rounded-xl border border-fk-border bg-fk-surface p-1 sm:w-auto"
-                >
-                  {STUDENT_FEES_VIEWS.map((view) => {
-                    const isSelected = studentFeesView === view.id;
-                    return (
-                      <button
-                        key={view.id}
-                        id={`student-fees-view-${view.id}`}
-                        ref={(el) => {
-                          studentViewRefs.current[view.id] = el;
-                        }}
-                        type="button"
-                        role="tab"
-                        aria-selected={isSelected}
-                        aria-controls={`student-fees-panel-${view.id}`}
-                        tabIndex={isSelected ? 0 : -1}
-                        onClick={() => {
-                          markVisited(view.id);
-                          router.push(`/admin/finance?tab=${view.tab}`);
-                        }}
-                        onKeyDown={(e) =>
-                          handleRovingKeyDown(
-                            e,
-                            STUDENT_FEES_VIEWS,
-                            studentFeesView,
-                            studentViewRefs,
-                            (next) => {
-                              markVisited(next.id);
-                              router.push(`/admin/finance?tab=${next.tab}`);
-                            }
-                          )
-                        }
-                        className={
-                          isSelected
-                            ? 'flex-1 whitespace-nowrap rounded-lg bg-fk-blue px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60 sm:flex-none sm:text-sm'
-                            : 'flex-1 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium text-fk-ink transition-colors hover:bg-fk-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60 sm:flex-none sm:text-sm'
-                        }
-                      >
-                        {view.label}
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="space-y-5 lg:space-y-6">
+                <PortalTabs
+                  tabs={STUDENT_FEES_PORTAL_TABS}
+                  activeKey={studentFeesView}
+                  onChange={(viewKey) => {
+                    const nextView = STUDENT_FEES_PORTAL_TABS.find((v) => v.key === viewKey);
+                    if (!nextView) return;
+                    markVisited(nextView.key);
+                    router.push(`/admin/finance?tab=${nextView.tab}`);
+                  }}
+                  ariaLabel="Student Fees views"
+                />
 
                 <div
                   id={`student-fees-panel-${studentFeesView}`}
                   role="tabpanel"
-                  aria-labelledby={`student-fees-view-${studentFeesView}`}
                 >
                   {studentFeesView === 'adjustments' ? (
                     <AdjustmentsTab
@@ -714,7 +653,6 @@ function AdminFinanceContent() {
                       studentMap={studentMap}
                       classMap={classMap}
                       todayIso={todayIso}
-                      onOpenGenerate={() => setGenerateOpen(true)}
                       onSelectInvoice={setDetailInvoiceId}
                       onPayInvoice={setPaymentModalCtx}
                     />
@@ -792,7 +730,7 @@ function AdminFinanceContent() {
             type="button"
             onClick={mobileFabConfig.onClick}
             aria-label={mobileFabConfig.label}
-            className="fixed bottom-24 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-fk-blue text-white shadow-lg shadow-fk-blue/25 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-gold/60 lg:hidden"
+            className="fixed bottom-24 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-navy text-white shadow-lg shadow-navy/30 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 lg:hidden"
           >
             <PlusIcon className="h-6 w-6" />
           </button>

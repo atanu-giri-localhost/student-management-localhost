@@ -5,11 +5,12 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { ToastBanner } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/http/api-client';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -194,38 +195,42 @@ export function EntityFilesPanel({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Photos &amp; Documents</CardTitle>
+      <CardHeader className="pb-3">
+        <h2 className="font-serif text-lg font-semibold text-navy">Photos &amp; Documents</h2>
         <CardDescription>
           Private storage attachments (JPEG, PNG, WebP, or PDF up to 5 MB).
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
+      <CardContent className="space-y-5 pt-0">
         {actionError ? <ErrorBanner title="File action failed" message={actionError} /> : null}
         {actionSuccess ? (
-          <p role="status" className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green   ">
-            {actionSuccess}
-          </p>
+          <ToastBanner
+            variant="success"
+            title={actionSuccess}
+            onDismiss={() => setActionSuccess('')}
+          />
         ) : null}
 
         {supportsPhoto ? (
-          <div className="flex flex-col gap-4 rounded-xl border border-fk-border bg-fk-canvas/70 p-4 sm:flex-row sm:items-center  ">
+          <div className="flex flex-col gap-4 rounded-xl border border-line bg-cream/40 px-3.5 py-3 sm:flex-row sm:items-center">
             {effectivePhotoId && !brokenPreviewIds[effectivePhotoId] ? (
               <img
                 src={`/api/v1/files/${effectivePhotoId}`}
                 alt={`${ownerEntityType.toLowerCase()} profile`}
                 onError={() => setBrokenPreviewIds((prev) => ({ ...prev, [effectivePhotoId]: true }))}
-                className="h-20 w-20 shrink-0 rounded-lg border border-fk-border object-cover "
+                className="h-20 w-20 shrink-0 rounded-xl border border-line object-cover"
               />
             ) : (
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border border-dashed border-fk-border bg-fk-surface text-xs text-fk-muted  ">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-dashed border-line bg-fk-surface text-xs text-fk-muted">
                 No photo
               </div>
             )}
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-sm font-semibold text-fk-ink ">Profile Photo</p>
-              <p className="font-mono text-xs text-fk-muted ">
-                {effectivePhotoId ? `File ID: ${effectivePhotoId}` : 'No profile photo linked yet.'}
+              <p className="text-sm font-semibold text-navy">Profile Photo</p>
+              <p className="text-xs text-fk-muted">
+                {effectivePhotoId
+                  ? 'Active profile photo attached.'
+                  : 'No profile photo linked yet.'}
               </p>
               {effectivePhotoId ? (
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -233,7 +238,11 @@ export function EntityFilesPanel({
                     href={`/api/v1/files/${effectivePhotoId}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-8 items-center rounded-lg border border-fk-border bg-fk-surface px-3 text-xs font-medium text-fk-ink transition-colors hover:border-fk-blue hover:text-fk-blue-hover   "
+                    className={buttonVariants({
+                      variant: 'outline',
+                      size: 'sm',
+                      className: 'max-sm:min-h-[44px]',
+                    })}
                   >
                     Open Original
                   </a>
@@ -242,6 +251,7 @@ export function EntityFilesPanel({
                       type="button"
                       variant="destructive"
                       size="sm"
+                      className="max-sm:min-h-[44px]"
                       disabled={deletingId === effectivePhotoId}
                       onClick={() => handleDelete(effectivePhotoId)}
                     >
@@ -255,7 +265,7 @@ export function EntityFilesPanel({
         ) : null}
 
         {allowUpload ? (
-          <form onSubmit={handleUpload} className="grid gap-3 rounded-xl border border-fk-border p-4 sm:grid-cols-12 sm:items-end ">
+          <form onSubmit={handleUpload} className="grid gap-3 border-t border-line pt-4 sm:grid-cols-12 sm:items-end">
             <div className="space-y-1.5 sm:col-span-4">
               <Label htmlFor={`file-cat-${ownerEntityId}`}>Category</Label>
               <Select
@@ -279,101 +289,112 @@ export function EntityFilesPanel({
                     : 'image/jpeg,image/png,image/webp'
                 }
                 onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                className="h-10 cursor-pointer pt-1.5 text-xs"
+                className="cursor-pointer py-2 text-xs"
               />
             </div>
             <div className="sm:col-span-3">
-              <Button type="submit" disabled={uploading || !selectedFile} className="w-full">
+              <Button
+                type="submit"
+                disabled={uploading || !selectedFile}
+                className="w-full max-sm:min-h-[44px]"
+              >
                 {uploading ? 'Uploading…' : 'Upload File'}
               </Button>
             </div>
           </form>
         ) : null}
 
-        {loading ? (
-          <LoadingSkeleton rows={3} />
-        ) : errorMsg ? (
-          <ErrorBanner title="Could not load files" message={errorMsg} onRetry={loadFiles} />
-        ) : files.length === 0 ? (
-          <EmptyState
-            title="No files uploaded"
-            description="Upload a photo or document to attach it to this record."
-          />
-        ) : (
-          <div className="space-y-2">
-            {files.map((file) => {
-              const isImage = file.mimeType?.startsWith('image/');
-              const isCurrentPhoto = file.id === effectivePhotoId;
-              return (
-                <div
-                  key={file.id}
-                  className="flex flex-col justify-between gap-3 rounded-lg border border-fk-border p-3 sm:flex-row sm:items-center "
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    {isImage && !brokenPreviewIds[file.id] ? (
-                      <img
-                        src={`/api/v1/files/${file.id}`}
-                        alt={`${file.category} thumbnail`}
-                        onError={() => setBrokenPreviewIds((prev) => ({ ...prev, [file.id]: true }))}
-                        className="h-12 w-12 shrink-0 rounded-md border border-fk-border object-cover "
-                      />
-                    ) : (
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-fk-border bg-fk-canvas font-mono text-[10px] font-semibold text-fk-muted   ">
-                        {file.mimeType === 'application/pdf' ? 'PDF' : 'FILE'}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant={isCurrentPhoto ? 'success' : 'info'}>{file.category}</Badge>
-                        {isCurrentPhoto ? <Badge variant="primary">Active Photo</Badge> : null}
-                        <span className="text-xs text-fk-muted ">
+        <div className="border-t border-line pt-4">
+          {loading ? (
+            <LoadingSkeleton rows={3} />
+          ) : errorMsg ? (
+            <ErrorBanner title="Could not load files" message={errorMsg} onRetry={loadFiles} />
+          ) : files.length === 0 ? (
+            <EmptyState
+              variant="plain"
+              title="No files uploaded"
+              description="Upload a photo or document to attach it to this record."
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {files.map((file) => {
+                const isImage = file.mimeType?.startsWith('image/');
+                const isCurrentPhoto = file.id === effectivePhotoId;
+                return (
+                  <div
+                    key={file.id}
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {isImage && !brokenPreviewIds[file.id] ? (
+                        <img
+                          src={`/api/v1/files/${file.id}`}
+                          alt={`${file.category} thumbnail`}
+                          onError={() => setBrokenPreviewIds((prev) => ({ ...prev, [file.id]: true }))}
+                          className="h-12 w-12 shrink-0 rounded-lg border border-line object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-line bg-fk-surface font-mono text-[10px] font-semibold text-fk-muted">
+                          {file.mimeType === 'application/pdf' ? 'PDF' : 'FILE'}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={isCurrentPhoto ? 'success' : 'info'}>{file.category}</Badge>
+                          {isCurrentPhoto ? <Badge variant="primary">Active Photo</Badge> : null}
+                        </div>
+                        <p className="mt-1 truncate text-xs text-fk-muted">
                           {file.mimeType} · {formatBytes(file.sizeBytes)}
-                        </span>
+                          {file.createdAt ? ` · Uploaded ${file.createdAt.slice(0, 10)}` : ''}
+                        </p>
                       </div>
-                      <p className="mt-1 truncate font-mono text-xs text-fk-muted ">
-                        {file.id} · {file.createdAt ? file.createdAt.slice(0, 10) : '—'}
-                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <a
+                        href={`/api/v1/files/${file.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={buttonVariants({
+                          variant: 'outline',
+                          size: 'sm',
+                          className: 'max-sm:min-h-[44px]',
+                        })}
+                      >
+                        {isImage ? 'Preview' : 'Download'}
+                      </a>
+                      {supportsPhoto &&
+                      file.category === photoCategory &&
+                      !isCurrentPhoto &&
+                      typeof onPhotoUpdated === 'function' ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="max-sm:min-h-[44px]"
+                          onClick={() => handleSetAsPhoto(file.id)}
+                        >
+                          Set as Photo
+                        </Button>
+                      ) : null}
+                      {allowDelete ? (
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          className="max-sm:min-h-[44px]"
+                          disabled={deletingId === file.id}
+                          onClick={() => handleDelete(file.id)}
+                        >
+                          {deletingId === file.id ? 'Deleting…' : 'Delete'}
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    <a
-                      href={`/api/v1/files/${file.id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex h-8 items-center rounded-lg border border-fk-border bg-fk-surface px-3 text-xs font-medium text-fk-ink transition-colors hover:border-fk-blue hover:text-fk-blue-hover   "
-                    >
-                      {isImage ? 'Preview' : 'Download'}
-                    </a>
-                    {supportsPhoto &&
-                    file.category === photoCategory &&
-                    !isCurrentPhoto &&
-                    typeof onPhotoUpdated === 'function' ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleSetAsPhoto(file.id)}
-                      >
-                        Set as Photo
-                      </Button>
-                    ) : null}
-                    {allowDelete ? (
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        disabled={deletingId === file.id}
-                        onClick={() => handleDelete(file.id)}
-                      >
-                        {deletingId === file.id ? 'Deleting…' : 'Delete'}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

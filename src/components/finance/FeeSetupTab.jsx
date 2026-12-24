@@ -6,6 +6,7 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { StatStrip } from '@/components/data-display/stat-strip';
 import { FinanceSetupStepper } from '@/components/finance/FinanceSetupStepper';
+import { StudentPicker } from '@/components/finance/StudentPicker';
 import {
   formatDateShort,
   formatFinanceLabel,
@@ -47,7 +48,6 @@ function getLookupEntry(lookup, id) {
  * @param {{
  *   sessions: { data: Array<{ id: string, name: string, isActive?: boolean }> },
  *   classes: { data: Array<{ id: string, name: string, section?: string | null }> },
- *   students: { data: Array<{ id: string, fullName: string, admissionNumber: string }> },
  *   components: {
  *     data: Array<{ id: string, code: string, name: string, description?: string | null }>,
  *     loading: boolean,
@@ -139,7 +139,6 @@ function getLookupEntry(lookup, id) {
 export function FeeSetupTab({
   sessions,
   classes,
-  students,
   components,
   structures,
   structureFilter,
@@ -215,6 +214,12 @@ export function FeeSetupTab({
     [studentMap, balanceStudentId]
   );
 
+  const overrideFilterStudentLabelRaw = overrideFilterStudentId
+    ? lookupStudentLabel(studentMap, overrideFilterStudentId)
+    : '';
+  const overrideFilterStudentLabel =
+    overrideFilterStudentLabelRaw !== '—' ? overrideFilterStudentLabelRaw : '';
+
   const hasBalanceControls = Boolean(
     balanceSearch || resolvedBalanceSessionId || balanceStudentId
   );
@@ -273,9 +278,9 @@ export function FeeSetupTab({
           aria-labelledby="setup-subtab-balances"
         >
           <Card>
-            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <CardTitle>Check Student Balance</CardTitle>
+                <CardTitle className="text-lg text-navy">Check Student Balance</CardTitle>
                 <CardDescription className="text-xs sm:text-sm">
                   Check total billed, discounts or fines, amount due, paid, and balance left for any student.
                 </CardDescription>
@@ -286,14 +291,14 @@ export function FeeSetupTab({
                   size="sm"
                   variant="ghost"
                   onClick={handleClearBalanceLookup}
-                  className="shrink-0 self-start text-fk-muted hover:text-fk-ink sm:self-auto"
+                  className="shrink-0 self-start text-fk-muted hover:text-fk-ink max-sm:min-h-[44px] sm:self-auto"
                 >
                   Clear
                 </Button>
               ) : null}
             </CardHeader>
 
-            <CardContent className="space-y-4 px-3.5 py-3 sm:px-5 sm:py-4">
+            <CardContent className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5">
                   <Label htmlFor={balanceSessionFieldId}>Academic Session</Label>
@@ -301,7 +306,7 @@ export function FeeSetupTab({
                     id={balanceSessionFieldId}
                     value={resolvedBalanceSessionId}
                     onChange={(e) => handleBalanceSessionSelect(e.target.value)}
-                    className="h-9 w-full"
+                    className="w-full sm:h-9"
                   >
                     <option value="">All sessions</option>
                     {sessions.data.map((s) => (
@@ -322,7 +327,7 @@ export function FeeSetupTab({
                       onSearchBalanceStudents?.(e.target.value, resolvedBalanceSessionId)
                     }
                     placeholder="Name or admission #…"
-                    className="h-9 w-full border-fk-blue/30 bg-fk-tint"
+                    className="w-full border-fk-blue/30 bg-fk-tint sm:h-9"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -331,7 +336,7 @@ export function FeeSetupTab({
                     id={balanceStudentFieldId}
                     value={balanceStudentId}
                     onChange={(e) => onSelectBalanceStudent?.(e.target.value)}
-                    className="h-9 w-full"
+                    className="w-full sm:h-9"
                   >
                     <option value="">Choose a student…</option>
                     {studentChoices.map((st) => (
@@ -457,9 +462,9 @@ export function FeeSetupTab({
           aria-labelledby="setup-subtab-components"
         >
           <Card>
-            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <CardTitle>Fee Types</CardTitle>
+                <CardTitle className="text-lg text-navy">Fee Types</CardTitle>
                 <CardDescription className="text-xs sm:text-sm">
                   Standard fee heads such as Coaching, Mess, or Other.
                 </CardDescription>
@@ -467,7 +472,7 @@ export function FeeSetupTab({
               <Button
                 type="button"
                 size="sm"
-                className="shrink-0"
+                className="shrink-0 bg-navy text-white hover:bg-navy-2 max-sm:min-h-[44px]"
                 onClick={() => onOpenComponentDialog?.({ mode: 'create' })}
               >
                 + Add Fee Type
@@ -492,15 +497,6 @@ export function FeeSetupTab({
                     variant="plain"
                     title="No fee types yet"
                     description="Create Coaching, Mess, or Other fee types before setting monthly class rates."
-                    action={
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => onOpenComponentDialog?.({ mode: 'create' })}
-                      >
-                        + Add Fee Type
-                      </Button>
-                    }
                   />
                 </div>
               ) : (
@@ -556,9 +552,9 @@ export function FeeSetupTab({
           aria-labelledby="setup-subtab-structures"
         >
           <Card>
-            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <CardTitle>Monthly Class Rates</CardTitle>
+                <CardTitle className="text-lg text-navy">Monthly Class Rates</CardTitle>
                 <CardDescription className="text-xs sm:text-sm">
                   Default monthly fee rates per academic year and class.
                 </CardDescription>
@@ -566,7 +562,7 @@ export function FeeSetupTab({
               <Button
                 type="button"
                 size="sm"
-                className="shrink-0"
+                className="shrink-0 bg-navy text-white hover:bg-navy-2 max-sm:min-h-[44px]"
                 onClick={() => onOpenStructureDialog?.({ mode: 'create' })}
               >
                 + Add Class Rate
@@ -584,7 +580,7 @@ export function FeeSetupTab({
                         academicSessionId: e.target.value,
                       }))
                     }
-                    className="h-9 w-full sm:w-44"
+                    className="w-full sm:h-9 sm:w-44"
                     aria-label="Filter structures by academic session"
                   >
                     <option value="">All sessions</option>
@@ -600,7 +596,7 @@ export function FeeSetupTab({
                     onChange={(e) =>
                       setStructureFilter((prev) => ({ ...prev, classId: e.target.value }))
                     }
-                    className="h-9 w-full sm:w-44"
+                    className="w-full sm:h-9 sm:w-44"
                     aria-label="Filter structures by class"
                   >
                     <option value="">All classes</option>
@@ -643,19 +639,12 @@ export function FeeSetupTab({
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="max-sm:min-h-[44px]"
                           onClick={handleClearStructureFilters}
                         >
                           Clear Filters
                         </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => onOpenStructureDialog?.({ mode: 'create' })}
-                        >
-                          + Add Class Rate
-                        </Button>
-                      )
+                      ) : null
                     }
                   />
                 </div>
@@ -717,7 +706,7 @@ export function FeeSetupTab({
               )}
             </CardContent>
 
-            <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
               <ListPagination
                 page={structures.page}
                 totalPages={structures.totalPages}
@@ -738,9 +727,9 @@ export function FeeSetupTab({
           aria-labelledby="setup-subtab-overrides"
         >
           <Card>
-            <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <CardTitle>Custom Student Rates</CardTitle>
+                <CardTitle className="text-lg text-navy">Custom Student Rates</CardTitle>
                 <CardDescription className="text-xs sm:text-sm">
                   Per-student custom monthly fees that replace class default rates (concessions or exemptions).
                 </CardDescription>
@@ -748,7 +737,7 @@ export function FeeSetupTab({
               <Button
                 type="button"
                 size="sm"
-                className="shrink-0"
+                className="shrink-0 bg-navy text-white hover:bg-navy-2 max-sm:min-h-[44px]"
                 onClick={() => onOpenOverrideDialog?.({ mode: 'create' })}
               >
                 + Add Custom Rate
@@ -758,24 +747,19 @@ export function FeeSetupTab({
             <ListControls
               filters={
                 <>
-                  <Select
+                  <StudentPicker
                     value={overrideFilterStudentId}
-                    onChange={(e) => onOverrideFilterStudentChange?.(e.target.value)}
-                    className="h-9 w-full sm:w-52"
+                    selectedLabel={overrideFilterStudentLabel}
+                    onChange={(nextId) => onOverrideFilterStudentChange?.(nextId)}
+                    placeholder="All students"
                     aria-label="Filter overrides by student"
-                  >
-                    <option value="">All students</option>
-                    {students.data.map((st) => (
-                      <option key={st.id} value={st.id}>
-                        {st.fullName} ({st.admissionNumber})
-                      </option>
-                    ))}
-                  </Select>
+                    className="w-full sm:w-56"
+                  />
                   {overrideFilterEnrollments.length > 0 ? (
                     <Select
                       value={overrideFilter.enrollmentId}
                       onChange={(e) => setOverrideFilter({ enrollmentId: e.target.value })}
-                      className="h-9 w-full sm:w-56"
+                      className="w-full sm:h-9 sm:w-56"
                       aria-label="Filter overrides by enrollment"
                     >
                       <option value="">All enrollments</option>
@@ -820,19 +804,12 @@ export function FeeSetupTab({
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="max-sm:min-h-[44px]"
                           onClick={handleClearOverrideFilters}
                         >
                           Clear Filters
                         </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => onOpenOverrideDialog?.({ mode: 'create' })}
-                        >
-                          + Add Custom Rate
-                        </Button>
-                      )
+                      ) : null
                     }
                   />
                 </div>
@@ -927,7 +904,7 @@ export function FeeSetupTab({
               )}
             </CardContent>
 
-            <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
+            <div className="border-t border-fk-border px-4 py-3 sm:px-5">
               <ListPagination
                 page={overrides.page}
                 totalPages={overrides.totalPages}

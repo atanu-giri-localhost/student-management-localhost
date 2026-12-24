@@ -7,11 +7,12 @@ import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { CloseIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
@@ -164,7 +165,7 @@ export default function AdminParentDetailPage() {
           restrictedMessage="Parent record details are restricted to institute administrators."
         />
       ) : (
-        <div className="mx-auto w-full max-w-5xl space-y-3.5 sm:space-y-6">
+        <div className="space-y-5 lg:space-y-6">
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
@@ -177,74 +178,86 @@ export default function AdminParentDetailPage() {
             <EmptyState title="Parent not found" description="This parent may have been removed or is outside your scope." />
           ) : (
             <>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <h1 className="truncate text-lg font-semibold text-fk-ink">{parent.fullName || 'Parent'}</h1>
-                  <Badge variant="default">{parent.relationshipType || 'Guardian'}</Badge>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {canManage ? (
-                    <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
-                  ) : null}
-                  <Link
-                    href="/admin/parents"
-                    aria-label="Close and go back"
-                    className={buttonVariants({ variant: 'ghost', size: 'icon' })}
-                  >
-                    <CloseIcon className="h-4 w-4" />
-                  </Link>
-                </div>
-              </div>
+              <PageHeader
+                showTitle
+                title={
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <span>{parent.fullName || '—'}</span>
+                    <Badge variant="default">{parent.relationshipType || 'Guardian'}</Badge>
+                  </span>
+                }
+                actions={
+                  <>
+                    {canManage ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="max-sm:min-h-[44px]"
+                        onClick={() => setEditOpen(true)}
+                      >
+                        Edit
+                      </Button>
+                    ) : null}
+                    <Link
+                      href="/admin/parents"
+                      aria-label="Close and go back"
+                      className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+                    >
+                      <CloseIcon className="h-4 w-4" />
+                    </Link>
+                  </>
+                }
+              />
 
               <Card>
-                <CardContent className="grid gap-3 px-3.5 py-3 text-sm sm:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4 lg:grid-cols-3">
-                  <Field label="Full Name" value={parent.fullName} />
-                  <Field label="Relationship" value={parent.relationshipType} />
+                <CardContent className="grid gap-4 text-sm sm:grid-cols-3">
                   <Field label="Phone" value={parent.phoneNormalized} mono />
                   <Field label="Email" value={parent.email} />
-                  <Field label="User ID" value={parent.userId} mono />
                   <Field label="Linked Children" value={children.length} />
                 </CardContent>
               </Card>
 
               <Card>
-                <CardHeader className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <CardHeader className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <CardTitle>Linked Children</CardTitle>
+                    <h2 className="font-serif text-lg font-semibold text-navy">Linked Children</h2>
                     <CardDescription>Students connected to this parent or guardian.</CardDescription>
                   </div>
                   {canManage ? (
-                    <Button size="sm" className="shrink-0" onClick={() => setLinkOpen(true)}>Link Student</Button>
+                    <Button
+                      size="sm"
+                      className="shrink-0 max-sm:min-h-[44px]"
+                      onClick={() => setLinkOpen(true)}
+                    >
+                      Link Student
+                    </Button>
                   ) : null}
                 </CardHeader>
-                <CardContent className="space-y-3 p-0">
+                <CardContent className="space-y-3 pt-0">
                   {childErr ? (
-                    <div className="px-4 pt-3">
-                      <ErrorBanner title="Action failed" message={childErr} />
-                    </div>
+                    <ErrorBanner title="Action failed" message={childErr} />
                   ) : null}
                   {children.length === 0 ? (
-                    <div className="flex flex-col items-center gap-3 p-6 text-center">
-                      <p className="text-sm text-fk-muted">No students linked to this parent yet.</p>
-                      {canManage ? (
-                        <Button variant="outline" size="sm" onClick={() => setLinkOpen(true)}>Link Student</Button>
-                      ) : null}
-                    </div>
+                    <EmptyState
+                      variant="plain"
+                      title="No students linked yet"
+                      description="Use Link Student above to connect a student to this guardian."
+                    />
                   ) : (
-                    <div className="space-y-2.5 px-3.5 pb-4 sm:px-5">
+                    <div className="space-y-2.5">
                       {children.map((child) => {
                         const busy = busyStudentId === child.studentId;
                         const isVerified = child.verificationStatus === 'VERIFIED';
                         return (
                           <div
                             key={child.linkId || child.studentId}
-                            className="flex flex-col justify-between gap-3 rounded-lg border border-fk-border p-3 sm:flex-row sm:items-center"
+                            className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2 sm:flex-row sm:items-center"
                           >
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <Link
                                   href={`/admin/students/${child.studentId}`}
-                                  className="text-sm font-semibold text-fk-ink hover:text-fk-blue hover:underline"
+                                  className="text-sm font-semibold text-navy hover:text-fk-blue hover:underline"
                                 >
                                   {child.fullName}
                                 </Link>
@@ -258,10 +271,11 @@ export default function AdminParentDetailPage() {
                               </p>
                             </div>
                             {canManage ? (
-                              <div className="flex shrink-0 flex-wrap gap-1.5">
+                              <div className="flex shrink-0 flex-wrap gap-2">
                                 <Button
                                   variant="outline"
                                   size="sm"
+                                  className="max-sm:min-h-[44px]"
                                   disabled={busy}
                                   onClick={() =>
                                     handlePatchLink(child, {
@@ -274,6 +288,7 @@ export default function AdminParentDetailPage() {
                                 <Button
                                   variant="outline"
                                   size="sm"
+                                  className="max-sm:min-h-[44px]"
                                   disabled={busy}
                                   onClick={() => handlePatchLink(child, { isPrimary: !child.isPrimary })}
                                 >
@@ -282,6 +297,7 @@ export default function AdminParentDetailPage() {
                                 <Button
                                   variant="destructive"
                                   size="sm"
+                                  className="max-sm:min-h-[44px]"
                                   disabled={busy}
                                   onClick={() => handleUnlink(child)}
                                 >
@@ -298,26 +314,26 @@ export default function AdminParentDetailPage() {
               </Card>
 
               {canManage ? (
-                <Card className="border-fk-danger/40">
-                  <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
-                    <CardTitle className="text-fk-danger">Delete parent</CardTitle>
-                    <CardDescription>
+                <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-fk-danger">Delete parent</p>
+                    <p className="text-xs text-fk-muted">
                       Permanently remove this parent and unlink all children. This cannot be undone.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex justify-end px-3.5 pb-4 sm:px-5">
-                    <Button
-                      variant="destructive"
-                      onClick={() => {
-                        setDeleteText('');
-                        setDeleteErr('');
-                        setDeleteOpen(true);
-                      }}
-                    >
-                      Delete parent
-                    </Button>
-                  </CardContent>
-                </Card>
+                    </p>
+                  </div>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="shrink-0 max-sm:min-h-[44px]"
+                    onClick={() => {
+                      setDeleteText('');
+                      setDeleteErr('');
+                      setDeleteOpen(true);
+                    }}
+                  >
+                    Delete parent
+                  </Button>
+                </div>
               ) : null}
 
               {editOpen ? (

@@ -14,14 +14,14 @@ const BASE_DAYS = [
 const SUNDAY = { dayOfWeek: 7, label: 'Sun' };
 
 const COLOR_PALETTE = [
-  'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
-  'border-fk-green bg-fk-green/10 text-fk-green   ',
-  'border-fk-gold bg-fk-gold/10 text-gold-text   ',
-  'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
-  'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
-  'border-fk-danger bg-fk-danger/10 text-fk-danger   ',
-  'border-fk-blue bg-fk-blue/10 text-fk-blue   ',
-  'border-fk-green bg-fk-green/10 text-fk-green   ',
+  'border-navy/35 bg-navy/10 text-navy',
+  'border-emerald-700/35 bg-emerald-50 text-emerald-900',
+  'border-gold/60 bg-gold/15 text-gold-text',
+  'border-teal-700/35 bg-teal-50 text-teal-900',
+  'border-indigo-700/35 bg-indigo-50 text-indigo-900',
+  'border-rose-700/35 bg-rose-50 text-rose-900',
+  'border-sky-700/35 bg-sky-50 text-sky-900',
+  'border-violet-700/35 bg-violet-50 text-violet-900',
 ];
 
 function colorForSubjectKey(key) {
@@ -250,14 +250,14 @@ export function WeeklyMatrix({
   const colTemplate = days.length === 7 ? 'grid-cols-[56px_repeat(7,minmax(110px,1fr))]' : 'grid-cols-[56px_repeat(6,minmax(115px,1fr))]';
 
   return (
-    <div className={cn('w-full overflow-x-auto rounded-lg border border-fk-border ', className)}>
+    <div className={cn('w-full overflow-x-auto rounded-xl border border-line bg-white', className)}>
       <div className="min-w-[740px]">
-        <div className={cn('grid border-b border-fk-border bg-fk-canvas  ', colTemplate)}>
-          <div className="px-2 py-2 text-center text-xs font-semibold text-fk-muted ">Period</div>
+        <div className={cn('grid border-b border-line bg-cream', colTemplate)}>
+          <div className="px-2 py-2 text-center text-xs font-semibold text-fk-muted">Period</div>
           {days.map((day) => (
             <div
               key={day.dayOfWeek}
-              className="border-l border-fk-border px-2 py-2 text-center text-xs font-semibold text-fk-muted  "
+              className="border-l border-line px-2 py-2 text-center text-xs font-semibold text-navy"
             >
               {day.label}
             </div>
@@ -268,8 +268,8 @@ export function WeeklyMatrix({
           const rangeStart = periodSlots.length > 0 ? periodSlots.map((s) => s.startTime).sort()[0] : null;
           const rangeEnd = periodSlots.length > 0 ? periodSlots.map((s) => s.endTime).sort().slice(-1)[0] : null;
           return (
-          <div key={period} className={cn('grid border-b border-fk-border last:border-b-0 ', colTemplate)}>
-            <div className="flex flex-col items-center justify-center bg-fk-canvas px-2 py-2 text-xs font-medium text-fk-muted  ">
+          <div key={period} className={cn('grid border-b border-line last:border-b-0', colTemplate)}>
+            <div className="flex flex-col items-center justify-center bg-cream px-2 py-2 text-xs font-medium text-fk-muted">
               <span>P{period}</span>
               {rangeStart && rangeEnd ? (
                 <span className="mt-0.5 font-mono text-[10px] opacity-80">{rangeStart}–{rangeEnd}</span>
@@ -280,7 +280,7 @@ export function WeeklyMatrix({
               return (
                 <div
                   key={`${day.dayOfWeek}-${period}`}
-                  className="flex flex-col gap-1 border-l border-fk-border p-1.5 "
+                  className="flex flex-col gap-1 border-l border-line p-1.5"
                 >
                   {cellSlots.length > 0 ? (
                     cellSlots.map((slot) => {
@@ -296,7 +296,7 @@ export function WeeklyMatrix({
                           <div className="flex items-start justify-between gap-1">
                             <span className="font-semibold leading-tight">{slot.subjectName}</span>
                             {slot.subjectCode ? (
-                              <span className="shrink-0 rounded bg-fk-surface/70 px-1 py-0.5 font-mono text-[10px] font-semibold ">
+                              <span className="shrink-0 rounded bg-white/80 px-1 py-0.5 font-mono text-[10px] font-semibold">
                                 {slot.subjectCode}
                               </span>
                             ) : null}
@@ -314,7 +314,7 @@ export function WeeklyMatrix({
                             </div>
                           ) : null}
                           {warnings.length > 0 ? (
-                            <div className="mt-1 inline-flex items-center rounded border border-fk-gold bg-fk-gold/10 px-1.5 py-0.5 text-[10px] font-semibold text-gold-text   ">
+                            <div className="mt-1 inline-flex items-center rounded border border-gold/60 bg-gold/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold-text">
                               ⚠ {warnings.join(' · ')}
                             </div>
                           ) : null}
@@ -328,8 +328,8 @@ export function WeeklyMatrix({
                             type="button"
                             onClick={() => onSlotClick(slot.raw)}
                             className={cn(
-                              'w-full rounded-lg border px-2 py-1.5 text-left text-xs transition-all hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue',
-                              warnings.length > 0 && 'ring-1 ring-fk-gold',
+                              'w-full rounded-lg border px-2 py-1.5 text-left text-xs transition-all hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60',
+                              warnings.length > 0 ? 'ring-1 ring-gold' : '',
                               colorClass
                             )}
                           >
@@ -343,7 +343,7 @@ export function WeeklyMatrix({
                           key={slot.id}
                           className={cn(
                             'rounded-lg border px-2 py-1.5 text-xs',
-                            warnings.length > 0 && 'ring-1 ring-fk-gold',
+                            warnings.length > 0 ? 'ring-1 ring-gold' : '',
                             colorClass
                           )}
                         >
@@ -361,12 +361,12 @@ export function WeeklyMatrix({
                           periodNumber: period,
                         })
                       }
-                      className="flex h-full min-h-[46px] w-full items-center justify-center rounded-lg border border-dashed border-fk-border px-2 py-2 text-center text-xs text-fk-muted transition hover:border-fk-blue hover:bg-fk-blue/10 hover:text-fk-blue    "
+                      className="flex h-full min-h-[46px] w-full items-center justify-center rounded-lg border border-dashed border-line px-2 py-2 text-center text-xs text-fk-muted transition hover:border-navy/50 hover:bg-cream-2 hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                     >
                       + Add
                     </button>
                   ) : (
-                    <div className="flex h-full min-h-[46px] items-center justify-center rounded-lg border border-dashed border-fk-border px-2 py-2 text-center text-xs text-fk-muted  ">
+                    <div className="flex h-full min-h-[46px] items-center justify-center rounded-lg border border-dashed border-line px-2 py-2 text-center text-xs text-fk-muted">
                       Free
                     </div>
                   )}

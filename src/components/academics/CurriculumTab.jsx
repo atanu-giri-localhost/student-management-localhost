@@ -648,19 +648,20 @@ export function CurriculumTab({
 
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <CardTitle>Class Subjects &amp; Teachers</CardTitle>
+          <CardTitle className="font-serif text-lg font-semibold text-navy">
+            Class Subjects &amp; Teachers
+          </CardTitle>
           <CardDescription className="text-xs sm:text-sm">
-            Choose which subjects belong to a class and optionally assign teachers for attendance,
-            exams, and timetable. (Class Curriculum)
+            Map subjects to a class and assign teachers for attendance, exams, and timetable.
           </CardDescription>
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-6 px-3.5 py-4 sm:px-5">
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-fk-ink">1. Pick Academic Year &amp; Class</h3>
+      <CardContent className="p-0">
+        <section className="space-y-3 border-t border-line px-4 py-4 sm:px-5">
+          <h3 className="text-sm font-semibold text-navy">1. Pick Academic Year &amp; Class</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="curr-session" required>
@@ -704,7 +705,7 @@ export function CurriculumTab({
           {selectedSession && !selectedSession.isActive ? (
             <div
               role="status"
-              className="flex flex-col gap-2 rounded-lg border border-fk-gold bg-fk-gold/10 px-3.5 py-2.5 text-xs text-fk-ink sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 rounded-xl border border-fk-gold/60 bg-fk-gold/10 px-3.5 py-2.5 text-xs text-fk-ink sm:flex-row sm:items-center sm:justify-between"
             >
               <span>
                 This academic year is inactive. Switch to the active year unless you are setting up
@@ -716,7 +717,7 @@ export function CurriculumTab({
                   size="sm"
                   variant="outline"
                   onClick={() => handleScopeChange(onSelectSessionId, activeSession.id)}
-                  className="shrink-0 bg-fk-surface"
+                  className="shrink-0 bg-fk-surface max-sm:min-h-[44px]"
                 >
                   Use active year
                 </Button>
@@ -725,14 +726,14 @@ export function CurriculumTab({
           ) : null}
 
           {selectedSessionId && selectedClassId && classesList.length > 1 ? (
-            <div className="flex flex-col gap-2 rounded-lg border border-fk-border bg-fk-canvas/50 p-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex flex-col gap-2 rounded-xl border border-line bg-cream/40 p-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex-1 space-y-1.5">
                 <Label htmlFor="curr-copy-source">Copy subjects from another class</Label>
                 <Select
                   id="curr-copy-source"
                   value={effectiveCopySourceId}
                   onChange={(e) => setCopySourceClassId(e.target.value)}
-                  className="h-9 sm:max-w-sm"
+                  className="w-full sm:h-9 sm:max-w-sm"
                   disabled={copyBusy}
                 >
                   <option value="">Select another class…</option>
@@ -749,7 +750,7 @@ export function CurriculumTab({
                 size="sm"
                 disabled={copyBusy || !effectiveCopySourceId}
                 onClick={handleCopySubjectsFromClass}
-                className="shrink-0"
+                className="shrink-0 max-sm:min-h-[44px]"
               >
                 {copyBusy ? 'Copying…' : 'Copy Subjects'}
               </Button>
@@ -757,41 +758,43 @@ export function CurriculumTab({
           ) : null}
         </section>
 
-        {actionError ? <ErrorBanner title="Curriculum action error" message={actionError} /> : null}
+        {actionError ? (
+          <div className="px-4 pb-4 sm:px-5">
+            <ErrorBanner title="Curriculum action error" message={actionError} />
+          </div>
+        ) : null}
 
         {selectedSessionId && selectedClassId ? (
-          <>
-            <div className="border-t border-fk-border" />
-
-            <section className="space-y-4 rounded-xl border border-fk-border bg-fk-canvas/60 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-fk-ink">
-                    2. Add Subjects to This Class
-                  </h3>
-                  <p className="text-xs text-fk-muted">
-                    Select one or more subjects and optionally pick a teacher for each.
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-expanded={showCreateInline}
-                  onClick={() => {
-                    setShowCreateInline((v) => !v);
-                    setActionError('');
-                  }}
-                >
-                  {showCreateInline ? 'Close New Subject Form' : '+ Create & Add New Subject'}
-                </Button>
+          <section className="space-y-4 border-t border-line px-4 py-4 sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-navy">
+                  2. Add Subjects to This Class
+                </h3>
+                <p className="text-xs text-fk-muted">
+                  Select one or more subjects and optionally pick a teacher for each.
+                </p>
               </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="max-sm:min-h-[44px]"
+                aria-expanded={showCreateInline}
+                onClick={() => {
+                  setShowCreateInline((v) => !v);
+                  setActionError('');
+                }}
+              >
+                {showCreateInline ? 'Close New Subject Form' : '+ Create & Add New Subject'}
+              </Button>
+            </div>
 
-              {showCreateInline ? (
-                <form
-                  onSubmit={handleCreateAndAddInline}
-                  className="space-y-4 rounded-lg border border-fk-border bg-fk-surface p-3.5"
-                >
+            {showCreateInline ? (
+              <form
+                onSubmit={handleCreateAndAddInline}
+                className="space-y-4 rounded-xl border border-line bg-cream/40 p-3.5"
+              >
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="space-y-1.5">
                       <Label htmlFor="curr-inline-sub-name" required>
@@ -843,6 +846,7 @@ export function CurriculumTab({
                       type="button"
                       variant="ghost"
                       size="sm"
+                      className="max-sm:min-h-[44px]"
                       disabled={inlineCreateBusy}
                       onClick={() => setShowCreateInline(false)}
                     >
@@ -851,6 +855,7 @@ export function CurriculumTab({
                     <Button
                       type="submit"
                       size="sm"
+                      className="max-sm:min-h-[44px]"
                       disabled={inlineCreateBusy || !inlineName.trim() || !inlineCode.trim()}
                     >
                       {inlineCreateBusy ? 'Saving…' : 'Create & Add Subject'}
@@ -860,25 +865,24 @@ export function CurriculumTab({
               ) : null}
 
               {subjectsList.length === 0 ? (
-                <div className="flex flex-col gap-3 rounded-lg border border-dashed border-fk-border bg-fk-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-xl border border-dashed border-line bg-cream/40 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-sm text-fk-ink">
-                    No subjects created yet — add your subjects in Step 3 first, or create one
-                    right here.
+                    No subjects created yet — add your subjects first, or create one right here.
                   </p>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => onGoToStep?.('subjects')}
-                    className="shrink-0"
+                    className="shrink-0 max-sm:min-h-[44px]"
                   >
-                    Go to Step 3: Add Subjects
+                    Go to Subjects
                   </Button>
                 </div>
               ) : unmappedSubjects.length === 0 ? (
-                <div className="rounded-lg border border-fk-border bg-fk-surface px-4 py-3 text-xs text-fk-muted">
+                <div className="rounded-xl border border-line bg-cream/40 px-4 py-3 text-xs text-fk-muted">
                   All existing subjects are already added to this class. Use{' '}
-                  <span className="font-medium text-fk-ink">+ Create &amp; Add New Subject</span> if
+                  <span className="font-medium text-navy">+ Create &amp; Add New Subject</span> if
                   you need another one.
                 </div>
               ) : (
@@ -889,6 +893,7 @@ export function CurriculumTab({
                         type="button"
                         variant="ghost"
                         size="sm"
+                        className="max-sm:min-h-[44px]"
                         disabled={allUnmappedSelected || batchBusy}
                         onClick={handleSelectAllUnmapped}
                       >
@@ -898,6 +903,7 @@ export function CurriculumTab({
                         type="button"
                         variant="ghost"
                         size="sm"
+                        className="max-sm:min-h-[44px]"
                         disabled={activeCheckedIds.length === 0 || batchBusy}
                         onClick={handleClearUnmapped}
                       >
@@ -914,7 +920,7 @@ export function CurriculumTab({
                       No active teachers found yet.{' '}
                       <Link
                         href="/admin/teachers"
-                        className="font-medium text-fk-blue underline-offset-2 hover:underline"
+                        className="font-medium text-navy underline-offset-2 hover:underline"
                       >
                         Add active teachers in Teachers
                       </Link>
@@ -922,7 +928,7 @@ export function CurriculumTab({
                     </p>
                   ) : null}
 
-                  <div className="divide-y divide-fk-border rounded-lg border border-fk-border bg-fk-surface">
+                  <div className="space-y-2">
                     {unmappedSubjects.map((sub) => {
                       const isChecked = Boolean(checkedSubjects[sub.id]);
                       const checkboxId = `curr-pick-${sub.id}`;
@@ -930,11 +936,11 @@ export function CurriculumTab({
                       return (
                         <div
                           key={sub.id}
-                          className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                          className="flex flex-col gap-2 rounded-xl border border-line bg-cream/40 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
                         >
                           <label
                             htmlFor={checkboxId}
-                            className="flex min-h-[28px] cursor-pointer items-center gap-2.5 text-sm font-medium text-fk-ink"
+                            className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-medium text-fk-ink sm:min-h-[32px]"
                           >
                             <input
                               id={checkboxId}
@@ -942,7 +948,7 @@ export function CurriculumTab({
                               checked={isChecked}
                               disabled={batchBusy}
                               onChange={() => toggleSubjectChecked(sub.id)}
-                              className="h-4 w-4 rounded border-fk-border text-fk-blue focus:ring-fk-blue"
+                              className="h-4 w-4 rounded border-line text-navy focus:ring-gold/60"
                             />
                             <span>{sub.name}</span>
                             <Badge variant="default" className="font-mono text-[11px]">
@@ -961,7 +967,7 @@ export function CurriculumTab({
                                 }))
                               }
                               aria-label={`Assign teacher for ${sub.name}`}
-                              className="h-8 w-full sm:w-52"
+                              className="w-full sm:h-8 sm:w-52"
                             >
                               <option value="">Assign teacher later</option>
                               {assignableTeachers.map((t) => (
@@ -976,60 +982,73 @@ export function CurriculumTab({
                     })}
                   </div>
 
-                  <div className={FORM_FOOTER}>
-                    <Button type="submit" disabled={activeCheckedIds.length === 0 || batchBusy}>
+                  <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
+                    <Button
+                      type="submit"
+                      className="max-sm:min-h-[44px]"
+                      disabled={activeCheckedIds.length === 0 || batchBusy}
+                    >
                       {batchBusy ? 'Adding…' : 'Add Selected Subjects'}
                     </Button>
                   </div>
                 </form>
               )}
-            </section>
-          </>
+          </section>
         ) : null}
 
-        <div className="border-t border-fk-border" />
-
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-fk-ink">
-            3. Subjects &amp; Teachers for This Class
-          </h3>
+        <section className="space-y-3 border-t border-line pt-4">
+          <div className="px-4 sm:px-5">
+            <h3 className="text-sm font-semibold text-navy">
+              3. Subjects &amp; Teachers for This Class
+            </h3>
+          </div>
 
           {!selectedClassId || !selectedSessionId ? (
-            <EmptyState
-              variant="plain"
-              title="Select academic year and class"
-              description="Create at least one academic year and class first to configure subjects and teachers."
-            />
+            <div className="px-4 pb-4 sm:px-5">
+              <EmptyState
+                variant="plain"
+                title="Select academic year and class"
+                description="Create at least one academic year and class first to configure subjects and teachers."
+              />
+            </div>
           ) : classSubjects?.loading ? (
-            <LoadingSkeleton rows={3} />
+            <div className="px-4 pb-4 sm:px-5">
+              <LoadingSkeleton rows={3} />
+            </div>
           ) : classSubjects?.errorMsg ? (
-            <ErrorBanner
-              title="Could not load class subjects"
-              message={classSubjects.errorMsg}
-              onRetry={classSubjects.reload}
-            />
+            <div className="px-4 pb-4 sm:px-5">
+              <ErrorBanner
+                title="Could not load class subjects"
+                message={classSubjects.errorMsg}
+                onRetry={classSubjects.reload}
+              />
+            </div>
           ) : mappedList.length === 0 ? (
-            <EmptyState
-              variant="plain"
-              title="No subjects added to this class yet"
-              description="Add subjects above to enable period attendance, exams, and timetable slots for this class."
-            />
+            <div className="px-4 pb-4 sm:px-5">
+              <EmptyState
+                variant="plain"
+                title="No subjects added to this class yet"
+                description="Add subjects above to enable period attendance, exams, and timetable slots for this class."
+              />
+            </div>
           ) : (
             <div className="space-y-3">
               {curriculumAssignments?.errorMsg ? (
-                <ErrorBanner
-                  title="Could not load teacher assignments"
-                  message={curriculumAssignments.errorMsg}
-                  onRetry={curriculumAssignments.reload}
-                />
+                <div className="px-4 sm:px-5">
+                  <ErrorBanner
+                    title="Could not load teacher assignments"
+                    message={curriculumAssignments.errorMsg}
+                    onRetry={curriculumAssignments.reload}
+                  />
+                </div>
               ) : null}
 
               {!teachersLoading && assignableTeachers.length === 0 ? (
-                <p className="text-xs text-fk-muted">
+                <p className="px-4 text-xs text-fk-muted sm:px-5">
                   No active teachers available to assign.{' '}
                   <Link
                     href="/admin/teachers"
-                    className="font-medium text-fk-blue underline-offset-2 hover:underline"
+                    className="font-medium text-navy underline-offset-2 hover:underline"
                   >
                     Add active teachers in Teachers
                   </Link>
@@ -1037,15 +1056,15 @@ export function CurriculumTab({
                 </p>
               ) : null}
 
-              <div className="overflow-hidden rounded-lg border border-fk-border">
+              <div className="hidden lg:block">
                 <Table variant="plain">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead>Sl No</TableHead>
+                      <TableHead className="pl-5">Sl No</TableHead>
                       <TableHead>Code</TableHead>
                       <TableHead>Subject</TableHead>
                       <TableHead>Assigned Teacher(s)</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead className="pr-5 text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1068,7 +1087,7 @@ export function CurriculumTab({
 
                       return (
                         <TableRow key={m.id}>
-                          <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                          <TableCell className="whitespace-nowrap pl-5 text-fk-muted tabular-nums">
                             {i + 1}
                           </TableCell>
                           <TableCell className="font-mono text-xs text-fk-muted">
@@ -1092,7 +1111,7 @@ export function CurriculumTab({
                                   return (
                                     <span
                                       key={a.id}
-                                      className="inline-flex items-center gap-1 rounded-md border border-fk-border bg-fk-canvas px-2 py-0.5 text-xs font-medium text-fk-ink"
+                                      className="inline-flex items-center gap-1 rounded-full border border-line bg-cream-2 px-2.5 py-0.5 text-xs font-medium text-navy"
                                     >
                                       <span>{teacherLabel}</span>
                                       <button
@@ -1108,7 +1127,7 @@ export function CurriculumTab({
                                           m.subjectName || m.subjectId
                                         }`}
                                         title={`Remove ${teacherLabel}`}
-                                        className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-fk-muted transition hover:bg-fk-danger/10 hover:text-fk-danger disabled:opacity-50"
+                                        className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-fk-muted transition hover:bg-fk-danger/10 hover:text-fk-danger disabled:opacity-50"
                                       >
                                         ×
                                       </button>
@@ -1204,7 +1223,7 @@ export function CurriculumTab({
                               </div>
                             )}
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="pr-5 text-right">
                             <Button
                               type="button"
                               variant="destructive"
@@ -1223,6 +1242,190 @@ export function CurriculumTab({
                     })}
                   </TableBody>
                 </Table>
+              </div>
+
+              <div className="space-y-2.5 px-4 pb-4 sm:px-5 lg:hidden">
+                {mappedList.map((m) => {
+                  const subjectAssignments = assignmentsBySubjectId.get(m.subjectId) || [];
+                  const primaryAssignment = subjectAssignments[0] || null;
+                  const isEditingTeacher =
+                    editingTeacherState?.scopeKey === scopeKey &&
+                    editingTeacherState?.subjectId === m.subjectId;
+                  const isReplaceMode =
+                    isEditingTeacher && editingTeacherState?.mode === 'replace';
+                  const replacingAssignment = isReplaceMode
+                    ? editingTeacherState?.replacingAssignment || primaryAssignment
+                    : null;
+                  const selectedTeacherId =
+                    rowTeacherSelections[m.subjectId] ??
+                    (isReplaceMode ? replacingAssignment?.teacherProfileId : '') ??
+                    '';
+                  const busy = teacherBusySubject === m.subjectId;
+
+                  return (
+                    <div
+                      key={m.id}
+                      className="space-y-3 rounded-xl border border-line bg-cream/40 p-3.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-navy">
+                            {m.subjectName || m.subjectId}
+                          </p>
+                          <p className="mt-0.5 font-mono text-xs text-fk-muted">
+                            {m.subjectCode || '—'}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          className="shrink-0 max-sm:min-h-[44px]"
+                          disabled={removingKey === (m.id || m.subjectId)}
+                          onClick={() => {
+                            setRemoveDialogError('');
+                            setPendingRemoval(m);
+                          }}
+                        >
+                          {removingKey === (m.id || m.subjectId) ? 'Removing…' : 'Remove'}
+                        </Button>
+                      </div>
+
+                      {teachersStillLoading ? (
+                        <p className="text-xs text-fk-muted">Loading teachers…</p>
+                      ) : subjectAssignments.length > 0 && !isEditingTeacher ? (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap gap-1.5">
+                            {subjectAssignments.map((a) => {
+                              const teacherLabel =
+                                a.teacherName ||
+                                teacherNameById.get(a.teacherProfileId) ||
+                                a.teacherProfileId;
+                              const isRemovingThis = removingAssignmentId === a.id;
+
+                              return (
+                                <span
+                                  key={a.id}
+                                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1 text-xs font-medium text-navy"
+                                >
+                                  <span>{teacherLabel}</span>
+                                  <button
+                                    type="button"
+                                    disabled={isRemovingThis || busy}
+                                    onClick={() =>
+                                      handleRemoveTeacherAssignment(
+                                        a,
+                                        m.subjectName || m.subjectId
+                                      )
+                                    }
+                                    aria-label={`Remove ${teacherLabel} from ${
+                                      m.subjectName || m.subjectId
+                                    }`}
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-fk-muted transition hover:bg-fk-danger/10 hover:text-fk-danger disabled:opacity-50"
+                                  >
+                                    ×
+                                  </button>
+                                </span>
+                              );
+                            })}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {subjectAssignments.length === 1 ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="max-sm:min-h-[44px]"
+                                onClick={() => {
+                                  setRowTeacherSelections((prev) => ({
+                                    ...prev,
+                                    [m.subjectId]: primaryAssignment.teacherProfileId,
+                                  }));
+                                  setEditingTeacherState({
+                                    scopeKey,
+                                    subjectId: m.subjectId,
+                                    mode: 'replace',
+                                    replacingAssignment: primaryAssignment,
+                                  });
+                                }}
+                              >
+                                Edit Teacher
+                              </Button>
+                            ) : null}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="max-sm:min-h-[44px]"
+                              onClick={() => {
+                                setRowTeacherSelections((prev) => ({
+                                  ...prev,
+                                  [m.subjectId]: '',
+                                }));
+                                setEditingTeacherState({
+                                  scopeKey,
+                                  subjectId: m.subjectId,
+                                  mode: 'add',
+                                  replacingAssignment: null,
+                                });
+                              }}
+                            >
+                              + Assign Teacher
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          <Select
+                            className="w-full sm:h-9 sm:flex-1"
+                            value={selectedTeacherId}
+                            disabled={busy}
+                            onChange={(e) =>
+                              setRowTeacherSelections((prev) => ({
+                                ...prev,
+                                [m.subjectId]: e.target.value,
+                              }))
+                            }
+                            aria-label={`Select teacher for ${m.subjectName || m.subjectId}`}
+                          >
+                            <option value="">Select teacher…</option>
+                            {assignableTeachers.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.fullName}
+                              </option>
+                            ))}
+                          </Select>
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="flex-1 max-sm:min-h-[44px] sm:flex-none"
+                              disabled={busy || !selectedTeacherId}
+                              onClick={() =>
+                                handleSaveTeacherToSubject(m.subjectId, replacingAssignment)
+                              }
+                            >
+                              {busy ? 'Saving…' : isReplaceMode ? 'Save' : 'Assign'}
+                            </Button>
+                            {isEditingTeacher ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="max-sm:min-h-[44px]"
+                                disabled={busy}
+                                onClick={() => setEditingTeacherState(null)}
+                              >
+                                Cancel
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

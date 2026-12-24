@@ -10,10 +10,12 @@ import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
 import { ListControls, ListPagination } from '@/components/layout/list-controls';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
+import { PortalTabs } from '@/components/layout/portal-tabs';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, SECONDARY_ACTION_CLASS } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -30,10 +32,10 @@ import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
 
 const TABS = [
-  { id: 'daily', label: 'Daily Registers' },
-  { id: 'period', label: 'Period Registers' },
-  { id: 'summary', label: 'Attendance Summary' },
-  { id: 'corrections', label: 'Audit Corrections' },
+  { key: 'daily', label: 'Daily Registers' },
+  { key: 'period', label: 'Period Registers' },
+  { key: 'summary', label: 'Attendance Summary' },
+  { key: 'corrections', label: 'Audit Corrections' },
 ];
 
 const VALID_TABS = new Set(['daily', 'period', 'summary', 'corrections']);
@@ -523,10 +525,6 @@ function AdminAttendanceContent() {
 
   const isSuperAdmin = hasAnyRole(sessionData, ['SUPER_ADMIN']);
   const adminRole = isSuperAdmin ? 'SUPER_ADMIN' : 'COACHING_ADMIN';
-  const avgPct = summary.data.length
-    ? Math.round((summary.data.reduce((s, r) => s + r.attendancePercentage, 0) / summary.data.length) * 100) / 100
-    : 0;
-  void avgPct;
 
   return (
     <PortalShell
@@ -549,53 +547,41 @@ function AdminAttendanceContent() {
         onSwitchPortal={switchPortal}
         switchingPortal={switchingPortal}
       >
-        <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
+        <div className="space-y-5 lg:space-y-6">
+          <PageHeader
+            title="Attendance"
+            description="Manage daily and period registers, summaries, and correction history."
+            actions={
+              <Link href="/admin/teacher-attendance" className={SECONDARY_ACTION_CLASS}>
+                Teacher Attendance
+              </Link>
+            }
+          />
+
+          <PortalTabs
+            tabs={TABS}
+            activeKey={activeTab}
+            onChange={(nextTab) => router.push(`/admin/attendance?tab=${nextTab}`)}
+            ariaLabel="Attendance sections"
+            className="lg:hidden"
+          />
+
           {toast ? (
             <ToastBanner variant={toast.variant} title={toast.title} message={toast.message} onDismiss={clearToast} />
           ) : null}
 
-          <nav
-            aria-label="Attendance workspace navigation"
-            className="flex flex-wrap gap-2 border-b border-fk-border pb-2 lg:hidden"
-          >
-            {TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => router.push(`/admin/attendance?tab=${tab.id}`)}
-                  className={
-                    active
-                      ? 'rounded-lg bg-fk-blue px-3.5 py-2 text-xs font-semibold text-white'
-                      : 'rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas'
-                  }
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-            <Link
-              href="/admin/teacher-attendance"
-              className="rounded-lg px-3.5 py-2 text-xs font-medium text-fk-muted transition hover:bg-fk-canvas"
-            >
-              Teacher Attendance
-            </Link>
-          </nav>
-
           {/* TAB 1: DAILY REGISTERS */}
           {activeTab === 'daily' ? (
-            <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
+            <div className="space-y-5 lg:space-y-6">
               <Card>
-                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <CardTitle>Daily Institutional Registers</CardTitle>
-                    <CardDescription className="text-xs sm:text-sm">Official attendance registers used for student attendance percentage (OD-08).</CardDescription>
+                    <CardTitle className="font-serif text-lg font-semibold text-navy">Daily Institutional Registers</CardTitle>
+                    <CardDescription className="text-xs sm:text-sm">Official attendance registers used to calculate student attendance percentage.</CardDescription>
                   </div>
                   <Button
                     size="sm"
-                    className="shrink-0"
+                    className="shrink-0 max-sm:min-h-[44px]"
                     disabled={!defaultSessionId || classes.data.length === 0}
                     onClick={() => setCreateDailyOpen(true)}
                   >
@@ -608,7 +594,7 @@ function AdminAttendanceContent() {
                       <Select
                         value={effectiveDailySessionId}
                         onChange={(e) => setDailySessionId(e.target.value)}
-                        className="h-9 w-full sm:w-44"
+                        className="w-full sm:h-9 sm:w-44"
                         aria-label="Filter daily registers by session"
                       >
                         <option value="">All sessions</option>
@@ -619,7 +605,7 @@ function AdminAttendanceContent() {
                       <Select
                         value={dailyClassFilter}
                         onChange={(e) => setDailyClassFilter(e.target.value)}
-                        className="h-9 w-full sm:w-44"
+                        className="w-full sm:h-9 sm:w-44"
                         aria-label="Filter daily registers by class"
                       >
                         <option value="">All classes</option>
@@ -630,7 +616,7 @@ function AdminAttendanceContent() {
                       <Select
                         value={dailyLockFilter}
                         onChange={(e) => setDailyLockFilter(e.target.value)}
-                        className="h-9 w-full sm:w-36"
+                        className="w-full sm:h-9 sm:w-36"
                         aria-label="Filter by lock status"
                       >
                         <option value="">All locks</option>
@@ -644,7 +630,7 @@ function AdminAttendanceContent() {
                           onChange={(e) => setDailyFromDate(e.target.value)}
                           placeholder="From date"
                           aria-label="From date"
-                          className="h-9 w-full sm:w-40"
+                          className="w-full sm:h-9 sm:w-40"
                         />
                         <Input
                           type="date"
@@ -652,7 +638,7 @@ function AdminAttendanceContent() {
                           onChange={(e) => setDailyToDate(e.target.value)}
                           placeholder="To date"
                           aria-label="To date"
-                          className="h-9 w-full sm:w-40"
+                          className="w-full sm:h-9 sm:w-40"
                         />
                       </div>
                     </>
@@ -668,35 +654,77 @@ function AdminAttendanceContent() {
                     <div className="p-4"><LoadingSkeleton rows={4} /></div>
                   ) : dailyRegisters.errorMsg ? (
                     <div className="p-4"><ErrorBanner title="Could not load daily registers" message={dailyRegisters.errorMsg} onRetry={dailyRegisters.reload} /></div>
-                ) : dailyRegisters.data.length === 0 ? (
-                  <div className="p-4"><EmptyState variant="plain" title="No daily registers" description="Create a daily register to begin marking roll call." /></div>
-                ) : (
-                  <Table variant="plain">
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent ">
-                        <TableHead>Sl No</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Class</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {dailyRegisters.data.map((r, i) => (
-                        <TableRow key={r.id}>
-                          <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
-                            {(dailyRegisters.page - 1) * dailyRegisters.pageSize + i + 1}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs">{r.attendanceDate}</TableCell>
-                          <TableCell className="font-medium text-fk-ink ">{classLabel(r.classId)}</TableCell>
-                          <TableCell>
-                            <Badge variant={r.isLocked ? 'warning' : 'success'}>{r.isLocked ? 'LOCKED' : 'OPEN'}</Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="inline-flex items-center gap-2">
+                  ) : dailyRegisters.data.length === 0 ? (
+                    <div className="p-4"><EmptyState variant="plain" title="No daily registers" description="Create a daily register to begin marking roll call." /></div>
+                  ) : (
+                    <>
+                      <div className="hidden lg:block">
+                        <Table variant="plain">
+                          <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead className="pl-5">Sl No</TableHead>
+                              <TableHead>Date</TableHead>
+                              <TableHead>Class</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead className="pr-5 text-right">Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {dailyRegisters.data.map((r, i) => (
+                              <TableRow key={r.id}>
+                                <TableCell className="whitespace-nowrap pl-5 tabular-nums text-fk-muted">
+                                  {(dailyRegisters.page - 1) * dailyRegisters.pageSize + i + 1}
+                                </TableCell>
+                                <TableCell className="font-mono text-xs">{r.attendanceDate}</TableCell>
+                                <TableCell className="font-medium text-fk-ink">{classLabel(r.classId)}</TableCell>
+                                <TableCell>
+                                  <Badge variant={r.isLocked ? 'warning' : 'success'}>{r.isLocked ? 'LOCKED' : 'OPEN'}</Badge>
+                                </TableCell>
+                                <TableCell className="pr-5 text-right">
+                                  <div className="inline-flex items-center gap-2">
+                                    <Button
+                                      variant={activeDailyRegister?.id === r.id ? 'default' : 'outline'}
+                                      size="sm"
+                                      onClick={() => openDailyRegister(r.id)}
+                                    >
+                                      {activeDailyRegister?.id === r.id ? 'Opened' : 'Open Sheet'}
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      disabled={dailyLockBusyId === r.id}
+                                      onClick={() => handleToggleDailyLock(r)}
+                                    >
+                                      {dailyLockBusyId === r.id ? 'Updating…' : r.isLocked ? 'Unlock' : 'Lock'}
+                                    </Button>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+
+                      <div className="space-y-2.5 p-4 lg:hidden">
+                        {dailyRegisters.data.map((r) => (
+                          <div
+                            key={r.id}
+                            className="space-y-3 rounded-xl border border-line bg-cream/40 p-3.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-navy">{classLabel(r.classId)}</p>
+                                <p className="mt-0.5 font-mono text-xs text-fk-muted">{r.attendanceDate}</p>
+                              </div>
+                              <Badge variant={r.isLocked ? 'warning' : 'success'}>
+                                {r.isLocked ? 'LOCKED' : 'OPEN'}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-2">
                               <Button
                                 variant={activeDailyRegister?.id === r.id ? 'default' : 'outline'}
                                 size="sm"
+                                className="flex-1 max-sm:min-h-[44px]"
                                 onClick={() => openDailyRegister(r.id)}
                               >
                                 {activeDailyRegister?.id === r.id ? 'Opened' : 'Open Sheet'}
@@ -704,44 +732,44 @@ function AdminAttendanceContent() {
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                className="max-sm:min-h-[44px]"
                                 disabled={dailyLockBusyId === r.id}
                                 onClick={() => handleToggleDailyLock(r)}
                               >
                                 {dailyLockBusyId === r.id ? 'Updating…' : r.isLocked ? 'Unlock' : 'Lock'}
                               </Button>
                             </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-              <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
-                <ListPagination
-                  page={dailyRegisters.page}
-                  totalPages={dailyRegisters.totalPages}
-                  total={dailyRegisters.total}
-                  pageSize={dailyRegisters.pageSize}
-                  onPageChange={dailyRegisters.setPage}
-                  loading={dailyRegisters.loading}
-                />
-              </div>
-            </Card>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </CardContent>
+                <div className="border-t border-line px-4 py-3 sm:px-5">
+                  <ListPagination
+                    page={dailyRegisters.page}
+                    totalPages={dailyRegisters.totalPages}
+                    total={dailyRegisters.total}
+                    pageSize={dailyRegisters.pageSize}
+                    onPageChange={dailyRegisters.setPage}
+                    loading={dailyRegisters.loading}
+                  />
+                </div>
+              </Card>
 
               {dailyDetailLoading ? (
                 <LoadingSkeleton rows={5} />
               ) : activeDailyRegister ? (
                 <Card ref={dailyDetailRef}>
-                  <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4 lg:items-start lg:border-b lg:border-fk-border lg:pb-4">
+                  <CardHeader className="flex flex-col gap-3 border-b border-line sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
-                      <CardTitle className="flex flex-wrap items-center gap-2 lg:text-lg">
+                      <CardTitle className="flex flex-wrap items-center gap-2 font-serif text-lg font-semibold text-navy">
                         Roll Call — {classLabel(activeDailyRegister.classId)} ({activeDailyRegister.attendanceDate})
                         <Badge variant={activeDailyRegister.isLocked ? 'warning' : 'success'}>
                           {activeDailyRegister.isLocked ? 'LOCKED' : 'OPEN'}
                         </Badge>
                       </CardTitle>
-                      <CardDescription className="text-xs sm:text-sm lg:mt-1">
+                      <CardDescription className="text-xs sm:text-sm">
                         Mark P/A/L/Lv below and click Save Changes. Locked registers require unlocking or Audit Corrections.
                       </CardDescription>
                     </div>
@@ -749,19 +777,25 @@ function AdminAttendanceContent() {
                       <Button
                         variant="outline"
                         size="sm"
+                        className="max-sm:min-h-[44px]"
                         disabled={dailyLockBusyId === activeDailyRegister.id}
                         onClick={() => handleToggleDailyLock(activeDailyRegister)}
                       >
                         {activeDailyRegister.isLocked ? 'Unlock Register' : 'Lock Register'}
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setActiveDailyRegister(null)}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="max-sm:min-h-[44px]"
+                        onClick={() => setActiveDailyRegister(null)}
+                      >
                         Close
                       </Button>
                     </div>
                   </CardHeader>
-                  <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4 lg:space-y-6">
+                  <CardContent className="space-y-4">
                     {activeDailyRegister.isLocked ? (
-                      <div className="rounded-lg border border-fk-gold bg-fk-gold/10 px-3 py-2 text-xs text-gold-text lg:px-4 lg:py-3   ">
+                      <div className="rounded-xl border border-line bg-cream-2 px-3.5 py-2.5 text-xs text-navy">
                         Register is locked. Direct roll call edits are disabled — use <strong>Audit Corrections</strong> or click <strong>Unlock Register</strong>.
                       </div>
                     ) : null}
@@ -780,8 +814,8 @@ function AdminAttendanceContent() {
                     )}
 
                     {activeDailyRegister.isLocked && (activeDailyRegister.records || []).length > 0 ? (
-                      <div className="space-y-2 pt-2 lg:space-y-3 lg:border-t lg:border-fk-border lg:pt-5 lg:">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted ">
+                      <div className="space-y-2.5 border-t border-line pt-4">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-fk-muted">
                           Post-Lock Audit Corrections
                         </p>
                         <div className="flex flex-wrap gap-2">
@@ -796,6 +830,7 @@ function AdminAttendanceContent() {
                                 key={rec.id}
                                 variant="outline"
                                 size="sm"
+                                className="max-sm:min-h-[44px]"
                                 onClick={() =>
                                   setCorrectionDialog({
                                     registerType: 'DAILY',
@@ -821,16 +856,16 @@ function AdminAttendanceContent() {
 
           {/* TAB 2: PERIOD REGISTERS */}
           {activeTab === 'period' ? (
-            <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
+            <div className="space-y-5 lg:space-y-6">
               <Card>
-                <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <CardTitle>Period Attendance Registers</CardTitle>
-                    <CardDescription className="text-xs sm:text-sm">Subject/period-level engagement tracking.</CardDescription>
+                    <CardTitle className="font-serif text-lg font-semibold text-navy">Period Attendance Registers</CardTitle>
+                    <CardDescription className="text-xs sm:text-sm">Subject and period-level engagement tracking.</CardDescription>
                   </div>
                   <Button
                     size="sm"
-                    className="shrink-0"
+                    className="shrink-0 max-sm:min-h-[44px]"
                     disabled={!defaultSessionId || classes.data.length === 0 || subjects.data.length === 0}
                     onClick={() => setCreatePeriodOpen(true)}
                   >
@@ -843,7 +878,7 @@ function AdminAttendanceContent() {
                       <Select
                         value={effectivePeriodSessionId}
                         onChange={(e) => setPeriodSessionId(e.target.value)}
-                        className="h-9 w-full sm:w-44"
+                        className="w-full sm:h-9 sm:w-44"
                         aria-label="Filter period registers by session"
                       >
                         <option value="">All sessions</option>
@@ -854,7 +889,7 @@ function AdminAttendanceContent() {
                       <Select
                         value={periodClassFilter}
                         onChange={(e) => setPeriodClassFilter(e.target.value)}
-                        className="h-9 w-full sm:w-44"
+                        className="w-full sm:h-9 sm:w-44"
                         aria-label="Filter period registers by class"
                       >
                         <option value="">All classes</option>
@@ -865,7 +900,7 @@ function AdminAttendanceContent() {
                       <Select
                         value={periodSubjectFilter}
                         onChange={(e) => setPeriodSubjectFilter(e.target.value)}
-                        className="h-9 w-full sm:w-44"
+                        className="w-full sm:h-9 sm:w-44"
                         aria-label="Filter period registers by subject"
                       >
                         <option value="">All subjects</option>
@@ -876,7 +911,7 @@ function AdminAttendanceContent() {
                       <Select
                         value={periodLockFilter}
                         onChange={(e) => setPeriodLockFilter(e.target.value)}
-                        className="h-9 w-full sm:w-36"
+                        className="w-full sm:h-9 sm:w-36"
                         aria-label="Filter by lock status"
                       >
                         <option value="">All locks</option>
@@ -890,7 +925,7 @@ function AdminAttendanceContent() {
                           onChange={(e) => setPeriodFromDate(e.target.value)}
                           placeholder="From date"
                           aria-label="From date"
-                          className="h-9 w-full sm:w-40"
+                          className="w-full sm:h-9 sm:w-40"
                         />
                         <Input
                           type="date"
@@ -898,7 +933,7 @@ function AdminAttendanceContent() {
                           onChange={(e) => setPeriodToDate(e.target.value)}
                           placeholder="To date"
                           aria-label="To date"
-                          className="h-9 w-full sm:w-40"
+                          className="w-full sm:h-9 sm:w-40"
                         />
                       </div>
                     </>
@@ -917,57 +952,104 @@ function AdminAttendanceContent() {
                   ) : periodRegisters.data.length === 0 ? (
                     <div className="p-4"><EmptyState variant="plain" title="No period registers" description="Create a period register for a mapped class subject." /></div>
                   ) : (
-                    <Table variant="plain">
-                      <TableHeader>
-                        <TableRow className="hover:bg-transparent ">
-                          <TableHead>Sl No</TableHead>
-                          <TableHead>Date</TableHead>
-                          <TableHead>Period</TableHead>
-                          <TableHead>Class</TableHead>
-                          <TableHead>Subject</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {periodRegisters.data.map((r, i) => (
-                          <TableRow key={r.id}>
-                            <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
-                              {(periodRegisters.page - 1) * periodRegisters.pageSize + i + 1}
-                            </TableCell>
-                            <TableCell className="font-mono text-xs">{r.attendanceDate}</TableCell>
-                            <TableCell className="font-mono text-xs tabular-nums">P{r.periodNumber}</TableCell>
-                            <TableCell className="font-medium text-fk-ink ">{classLabel(r.classId)}</TableCell>
-                            <TableCell>{subjectLabel(r.subjectId)}</TableCell>
-                            <TableCell>
-                              <Badge variant={r.isLocked ? 'warning' : 'success'}>{r.isLocked ? 'LOCKED' : 'OPEN'}</Badge>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <div className="inline-flex items-center gap-2">
-                                <Button
-                                  variant={activePeriodRegister?.id === r.id ? 'default' : 'outline'}
-                                  size="sm"
-                                  onClick={() => openPeriodRegister(r.id)}
-                                >
-                                  {activePeriodRegister?.id === r.id ? 'Opened' : 'Open Sheet'}
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={periodLockBusyId === r.id}
-                                  onClick={() => handleTogglePeriodLock(r)}
-                                >
-                                  {periodLockBusyId === r.id ? 'Updating…' : r.isLocked ? 'Unlock' : 'Lock'}
-                                </Button>
+                    <>
+                      <div className="hidden lg:block">
+                        <Table variant="plain">
+                          <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead className="pl-5">Sl No</TableHead>
+                              <TableHead>Date</TableHead>
+                              <TableHead>Period</TableHead>
+                              <TableHead>Class</TableHead>
+                              <TableHead>Subject</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead className="pr-5 text-right">Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {periodRegisters.data.map((r, i) => (
+                              <TableRow key={r.id}>
+                                <TableCell className="whitespace-nowrap pl-5 tabular-nums text-fk-muted">
+                                  {(periodRegisters.page - 1) * periodRegisters.pageSize + i + 1}
+                                </TableCell>
+                                <TableCell className="font-mono text-xs">{r.attendanceDate}</TableCell>
+                                <TableCell className="font-mono text-xs tabular-nums">P{r.periodNumber}</TableCell>
+                                <TableCell className="font-medium text-fk-ink">{classLabel(r.classId)}</TableCell>
+                                <TableCell>{subjectLabel(r.subjectId)}</TableCell>
+                                <TableCell>
+                                  <Badge variant={r.isLocked ? 'warning' : 'success'}>{r.isLocked ? 'LOCKED' : 'OPEN'}</Badge>
+                                </TableCell>
+                                <TableCell className="pr-5 text-right">
+                                  <div className="inline-flex items-center gap-2">
+                                    <Button
+                                      variant={activePeriodRegister?.id === r.id ? 'default' : 'outline'}
+                                      size="sm"
+                                      onClick={() => openPeriodRegister(r.id)}
+                                    >
+                                      {activePeriodRegister?.id === r.id ? 'Opened' : 'Open Sheet'}
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      disabled={periodLockBusyId === r.id}
+                                      onClick={() => handleTogglePeriodLock(r)}
+                                    >
+                                      {periodLockBusyId === r.id ? 'Updating…' : r.isLocked ? 'Unlock' : 'Lock'}
+                                    </Button>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+
+                      <div className="space-y-2.5 p-4 lg:hidden">
+                        {periodRegisters.data.map((r) => (
+                          <div
+                            key={r.id}
+                            className="space-y-3 rounded-xl border border-line bg-cream/40 p-3.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-navy">
+                                  {classLabel(r.classId)} · P{r.periodNumber}
+                                </p>
+                                <p className="mt-0.5 truncate text-xs text-fk-ink">
+                                  {subjectLabel(r.subjectId)}
+                                </p>
+                                <p className="mt-0.5 font-mono text-xs text-fk-muted">{r.attendanceDate}</p>
                               </div>
-                            </TableCell>
-                          </TableRow>
+                              <Badge variant={r.isLocked ? 'warning' : 'success'}>
+                                {r.isLocked ? 'LOCKED' : 'OPEN'}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                variant={activePeriodRegister?.id === r.id ? 'default' : 'outline'}
+                                size="sm"
+                                className="flex-1 max-sm:min-h-[44px]"
+                                onClick={() => openPeriodRegister(r.id)}
+                              >
+                                {activePeriodRegister?.id === r.id ? 'Opened' : 'Open Sheet'}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="max-sm:min-h-[44px]"
+                                disabled={periodLockBusyId === r.id}
+                                onClick={() => handleTogglePeriodLock(r)}
+                              >
+                                {periodLockBusyId === r.id ? 'Updating…' : r.isLocked ? 'Unlock' : 'Lock'}
+                              </Button>
+                            </div>
+                          </div>
                         ))}
-                      </TableBody>
-                    </Table>
+                      </div>
+                    </>
                   )}
                 </CardContent>
-                <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
+                <div className="border-t border-line px-4 py-3 sm:px-5">
                   <ListPagination
                     page={periodRegisters.page}
                     totalPages={periodRegisters.totalPages}
@@ -983,15 +1065,15 @@ function AdminAttendanceContent() {
                 <LoadingSkeleton rows={5} />
               ) : activePeriodRegister ? (
                 <Card>
-                  <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4 lg:items-start lg:border-b lg:border-fk-border lg:pb-4">
+                  <CardHeader className="flex flex-col gap-3 border-b border-line sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
-                      <CardTitle className="flex flex-wrap items-center gap-2 lg:text-lg">
+                      <CardTitle className="flex flex-wrap items-center gap-2 font-serif text-lg font-semibold text-navy">
                         Roll Call — {classLabel(activePeriodRegister.classId)} · Period {activePeriodRegister.periodNumber}
                         <Badge variant={activePeriodRegister.isLocked ? 'warning' : 'success'}>
                           {activePeriodRegister.isLocked ? 'LOCKED' : 'OPEN'}
                         </Badge>
                       </CardTitle>
-                      <CardDescription className="text-xs sm:text-sm lg:mt-1">
+                      <CardDescription className="text-xs sm:text-sm">
                         {subjectLabel(activePeriodRegister.subjectId)} · {activePeriodRegister.attendanceDate}
                       </CardDescription>
                     </div>
@@ -999,19 +1081,25 @@ function AdminAttendanceContent() {
                       <Button
                         variant="outline"
                         size="sm"
+                        className="max-sm:min-h-[44px]"
                         disabled={periodLockBusyId === activePeriodRegister.id}
                         onClick={() => handleTogglePeriodLock(activePeriodRegister)}
                       >
                         {activePeriodRegister.isLocked ? 'Unlock Register' : 'Lock Register'}
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setActivePeriodRegister(null)}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="max-sm:min-h-[44px]"
+                        onClick={() => setActivePeriodRegister(null)}
+                      >
                         Close
                       </Button>
                     </div>
                   </CardHeader>
-                  <CardContent className="space-y-3 px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4 lg:space-y-6">
+                  <CardContent className="space-y-4">
                     {activePeriodRegister.isLocked ? (
-                      <div className="rounded-lg border border-fk-gold bg-fk-gold/10 px-3 py-2 text-xs text-gold-text lg:px-4 lg:py-3   ">
+                      <div className="rounded-xl border border-line bg-cream-2 px-3.5 py-2.5 text-xs text-navy">
                         Period register is locked. Use Audit Corrections or Unlock Register to modify marks.
                       </div>
                     ) : null}
@@ -1039,11 +1127,11 @@ function AdminAttendanceContent() {
           {/* TAB 3: ATTENDANCE SUMMARY */}
           {activeTab === 'summary' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <CardTitle>Attendance Summary</CardTitle>
+                  <CardTitle className="font-serif text-lg font-semibold text-navy">Attendance Summary</CardTitle>
                   <CardDescription className="text-xs sm:text-sm">
-                    Session-scoped attendance breakdown — (Present + Late) / Total per OD-08.
+                    Session-scoped attendance breakdown: (Present + Late) / Total.
                   </CardDescription>
                 </div>
               </CardHeader>
@@ -1053,7 +1141,7 @@ function AdminAttendanceContent() {
                     <Select
                       value={effectiveSummarySessionId}
                       onChange={(e) => setSummarySessionId(e.target.value)}
-                      className="h-9 w-full sm:w-44"
+                      className="w-full sm:h-9 sm:w-44"
                       aria-label="Academic session"
                     >
                       {sessions.data.length === 0 ? <option value="">No sessions</option> : null}
@@ -1064,7 +1152,7 @@ function AdminAttendanceContent() {
                     <Select
                       value={summaryRegisterType}
                       onChange={(e) => setSummaryRegisterType(e.target.value)}
-                      className="h-9 w-full sm:w-36"
+                      className="w-full sm:h-9 sm:w-36"
                       aria-label="Register type"
                     >
                       <option value="DAILY">DAILY</option>
@@ -1073,7 +1161,7 @@ function AdminAttendanceContent() {
                     <Select
                       value={summaryClassId}
                       onChange={(e) => setSummaryClassId(e.target.value)}
-                      className="h-9 w-full sm:w-44"
+                      className="w-full sm:h-9 sm:w-44"
                       aria-label="Filter by class"
                     >
                       <option value="">All classes</option>
@@ -1085,7 +1173,7 @@ function AdminAttendanceContent() {
                       value={summaryRegisterType === 'PERIOD' ? summarySubjectId : ''}
                       onChange={(e) => setSummarySubjectId(e.target.value)}
                       disabled={summaryRegisterType !== 'PERIOD'}
-                      className="h-9 w-full sm:w-44"
+                      className="w-full sm:h-9 sm:w-44"
                       aria-label="Filter by subject"
                       title={summaryRegisterType !== 'PERIOD' ? 'Select PERIOD register type to filter by subject' : undefined}
                     >
@@ -1101,7 +1189,7 @@ function AdminAttendanceContent() {
                         onChange={(e) => setSummaryFromDate(e.target.value)}
                         placeholder="From date"
                         aria-label="From date"
-                        className="h-9 w-full sm:w-40"
+                        className="w-full sm:h-9 sm:w-40"
                       />
                       <Input
                         type="date"
@@ -1109,7 +1197,7 @@ function AdminAttendanceContent() {
                         onChange={(e) => setSummaryToDate(e.target.value)}
                         placeholder="To date"
                         aria-label="To date"
-                        className="h-9 w-full sm:w-40"
+                        className="w-full sm:h-9 sm:w-40"
                       />
                     </div>
                   </>
@@ -1130,45 +1218,89 @@ function AdminAttendanceContent() {
                 ) : summary.data.length === 0 ? (
                   <div className="p-4"><EmptyState variant="plain" title="No attendance data" description="Attendance summaries appear once registers are marked." /></div>
                 ) : (
-                  <Table variant="plain">
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent ">
-                        <TableHead>Sl No</TableHead>
-                        <TableHead>Student</TableHead>
-                        <TableHead>Present</TableHead>
-                        <TableHead>Absent</TableHead>
-                        <TableHead>Late</TableHead>
-                        <TableHead>Leave</TableHead>
-                        <TableHead>Total</TableHead>
-                        <TableHead>Percentage</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {summary.data.map((r, i) => (
-                        <TableRow key={r.enrollmentId}>
-                          <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
-                            {(summary.page - 1) * summary.pageSize + i + 1}
-                          </TableCell>
-                          <TableCell className="font-medium text-fk-ink ">
-                            {r.studentName || enrollmentLabelMap.get(r.enrollmentId) || `${r.enrollmentId.slice(0, 8)}…`}
-                          </TableCell>
-                          <TableCell className="tabular-nums text-fk-green ">{r.presentCount}</TableCell>
-                          <TableCell className="tabular-nums text-fk-danger ">{r.absentCount}</TableCell>
-                          <TableCell className="tabular-nums text-gold-text ">{r.lateCount}</TableCell>
-                          <TableCell className="tabular-nums text-fk-blue ">{r.leaveCount ?? 0}</TableCell>
-                          <TableCell className="tabular-nums">{r.totalRecords ?? 0}</TableCell>
-                          <TableCell>
+                  <>
+                    <div className="hidden lg:block">
+                      <Table variant="plain">
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead className="pl-5">Sl No</TableHead>
+                            <TableHead>Student</TableHead>
+                            <TableHead>Present</TableHead>
+                            <TableHead>Absent</TableHead>
+                            <TableHead>Late</TableHead>
+                            <TableHead>Leave</TableHead>
+                            <TableHead>Total</TableHead>
+                            <TableHead className="pr-5">Percentage</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {summary.data.map((r, i) => (
+                            <TableRow key={r.enrollmentId}>
+                              <TableCell className="whitespace-nowrap pl-5 tabular-nums text-fk-muted">
+                                {(summary.page - 1) * summary.pageSize + i + 1}
+                              </TableCell>
+                              <TableCell className="font-medium text-fk-ink">
+                                {r.studentName || enrollmentLabelMap.get(r.enrollmentId) || `${r.enrollmentId.slice(0, 8)}…`}
+                              </TableCell>
+                              <TableCell className="tabular-nums text-fk-green">{r.presentCount}</TableCell>
+                              <TableCell className="tabular-nums text-fk-danger">{r.absentCount}</TableCell>
+                              <TableCell className="tabular-nums text-gold-text">{r.lateCount}</TableCell>
+                              <TableCell className="tabular-nums text-navy">{r.leaveCount ?? 0}</TableCell>
+                              <TableCell className="tabular-nums">{r.totalRecords ?? 0}</TableCell>
+                              <TableCell className="pr-5">
+                                <Badge variant={r.attendancePercentage >= 75 ? 'success' : r.attendancePercentage >= 50 ? 'warning' : 'danger'}>
+                                  {r.attendancePercentage}%
+                                </Badge>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+
+                    <div className="space-y-2.5 p-4 lg:hidden">
+                      {summary.data.map((r) => (
+                        <div
+                          key={r.enrollmentId}
+                          className="space-y-2.5 rounded-xl border border-line bg-cream/40 p-3.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="min-w-0 truncate text-sm font-semibold text-navy">
+                              {r.studentName || enrollmentLabelMap.get(r.enrollmentId) || `${r.enrollmentId.slice(0, 8)}…`}
+                            </p>
                             <Badge variant={r.attendancePercentage >= 75 ? 'success' : r.attendancePercentage >= 50 ? 'warning' : 'danger'}>
                               {r.attendancePercentage}%
                             </Badge>
-                          </TableCell>
-                        </TableRow>
+                          </div>
+                          <div className="grid grid-cols-5 gap-1.5 text-center text-xs tabular-nums">
+                            <div className="rounded-lg border border-line bg-white px-1.5 py-1.5">
+                              <span className="block text-[10px] text-fk-muted">P</span>
+                              <span className="font-semibold text-fk-green">{r.presentCount}</span>
+                            </div>
+                            <div className="rounded-lg border border-line bg-white px-1.5 py-1.5">
+                              <span className="block text-[10px] text-fk-muted">A</span>
+                              <span className="font-semibold text-fk-danger">{r.absentCount}</span>
+                            </div>
+                            <div className="rounded-lg border border-line bg-white px-1.5 py-1.5">
+                              <span className="block text-[10px] text-fk-muted">L</span>
+                              <span className="font-semibold text-gold-text">{r.lateCount}</span>
+                            </div>
+                            <div className="rounded-lg border border-line bg-white px-1.5 py-1.5">
+                              <span className="block text-[10px] text-fk-muted">Lv</span>
+                              <span className="font-semibold text-navy">{r.leaveCount ?? 0}</span>
+                            </div>
+                            <div className="rounded-lg border border-line bg-white px-1.5 py-1.5">
+                              <span className="block text-[10px] text-fk-muted">Tot</span>
+                              <span className="font-semibold text-fk-ink">{r.totalRecords ?? 0}</span>
+                            </div>
+                          </div>
+                        </div>
                       ))}
-                    </TableBody>
-                  </Table>
+                    </div>
+                  </>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
+              <div className="border-t border-line px-4 py-3 sm:px-5">
                 <ListPagination
                   page={summary.page}
                   totalPages={summary.totalPages}
@@ -1184,12 +1316,16 @@ function AdminAttendanceContent() {
           {/* TAB 4: AUDIT CORRECTIONS */}
           {activeTab === 'corrections' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <CardTitle>Attendance Corrections</CardTitle>
-                  <CardDescription className="text-xs sm:text-sm">Recorded adjustments stored in `attendance_corrections`.</CardDescription>
+                  <CardTitle className="font-serif text-lg font-semibold text-navy">Attendance Corrections</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm">Attendance corrections are recorded in history.</CardDescription>
                 </div>
-                <Button size="sm" className="shrink-0" onClick={() => setCorrectionDialog({})}>
+                <Button
+                  size="sm"
+                  className="shrink-0 max-sm:min-h-[44px]"
+                  onClick={() => setCorrectionDialog({})}
+                >
                   + New Correction
                 </Button>
               </CardHeader>
@@ -1198,7 +1334,7 @@ function AdminAttendanceContent() {
                   <Select
                     value={correctionFilters.registerType}
                     onChange={(e) => setCorrectionFilters({ registerType: e.target.value })}
-                    className="h-9 w-44"
+                    className="w-full sm:h-9 sm:w-44"
                     aria-label="Filter corrections by register type"
                   >
                     <option value="">All register types</option>
@@ -1222,47 +1358,78 @@ function AdminAttendanceContent() {
                 ) : corrections.data.length === 0 ? (
                   <div className="p-4"><EmptyState variant="plain" title="No corrections recorded" description="Post-lock attendance status corrections appear here." /></div>
                 ) : (
-                  <Table variant="plain">
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent ">
-                        <TableHead>Sl No</TableHead>
-                        <TableHead>Timestamp</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Student / Enrollment</TableHead>
-                        <TableHead>Status Change</TableHead>
-                        <TableHead>Reason</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {corrections.data.map((c, i) => (
-                        <TableRow key={c.id}>
-                          <TableCell className="whitespace-nowrap tabular-nums text-fk-muted">
-                            {(corrections.page - 1) * corrections.pageSize + i + 1}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs text-fk-muted ">
-                            {c.createdAt?.slice(0, 19).replace('T', ' ')}
-                          </TableCell>
-                          <TableCell className="text-xs font-medium text-fk-muted ">
-                            {c.registerType}
-                          </TableCell>
-                          <TableCell className="text-fk-ink ">
-                            {enrollmentLabelMap.get(c.enrollmentId) || `${c.enrollmentId.slice(0, 8)}…`}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1.5">
-                              <Badge variant={STATUS_BADGE_VARIANT[c.previousStatus] || 'default'}>{c.previousStatus}</Badge>
-                              <span className="text-xs text-fk-muted">→</span>
-                              <Badge variant={STATUS_BADGE_VARIANT[c.newStatus] || 'default'}>{c.newStatus}</Badge>
+                  <>
+                    <div className="hidden lg:block">
+                      <Table variant="plain">
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead className="pl-5">Sl No</TableHead>
+                            <TableHead>Timestamp</TableHead>
+                            <TableHead>Type</TableHead>
+                            <TableHead>Student / Enrollment</TableHead>
+                            <TableHead>Status Change</TableHead>
+                            <TableHead className="pr-5">Reason</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {corrections.data.map((c, i) => (
+                            <TableRow key={c.id}>
+                              <TableCell className="whitespace-nowrap pl-5 tabular-nums text-fk-muted">
+                                {(corrections.page - 1) * corrections.pageSize + i + 1}
+                              </TableCell>
+                              <TableCell className="font-mono text-xs text-fk-muted">
+                                {c.createdAt?.slice(0, 19).replace('T', ' ')}
+                              </TableCell>
+                              <TableCell className="text-xs font-medium text-fk-muted">
+                                {c.registerType}
+                              </TableCell>
+                              <TableCell className="text-fk-ink">
+                                {enrollmentLabelMap.get(c.enrollmentId) || `${c.enrollmentId.slice(0, 8)}…`}
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex items-center gap-1.5">
+                                  <Badge variant={STATUS_BADGE_VARIANT[c.previousStatus] || 'default'}>{c.previousStatus}</Badge>
+                                  <span className="text-xs text-fk-muted">→</span>
+                                  <Badge variant={STATUS_BADGE_VARIANT[c.newStatus] || 'default'}>{c.newStatus}</Badge>
+                                </div>
+                              </TableCell>
+                              <TableCell className="pr-5">{c.reason}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+
+                    <div className="space-y-2.5 p-4 lg:hidden">
+                      {corrections.data.map((c) => (
+                        <div
+                          key={c.id}
+                          className="space-y-2 rounded-xl border border-line bg-cream/40 p-3.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-navy">
+                                {enrollmentLabelMap.get(c.enrollmentId) || `${c.enrollmentId.slice(0, 8)}…`}
+                              </p>
+                              <p className="mt-0.5 font-mono text-[11px] text-fk-muted">
+                                {c.createdAt?.slice(0, 19).replace('T', ' ')}
+                              </p>
                             </div>
-                          </TableCell>
-                          <TableCell>{c.reason}</TableCell>
-                        </TableRow>
+                            <Badge variant="default">{c.registerType}</Badge>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={STATUS_BADGE_VARIANT[c.previousStatus] || 'default'}>{c.previousStatus}</Badge>
+                            <span className="text-xs text-fk-muted">→</span>
+                            <Badge variant={STATUS_BADGE_VARIANT[c.newStatus] || 'default'}>{c.newStatus}</Badge>
+                          </div>
+                          <p className="text-xs text-fk-ink">{c.reason}</p>
+                        </div>
                       ))}
-                    </TableBody>
-                  </Table>
+                    </div>
+                  </>
                 )}
               </CardContent>
-              <div className="border-t border-fk-border px-3.5 py-3 sm:px-5">
+              <div className="border-t border-line px-4 py-3 sm:px-5">
                 <ListPagination
                   page={corrections.page}
                   totalPages={corrections.totalPages}
