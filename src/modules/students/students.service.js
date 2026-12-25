@@ -1,4 +1,5 @@
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
+import { formatDobPassword, hashPassword } from '@/lib/auth/crypto';
 import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { nowIso, todayIsoDate } from '@/lib/dates/format';
 import { toEnrollmentDto, toStudentListItemDto } from '@/modules/students/students.dto';
@@ -294,6 +295,16 @@ export async function createStudentService(dbStudents, workerEnv, actorSession, 
       throw new StudentsServiceError('INTERNAL_ERROR', 'STUDENT role is not configured in DB_IDENTITY.', 500);
     }
 
+    const defaultDobPassword = formatDobPassword(input.dateOfBirth);
+    if (!defaultDobPassword) {
+      throw new StudentsServiceError(
+        'VALIDATION_ERROR',
+        'A valid date of birth is required to create a student login account.',
+        400
+      );
+    }
+    const defaultPasswordHash = await hashPassword(defaultDobPassword);
+
     const newUserId = crypto.randomUUID();
     const randomSuffix = String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10, '0');
     // Reserved non-routable +000 prefix (ITU E.164 forbids country codes starting with 0)
@@ -304,10 +315,10 @@ export async function createStudentService(dbStudents, workerEnv, actorSession, 
     await dbIdentity.batch([
       dbIdentity
         .prepare(
-          `INSERT INTO users (id, phone_normalized, email, is_active, password_hash, created_at, updated_at)
-           VALUES (?, ?, NULL, 1, NULL, ?, ?)`
+          `INSERT INTO users (id, phone_normalized, email, is_active, password_hash, must_change_password, created_at, updated_at)
+           VALUES (?, ?, NULL, 1, ?, 0, ?, ?)`
         )
-        .bind(newUserId, syntheticPhone, timestampNow, timestampNow),
+        .bind(newUserId, syntheticPhone, defaultPasswordHash, timestampNow, timestampNow),
       dbIdentity
         .prepare(
           `INSERT INTO user_roles (id, user_id, role_id, created_at)

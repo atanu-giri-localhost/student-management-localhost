@@ -160,6 +160,10 @@ function LoginFormContent() {
         }
 
         resetClientSessionCache();
+        if (payload?.data?.user?.mustChangePassword) {
+          window.location.replace('/student/profile?forcePasswordChange=1');
+          return;
+        }
         router.push('/student/dashboard');
       } catch {
         setErrorMsg('Network error while signing in. Please try again.');
@@ -457,10 +461,23 @@ function LoginFormContent() {
 
                           {settingUp ? (
                             <div className="space-y-1.5">
-                              <Label htmlFor="student-setup-code" required>Setup code</Label>
-                              <Input id="student-setup-code" type="password" autoComplete="one-time-code"
-                                value={setupCode} onChange={(event) => setSetupCode(event.target.value)} required />
-                              <p className="text-xs text-fk-muted">Ask the institute office for a one-time code.</p>
+                              <Label htmlFor="student-setup-code" required>Recovery code</Label>
+                              <Input
+                                id="student-setup-code"
+                                type="text"
+                                autoComplete="one-time-code"
+                                placeholder="e.g. K7M4-P9Q2"
+                                maxLength={12}
+                                className="font-mono uppercase tracking-wider"
+                                value={setupCode}
+                                onChange={(event) => setSetupCode(event.target.value)}
+                                hasError={Boolean(errorMsg)}
+                                aria-describedby="student-setup-code-help"
+                                required
+                              />
+                              <p id="student-setup-code-help" className="text-xs text-fk-muted">
+                                Enter the 8-character code issued by the institute office (valid for 24 hours).
+                              </p>
                             </div>
                           ) : null}
                           <div className="space-y-1.5">
@@ -469,18 +486,23 @@ function LoginFormContent() {
                               id="student-password"
                               type="password"
                               autoComplete={settingUp ? 'new-password' : 'current-password'}
-                              minLength={settingUp ? 12 : undefined}
-                              maxLength={128}
+                              minLength={settingUp ? 8 : undefined}
+                              maxLength={settingUp ? 15 : 128}
                               value={password}
                               onChange={(event) => setPassword(event.target.value)}
                               hasError={Boolean(errorMsg)}
+                              aria-describedby="student-password-help"
                               required
                             />
-                            {settingUp ? <p className="text-xs text-fk-muted">Use at least 12 characters.</p> : null}
+                            <p id="student-password-help" className="text-xs text-fk-muted">
+                              {settingUp
+                                ? 'Use 8 to 15 characters (do not use your date of birth).'
+                                : 'First-time sign-in uses your Date of Birth (DDMMYYYY).'}
+                            </p>
                           </div>
 
                           <Button type="submit" variant="cta" disabled={submitting || !classId} className="w-full">
-                            {submitting ? 'Please wait…' : settingUp ? 'Set Password and Sign In' : 'Sign in as Student'}
+                            {submitting ? 'Please wait…' : settingUp ? 'Reset Password & Sign In' : 'Sign in as Student'}
                           </Button>
                           <Button type="button" variant="ghost" disabled={submitting} className="w-full" onClick={() => {
                             setSettingUp(!settingUp);
@@ -488,7 +510,7 @@ function LoginFormContent() {
                             setPassword('');
                             setErrorMsg('');
                           }}>
-                            {settingUp ? 'Back to sign in' : 'Set up or recover account'}
+                            {settingUp ? 'Back to sign in' : 'Recover account'}
                           </Button>
                         </>
                       ) : (

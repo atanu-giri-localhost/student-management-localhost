@@ -562,6 +562,7 @@ export async function findActiveSessionByTokenHash(identityDb, tokenHash, nowIso
          u.phone_normalized,
          u.email,
          u.is_active,
+         u.must_change_password,
          GROUP_CONCAT(r.name) AS role_names
        FROM sessions s
        INNER JOIN users u ON u.id = s.user_id
@@ -594,6 +595,7 @@ export async function findActiveSessionByTokenHash(identityDb, tokenHash, nowIso
     phoneNormalized: row.phone_normalized,
     email: row.email ?? null,
     isActive: row.is_active === 1,
+    mustChangePassword: Boolean(row.must_change_password),
     assignedRoles,
     roles: assignedRoles,
   };
@@ -668,7 +670,7 @@ export async function revokeAllSessionsForUserBatch(db, { targetUserId, nowIso, 
 export async function findUserPasswordAuthById(identityDb, userId) {
   return await identityDb
     .prepare(
-      `SELECT id, phone_normalized, email, is_active, password_hash, student_setup_hash, student_setup_expires_at, failed_login_attempts, locked_until
+      `SELECT id, phone_normalized, email, is_active, password_hash, must_change_password, student_setup_hash, student_setup_expires_at, failed_login_attempts, locked_until
        FROM users
        WHERE id = ?
        LIMIT 1`
@@ -706,7 +708,7 @@ export async function resetPasswordAttemptsAndCreateSessionBatch(
   const update = setupHash
     ? db.prepare(
         `UPDATE users
-         SET password_hash = ?, student_setup_hash = NULL, student_setup_expires_at = NULL,
+         SET password_hash = ?, must_change_password = 0, student_setup_hash = NULL, student_setup_expires_at = NULL,
              failed_login_attempts = 0, locked_until = NULL, updated_at = ?
          WHERE id = ? AND student_setup_hash = ? AND student_setup_expires_at > ?
            AND (locked_until IS NULL OR locked_until <= ?) AND ${ACTIVE_STUDENT_ACCOUNT}`
@@ -731,7 +733,7 @@ export async function issueStudentSetupBatch(db, { userId, setupHash, expiresAt,
   return await db.batch([
     db.prepare(
       `UPDATE users
-       SET password_hash = NULL, student_setup_hash = ?, student_setup_expires_at = ?,
+       SET password_hash = NULL, must_change_password = 0, student_setup_hash = ?, student_setup_expires_at = ?,
            failed_login_attempts = 0, locked_until = NULL, updated_at = ?
        WHERE id = ? AND ${ACTIVE_STUDENT_ACCOUNT}`
     ).bind(setupHash, expiresAt, nowIso, userId),
@@ -742,4 +744,134 @@ export async function issueStudentSetupBatch(db, { userId, setupHash, expiresAt,
          AND changes() = 1`
     ).bind(nowIso, userId),
   ]);
+}
+
+/**
+ * Atomically reset a student password (admin action), clear recovery codes/lockouts,
+ * write the audit_outbox statement (caller should build with `onlyIfChanged: true`),
+ * and revoke all active `STUDENT` sessions.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {{
+ *   userId: string,
+ *   passwordHash: string,
+ *   mustChangePassword?: number | boolean,
+ *   nowIso: string,
+ *   auditStatement?: unknown,
+ * }} params
+ */
+export async function adminResetStudentPasswordBatch(
+  db,
+  { userId, passwordHash, mustChangePassword = 1, nowIso: updatedAtIso, auditStatement }
+) {
+  const mustChangeFlag = mustChangePassword ? 1 : 0;
+  const statements = [
+    db
+      .prepare(
+        `UPDATE users
+         SET password_hash = ?, must_change_password = ?, student_setup_hash = NULL,
+             student_setup_expires_at = NULL, failed_login_attempts = 0, locked_until = NULL,
+             updated_at = ?
+         WHERE id = ? AND ${ACTIVE_STUDENT_ACCOUNT}`
+      )
+      .bind(passwordHash, mustChangeFlag, updatedAtIso, userId),
+  ];
+
+  if (auditStatement) {
+    statements.push(auditStatement);
+  }
+
+  statements.push(
+    db
+      .prepare(
+        `UPDATE sessions SET revoked_at = ?
+         WHERE user_id = ? AND revoked_at IS NULL AND (active_role = 'STUDENT' OR active_role IS NULL)
+           AND changes() = 1`
+      )
+      .bind(updatedAtIso, userId)
+  );
+
+  return await db.batch(statements);
+}
+
+/**
+ * Count recovery codes issued for a student user at or after `sinceIso` using `audit_outbox`.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {string} userId
+ * @param {string} sinceIso
+ * @returns {Promise<number>}
+ */
+export async function countRecentStudentSetupIssues(db, userId, sinceIso) {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) AS recent_count
+       FROM audit_outbox
+       WHERE entity_type = 'USER_PASSWORD'
+         AND entity_id = ?
+         AND action = 'UPDATE'
+         AND created_at >= ?
+         AND new_values LIKE '%"setupIssued":true%'`
+    )
+    .bind(userId, sinceIso)
+    .first();
+
+  return Number(row?.recent_count ?? 0);
+}
+
+/**
+ * Atomically change a student's own password, clear `must_change_password` and lockouts,
+ * write the audit_outbox statement (`onlyIfChanged: true`), and revoke all OTHER active
+ * `STUDENT` sessions while preserving `currentSessionId` when supplied.
+ *
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {{
+ *   userId: string,
+ *   currentSessionId?: string | null,
+ *   newHash: string,
+ *   nowIso: string,
+ *   auditStatement?: unknown,
+ * }} params
+ */
+export async function changeStudentPasswordBatch(
+  db,
+  { userId, currentSessionId = null, newHash, nowIso: updatedAtIso, auditStatement }
+) {
+  const statements = [
+    db
+      .prepare(
+        `UPDATE users
+         SET password_hash = ?, must_change_password = 0, failed_login_attempts = 0,
+             locked_until = NULL, updated_at = ?
+         WHERE id = ? AND is_active = 1 AND password_hash IS NOT NULL AND student_setup_hash IS NULL`
+      )
+      .bind(newHash, updatedAtIso, userId),
+  ];
+
+  if (auditStatement) {
+    statements.push(auditStatement);
+  }
+
+  statements.push(
+    currentSessionId
+      ? db
+          .prepare(
+            `UPDATE sessions SET revoked_at = ?
+             WHERE user_id = ? AND revoked_at IS NULL
+               AND (active_role = 'STUDENT' OR active_role IS NULL)
+               AND id != ?
+               AND changes() = 1`
+          )
+          .bind(updatedAtIso, userId, currentSessionId)
+      : db
+          .prepare(
+            `UPDATE sessions SET revoked_at = ?
+             WHERE user_id = ? AND revoked_at IS NULL
+               AND (active_role = 'STUDENT' OR active_role IS NULL)
+               AND changes() = 1`
+          )
+          .bind(updatedAtIso, userId)
+  );
+
+  return await db.batch(statements);
 }

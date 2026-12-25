@@ -13,13 +13,18 @@ import { D1_BINDINGS, getDomainDb } from '@/lib/cloudflare/bindings';
 import { getSessionSecret, SESSION_MAX_AGE_SECONDS } from '@/lib/auth/session';
 import { addDaysIso, addMinutesIso, isExpiredIso, nowIso } from '@/lib/dates/format';
 import { resolveRoleForPortal, sortRolesCanonically } from '@/lib/portals';
+import { buildStudentRecoveryMessageText } from '@/lib/whatsapp/ogensync';
 import { createWhatsAppProvider, readConfigString } from '@/lib/whatsapp/provider';
 import { createAuditOutboxStatement } from '@/modules/audit/audit.service';
+import { normalizeRecoveryCode } from '@/modules/auth/auth.schemas';
 import {
+  adminResetStudentPasswordBatch,
+  changeStudentPasswordBatch,
   completeOtpChallengeOutcome,
   consumeIpRateLimitAttempt,
   consumeOtpAndCreateSessionBatch,
   consumeOtpPhoneRateLimitAttempt,
+  countRecentStudentSetupIssues,
   deleteIpRateLimitById,
   deleteOtpChallengeById,
   deleteOtpPhoneRateLimitById,
@@ -723,6 +728,39 @@ export async function revokeUserSessionsService(
 
 const MAX_PASSWORD_FAILURES = 5;
 const PASSWORD_LOCKOUT_MINUTES = 15;
+const STUDENT_SETUP_COOLDOWN_SECONDS = 60;
+const STUDENT_SETUP_MAX_PER_HOUR = 5;
+const RECOVERY_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const RECOVERY_CODE_LENGTH = 8;
+
+function generateRecoveryCode() {
+  const alphabetLen = RECOVERY_CODE_ALPHABET.length;
+  const limit = 256 - (256 % alphabetLen);
+  const byteBuf = new Uint8Array(1);
+  let raw = '';
+  while (raw.length < RECOVERY_CODE_LENGTH) {
+    crypto.getRandomValues(byteBuf);
+    if (byteBuf[0] < limit) {
+      raw += RECOVERY_CODE_ALPHABET[byteBuf[0] % alphabetLen];
+    }
+  }
+  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
+}
+
+function passwordMatchesDob(password, isoDob) {
+  if (typeof password !== 'string' || typeof isoDob !== 'string' || !isoDob.trim()) {
+    return false;
+  }
+  const trimmedDob = isoDob.trim();
+  const formatted = formatDobPassword(trimmedDob);
+  return (formatted.length > 0 && password === formatted) || password === trimmedDob;
+}
+
+function maskPhoneForLog(phoneNormalized) {
+  const value = String(phoneNormalized ?? '');
+  if (value.length <= 6) return '••••';
+  return `${value.slice(0, 4)}******${value.slice(-2)}`;
+}
 
 /**
  * Authenticate a student using Class + Roll Number + Password (defaulting to student DOB `YYYY-MM-DD`
@@ -800,9 +838,9 @@ export async function studentPasswordLoginService(
   }
 
   const currentIso = nowIso(nowDate);
-  const attemptedSetupHash = setupCode ? await hashSessionToken(setupCode) : null;
-  const passwordMatchesDob =
-    password === formatDobPassword(studentMatch.date_of_birth) || password === studentMatch.date_of_birth;
+  const normalizedSetupCode = setupCode ? normalizeRecoveryCode(setupCode) : null;
+  const attemptedSetupHash = normalizedSetupCode ? await hashSessionToken(normalizedSetupCode) : null;
+  const matchesDob = passwordMatchesDob(password, studentMatch.date_of_birth);
   const credentialMatched = attemptedSetupHash
     ? user.student_setup_hash && user.student_setup_expires_at > currentIso &&
       timingSafeEqualHex(attemptedSetupHash, user.student_setup_hash)
@@ -820,7 +858,7 @@ export async function studentPasswordLoginService(
     });
     throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid class, roll number, or credential.', 401);
   }
-  if (attemptedSetupHash && passwordMatchesDob) {
+  if (attemptedSetupHash && matchesDob) {
     throw new AuthServiceError('VALIDATION_ERROR', 'Choose a password other than your date of birth.', 400);
   }
 
@@ -879,6 +917,7 @@ export async function studentPasswordLoginService(
     rawSessionToken,
     session: {
       ...identitySession,
+      mustChangePassword: Boolean(identitySession.mustChangePassword),
       activeRole,
       assignedRoles: userRoles,
       roles: effectiveRoles,
@@ -888,7 +927,8 @@ export async function studentPasswordLoginService(
 }
 
 /**
- * Issue a one-time setup code after an authorized admin verifies the student against admission records.
+ * Issue a one-time 8-character readable recovery code (`XXXX-XXXX`) after an authorized admin
+ * verifies the student against admission records. Enforces 60s cooldown and 5/hour cap per student.
  * The raw code is returned only to the issuing administrator for private handoff.
  */
 export async function issueStudentSetupService(workerEnv, actorSession, studentId, meta = {}) {
@@ -903,19 +943,54 @@ export async function issueStudentSetupService(workerEnv, actorSession, studentI
     throw new AuthServiceError('NOT_FOUND', 'Active student login account not found.', 404);
   }
 
-  const issuedAt = new Date();
+  const issuedAt = meta.nowDate instanceof Date ? meta.nowDate : new Date();
   const currentIso = nowIso(issuedAt);
+  const cooldownSinceIso = new Date(issuedAt.getTime() - STUDENT_SETUP_COOLDOWN_SECONDS * 1000).toISOString();
+  const oneHourAgoIso = addMinutesIso(-60, issuedAt);
+
+  const recentCooldownCount = await countRecentStudentSetupIssues(
+    dbIdentity,
+    student.user_id,
+    cooldownSinceIso
+  );
+  if (recentCooldownCount >= 1) {
+    throw new AuthServiceError(
+      'RATE_LIMITED',
+      'Please wait 60 seconds before issuing another recovery code for this student.',
+      429,
+      { retryAfterSeconds: STUDENT_SETUP_COOLDOWN_SECONDS }
+    );
+  }
+
+  const recentHourCount = await countRecentStudentSetupIssues(
+    dbIdentity,
+    student.user_id,
+    oneHourAgoIso
+  );
+  if (recentHourCount >= STUDENT_SETUP_MAX_PER_HOUR) {
+    throw new AuthServiceError(
+      'RATE_LIMITED',
+      'Too many recovery codes issued for this student in the past hour. Please try again later.',
+      429,
+      { retryAfterSeconds: 3600 }
+    );
+  }
+
   const expiresAt = addDaysIso(1, issuedAt);
-  const setupCode = generateSessionToken();
-  const setupHash = await hashSessionToken(setupCode);
+  const setupCode = generateRecoveryCode();
+  const setupHash = await hashSessionToken(normalizeRecoveryCode(setupCode));
   const auditStatement = createAuditOutboxStatement(dbIdentity, {
     actorUserId: actorSession.userId,
     action: 'UPDATE',
     entityType: 'USER_PASSWORD',
     entityId: student.user_id,
-    newValues: { setupIssued: true, verification: 'ADMIN_ADMISSION_RECORD' },
-    ipAddress: meta.clientIp,
-    requestId: meta.requestId,
+    newValues: {
+      setupIssued: true,
+      verification: 'ADMIN_ADMISSION_RECORD',
+      ...(meta.deliveryChannel ? { deliveryChannel: meta.deliveryChannel } : {}),
+    },
+    ipAddress: meta.clientIp ?? null,
+    requestId: meta.requestId ?? null,
     createdAt: currentIso,
     onlyIfChanged: true,
   });
@@ -933,7 +1008,180 @@ export async function issueStudentSetupService(workerEnv, actorSession, studentI
   return { setupCode, expiresAt };
 }
 
-export async function setStudentPasswordService(workerEnv, _actorSession, studentId, input) {
+/**
+ * Issue a one-time student recovery code and dispatch it over WhatsApp to a verified linked parent.
+ * If delivery fails, returns `deliveryStatus: 'FAILED'` alongside `setupCode` so the admin can
+ * hand it over privately without burning another cooldown window. Never logs `setupCode`.
+ *
+ * @param {Record<string, unknown>} workerEnv
+ * @param {{ userId: string }} actorSession
+ * @param {string} studentId
+ * @param {{ parentProfileId: string, identityVerified: true }} input
+ * @param {{ clientIp?: string | null, requestId?: string | null, nowDate?: Date }} [meta]
+ */
+export async function sendStudentSetupWhatsAppService(
+  workerEnv,
+  actorSession,
+  studentId,
+  input,
+  meta = {}
+) {
+  const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
+
+  const student = await dbStudents
+    .prepare(
+      `SELECT id, user_id, full_name, admission_number
+       FROM students
+       WHERE id = ? AND lifecycle_status = 'ACTIVE'
+       LIMIT 1`
+    )
+    .bind(studentId)
+    .first();
+
+  if (!student?.user_id) {
+    throw new AuthServiceError('NOT_FOUND', 'Active student login account not found.', 404);
+  }
+
+  const parentLink = await dbStudents
+    .prepare(
+      `SELECT pp.id, pp.full_name, pp.phone_normalized
+       FROM parent_students ps
+       INNER JOIN parent_profiles pp ON pp.id = ps.parent_profile_id
+       WHERE ps.student_id = ?
+         AND ps.parent_profile_id = ?
+         AND ps.verification_status = 'VERIFIED'
+       LIMIT 1`
+    )
+    .bind(studentId, input.parentProfileId)
+    .first();
+
+  if (!parentLink) {
+    throw new AuthServiceError(
+      'FORBIDDEN',
+      'Selected parent is not verified and linked to this student.',
+      403
+    );
+  }
+  if (typeof parentLink.phone_normalized !== 'string' || !parentLink.phone_normalized.startsWith('+')) {
+    throw new AuthServiceError(
+      'VALIDATION_ERROR',
+      'Selected parent does not have a valid WhatsApp phone number.',
+      400
+    );
+  }
+
+  let classLabel = '';
+  let rollNumber = '';
+  try {
+    const dbAcademics = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
+    const activeSession = await dbAcademics
+      .prepare('SELECT id FROM academic_sessions WHERE is_active = 1 LIMIT 1')
+      .first();
+    if (activeSession?.id) {
+      const enrollment = await dbStudents
+        .prepare(
+          `SELECT class_id, roll_number
+           FROM enrollments
+           WHERE student_id = ?
+             AND academic_session_id = ?
+             AND enrollment_status = 'ACTIVE'
+           LIMIT 1`
+        )
+        .bind(studentId, activeSession.id)
+        .first();
+      if (enrollment) {
+        rollNumber = enrollment.roll_number ?? '';
+        if (enrollment.class_id) {
+          const cls = await dbAcademics
+            .prepare('SELECT name, section FROM classes WHERE id = ? LIMIT 1')
+            .bind(enrollment.class_id)
+            .first();
+          if (cls?.name) {
+            classLabel = cls.section ? `${cls.name} (${cls.section})` : cls.name;
+          }
+        }
+      }
+    }
+  } catch {
+    // Missing class metadata must not block recovery code issuance or delivery.
+  }
+
+  const { setupCode, expiresAt } = await issueStudentSetupService(workerEnv, actorSession, studentId, {
+    ...meta,
+    deliveryChannel: 'WHATSAPP',
+  });
+
+  const recipientName = parentLink.full_name ?? 'Parent';
+  const recipientPhoneMasked = maskPhoneForLog(parentLink.phone_normalized);
+  const instituteName = readConfigString(workerEnv, 'NEXT_PUBLIC_INSTITUTE_NAME', 'Shri Ramkrishna Bhaban');
+  const appUrl = readConfigString(workerEnv, 'NEXT_PUBLIC_APP_URL') || readConfigString(workerEnv, 'APP_URL') || '';
+  const challengeId = crypto.randomUUID();
+  const messageText = buildStudentRecoveryMessageText({
+    studentName: student.full_name,
+    classLabel,
+    rollNumber,
+    setupCode,
+    expiryHours: 24,
+    appUrl,
+    instituteName,
+  });
+
+  let delivery = null;
+  try {
+    const whatsapp = createWhatsAppProvider(workerEnv);
+    delivery = await whatsapp.sendOtp({
+      phoneNormalized: parentLink.phone_normalized,
+      challengeId,
+      purpose: 'student_recovery',
+      keyPrefix: 'sms-rec-',
+      messageText,
+    });
+  } catch (error) {
+    logAuthWarn('STUDENT_RECOVERY_WA_FAILED', {
+      studentId,
+      challengeId,
+      requestId: meta.requestId ?? null,
+      errorCode: error?.name ?? 'PROVIDER_ERROR',
+      httpStatus: null,
+    });
+    return {
+      setupCode,
+      expiresAt,
+      recipientName,
+      recipientPhoneMasked,
+      deliveryStatus: 'FAILED',
+      deliveryError: 'WhatsApp delivery is temporarily unavailable. Share the code privately.',
+    };
+  }
+
+  if (!delivery?.ok) {
+    logAuthWarn('STUDENT_RECOVERY_WA_FAILED', {
+      studentId,
+      challengeId,
+      requestId: meta.requestId ?? null,
+      errorCode: delivery?.errorCode ?? 'DELIVERY_FAILED',
+      httpStatus: delivery?.httpStatus ?? null,
+    });
+    return {
+      setupCode,
+      expiresAt,
+      recipientName,
+      recipientPhoneMasked,
+      deliveryStatus: 'FAILED',
+      deliveryError: 'WhatsApp delivery failed. Share the recovery code privately with the parent.',
+    };
+  }
+
+  return {
+    setupCode,
+    expiresAt,
+    recipientName,
+    recipientPhoneMasked,
+    deliveryStatus: 'DELIVERED',
+  };
+}
+
+export async function setStudentPasswordService(workerEnv, actorSession, studentId, input, meta = {}) {
   const dbStudents = getDomainDb(workerEnv, D1_BINDINGS.STUDENTS);
   const dbIdentity = getDomainDb(workerEnv, D1_BINDINGS.IDENTITY);
 
@@ -953,38 +1201,81 @@ export async function setStudentPasswordService(workerEnv, _actorSession, studen
     );
   }
 
-  const targetPassword = input.resetToDob ? formatDobPassword(student.date_of_birth) : input.password;
-  if (!targetPassword || targetPassword.length < 6) {
-    throw new AuthServiceError(
-      'VALIDATION_ERROR',
-      'Provide a password of at least 6 characters or choose Reset to DOB.',
-      400
-    );
+  const resetToDob = Boolean(input.resetToDob);
+  let targetPassword = '';
+  if (resetToDob) {
+    targetPassword = formatDobPassword(student.date_of_birth);
+    if (!targetPassword) {
+      throw new AuthServiceError(
+        'VALIDATION_ERROR',
+        'Student date of birth is missing or invalid.',
+        400
+      );
+    }
+  } else {
+    targetPassword = input.password;
+    if (typeof targetPassword !== 'string' || targetPassword.length < 8 || targetPassword.length > 15) {
+      throw new AuthServiceError(
+        'VALIDATION_ERROR',
+        'Provide a password of 8 to 15 characters or choose Reset to DOB.',
+        400
+      );
+    }
+    if (passwordMatchesDob(targetPassword, student.date_of_birth)) {
+      throw new AuthServiceError(
+        'VALIDATION_ERROR',
+        'Choose a password other than the student date of birth.',
+        400
+      );
+    }
   }
 
   const passwordHash = await hashPassword(targetPassword);
   const currentIso = nowIso();
+  const auditStatement = createAuditOutboxStatement(dbIdentity, {
+    actorUserId: actorSession?.userId ?? null,
+    action: 'UPDATE',
+    entityType: 'USER_PASSWORD',
+    entityId: student.user_id,
+    newValues: {
+      adminReset: true,
+      resetToDob,
+      mustChangeOnNextLogin: true,
+    },
+    ipAddress: meta.clientIp ?? null,
+    requestId: meta.requestId ?? null,
+    createdAt: currentIso,
+    onlyIfChanged: true,
+  });
 
-  await dbIdentity
-    .prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
-    .bind(passwordHash, currentIso, student.user_id)
-    .run();
+  const [updated] = await adminResetStudentPasswordBatch(dbIdentity, {
+    userId: student.user_id,
+    passwordHash,
+    mustChangePassword: 1,
+    nowIso: currentIso,
+    auditStatement,
+  });
+
+  if (Number(updated?.meta?.changes ?? 0) !== 1) {
+    throw new AuthServiceError('NOT_FOUND', 'Active student login account not found.', 404);
+  }
 
   return {
     studentId,
     userId: student.user_id,
-    resetToDob: Boolean(input.resetToDob),
+    resetToDob,
+    mustChangePassword: true,
   };
 }
 
 /**
  * Allow an authenticated `STUDENT` to change their own password after verifying
- * their current password.
+ * their current password. Clears `must_change_password` and revokes other student sessions.
  *
  * @param {import('@cloudflare/workers-types').D1Database} dbIdentity
- * @param {{ userId: string, roles?: string[] }} actorSession
+ * @param {{ userId: string, sessionId?: string, roles?: string[] }} actorSession
  * @param {{ currentPassword: string, newPassword: string }} input
- * @param {{ clientIp?: string | null, requestId?: string | null }} [meta]
+ * @param {{ clientIp?: string | null, requestId?: string | null, sessionId?: string | null, workerEnv?: Record<string, unknown> }} [meta]
  */
 export async function changeStudentPasswordService(dbIdentity, actorSession, input, meta = {}) {
   const user = await findUserPasswordAuthById(dbIdentity, actorSession.userId);
@@ -1004,6 +1295,29 @@ export async function changeStudentPasswordService(dbIdentity, actorSession, inp
     throw new AuthServiceError('INVALID_CREDENTIALS', 'Current password is incorrect.', 401);
   }
 
+  if (typeof input.newPassword !== 'string' || input.newPassword.length < 8 || input.newPassword.length > 15) {
+    throw new AuthServiceError(
+      'VALIDATION_ERROR',
+      'New password must be 8 to 15 characters.',
+      400
+    );
+  }
+
+  if (meta.workerEnv) {
+    const dbStudents = getDomainDb(meta.workerEnv, D1_BINDINGS.STUDENTS);
+    const student = await dbStudents
+      .prepare('SELECT date_of_birth FROM students WHERE user_id = ? LIMIT 1')
+      .bind(actorSession.userId)
+      .first();
+    if (student?.date_of_birth && passwordMatchesDob(input.newPassword, student.date_of_birth)) {
+      throw new AuthServiceError(
+        'VALIDATION_ERROR',
+        'Choose a password other than your date of birth.',
+        400
+      );
+    }
+  }
+
   const newHash = await hashPassword(input.newPassword);
   const currentIso = nowIso();
   const auditStatement = createAuditOutboxStatement(dbIdentity, {
@@ -1011,23 +1325,24 @@ export async function changeStudentPasswordService(dbIdentity, actorSession, inp
     action: 'UPDATE',
     entityType: 'USER_PASSWORD',
     entityId: actorSession.userId,
-    newValues: { selfPasswordChanged: true },
+    newValues: { selfChanged: true, mustChangeOnNextLogin: false },
     ipAddress: meta.clientIp ?? null,
     requestId: meta.requestId ?? null,
     createdAt: currentIso,
     onlyIfChanged: true,
   });
 
-  await dbIdentity.batch([
-    dbIdentity
-      .prepare(
-        `UPDATE users
-         SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL, updated_at = ?
-         WHERE id = ?`
-      )
-      .bind(newHash, currentIso, actorSession.userId),
+  const [updated] = await changeStudentPasswordBatch(dbIdentity, {
+    userId: actorSession.userId,
+    currentSessionId: meta.sessionId ?? actorSession.sessionId ?? null,
+    newHash,
+    nowIso: currentIso,
     auditStatement,
-  ]);
+  });
 
-  return { changed: true };
+  if (Number(updated?.meta?.changes ?? 0) !== 1) {
+    throw new AuthServiceError('NOT_FOUND', 'Active user account not found.', 404);
+  }
+
+  return { changed: true, mustChangePassword: false };
 }

@@ -9,7 +9,7 @@ import { jsonOk } from '@/lib/http/response';
  */
 export const GET = withApiHandler(
   async (request, _context, { requestId }) => {
-    const auth = await requireAuth(request, { requestId });
+    const auth = await requireAuth(request, { requestId, allowPasswordChangePending: true });
     if (!auth.ok) {
       // Treat "not signed in" as a successful empty result so client session
       // probes do not surface noisy 401 network errors. Real failures (e.g. DB
@@ -39,6 +39,7 @@ export const GET = withApiHandler(
           fullName,
           email: session.email,
           isActive: session.isActive,
+          mustChangePassword: Boolean(session.mustChangePassword),
         },
         activeRole: session.activeRole,
         assignedRoles: session.assignedRoles,

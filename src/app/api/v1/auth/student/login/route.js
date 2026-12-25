@@ -27,7 +27,7 @@ export async function POST(request) {
     const parsed = await parseJsonBody(request, studentLoginSchema, requestId);
     if (!parsed.ok) return parsed.response;
 
-    const clientIp = getClientIp(request);
+    const clientIp = getClientIp(request, workerEnv);
     const userAgent = request.headers.get('user-agent')?.slice(0, 255) ?? null;
 
     const { rawSessionToken, session } = await studentPasswordLoginService(workerEnv, {
@@ -52,6 +52,7 @@ export async function POST(request) {
           phoneNormalized: session.phoneNormalized,
           email: session.email,
           isActive: session.isActive,
+          mustChangePassword: Boolean(session.mustChangePassword),
         },
         activeRole: session.activeRole,
         assignedRoles: session.assignedRoles,
@@ -66,6 +67,7 @@ export async function POST(request) {
         requestId,
         headers: {
           'Set-Cookie': cookieHeader,
+          'Cache-Control': 'private, no-store',
         },
       }
     );

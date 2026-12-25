@@ -85,6 +85,44 @@ export function buildOtpMessageText({
 }
 
 /**
+ * Format the plain-text WhatsApp student login recovery code message body.
+ * Never log the returned text because it contains the one-time setupCode.
+ *
+ * @param {{
+ *   studentName: string,
+ *   classLabel?: string | null,
+ *   rollNumber?: string | null,
+ *   setupCode: string,
+ *   expiryHours?: number,
+ *   appUrl?: string | null,
+ *   instituteName?: string,
+ * }} params
+ * @returns {string}
+ */
+export function buildStudentRecoveryMessageText({
+  studentName,
+  classLabel,
+  rollNumber,
+  setupCode,
+  expiryHours = 24,
+  appUrl,
+  instituteName = 'Shri Ramkrishna Bhaban',
+}) {
+  const safeName = typeof studentName === 'string' && studentName.trim() ? studentName.trim() : 'your child';
+  const detailParts = [];
+  if (typeof classLabel === 'string' && classLabel.trim()) {
+    detailParts.push(classLabel.trim());
+  }
+  if (typeof rollNumber === 'string' && rollNumber.trim()) {
+    detailParts.push(`Roll ${rollNumber.trim()}`);
+  }
+  const studentDescriptor = detailParts.length > 0 ? `${safeName} (${detailParts.join(', ')})` : safeName;
+  const normalizedUrl = typeof appUrl === 'string' && appUrl.trim() ? appUrl.trim().replace(/\/+$/, '') : '';
+  const portalSuffix = normalizedUrl ? ` Student portal: ${normalizedUrl}` : '';
+  return `${instituteName}: One-time student login recovery code for ${studentDescriptor} is ${setupCode}. Valid for ${expiryHours} hours. Use it to set a new password (8 to 15 characters). Do not share this code outside your family.${portalSuffix}`;
+}
+
+/**
  * Derive an Ogensync-compliant Idempotency-Key (`8..128` chars matching `^[A-Za-z0-9._:-]+$`).
  *
  * @param {string} challengeId
@@ -131,15 +169,15 @@ export function createOgensyncWhatsAppProvider(config) {
    * Retries at most once on deterministic HTTP 429/503 using the exact same key;
    * never automatically retries unknown outcomes (timeouts / transport failures).
    *
-   * @param {{ phoneNormalized: string, otpCode: string, challengeId: string, expiryMinutes: number, purpose?: string, keyPrefix?: string }} params
+   * @param {{ phoneNormalized: string, message: string, challengeId: string, keyPrefix?: string }} params
    * @returns {Promise<{ ok: boolean, providerJobId: string | null, status: string, chargePaise?: number, replayed?: boolean, errorCode?: string, httpStatus?: number }>}
    */
-  async function sendOtp({ phoneNormalized, otpCode, challengeId, expiryMinutes, purpose, keyPrefix }) {
+  async function dispatchTextMessage({ phoneNormalized, message, challengeId, keyPrefix }) {
     const idempotencyKey = buildIdempotencyKey(challengeId, keyPrefix);
     const payload = JSON.stringify({
       phone: phoneNormalized,
       type: 'text',
-      message: buildOtpMessageText({ otpCode, expiryMinutes, instituteName, purpose }),
+      message,
     });
 
     const maxAttempts = 2;
@@ -240,6 +278,49 @@ export function createOgensyncWhatsAppProvider(config) {
   }
 
   /**
+   * Dispatch a pre-formatted plain-text WhatsApp message (e.g., student recovery code)
+   * using the same HTTPS-only, `redirect: 'manual'`, Idempotency-Key transport.
+   *
+   * @param {{ phoneNormalized: string, messageText: string, challengeId: string, keyPrefix?: string }} params
+   */
+  async function sendMessageText({ phoneNormalized, messageText, challengeId, keyPrefix = 'sms-rec-' }) {
+    return await dispatchTextMessage({
+      phoneNormalized,
+      message: messageText,
+      challengeId,
+      keyPrefix,
+    });
+  }
+
+  /**
+   * Dispatch a WhatsApp OTP message or custom recovery message when `messageText` is provided.
+   *
+   * @param {{ phoneNormalized: string, otpCode?: string, challengeId: string, expiryMinutes?: number, purpose?: string, keyPrefix?: string, messageText?: string }} params
+   */
+  async function sendOtp({
+    phoneNormalized,
+    otpCode,
+    challengeId,
+    expiryMinutes,
+    purpose,
+    keyPrefix,
+    messageText,
+  }) {
+    const resolvedKeyPrefix = keyPrefix ?? (purpose === 'student_recovery' ? 'sms-rec-' : 'sms-otp-');
+    const message =
+      typeof messageText === 'string' && messageText.trim().length > 0
+        ? messageText
+        : buildOtpMessageText({ otpCode, expiryMinutes, instituteName, purpose });
+
+    return await dispatchTextMessage({
+      phoneNormalized,
+      message,
+      challengeId,
+      keyPrefix: resolvedKeyPrefix,
+    });
+  }
+
+  /**
    * Query Ogensync WhatsApp connection state (`GET /v1/session`, requires `session:read` scope).
    */
   async function checkSessionStatus() {
@@ -335,6 +416,7 @@ export function createOgensyncWhatsAppProvider(config) {
   return {
     name: 'OGENSYNC',
     sendOtp,
+    sendMessageText,
     checkSessionStatus,
     getMessageStatus,
   };

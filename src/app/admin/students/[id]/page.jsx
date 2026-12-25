@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -25,6 +25,12 @@ import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
+
+const RecoverAccountDialog = lazy(() =>
+  import('@/components/students/RecoverAccountDialog').then((mod) => ({
+    default: mod.RecoverAccountDialog,
+  }))
+);
 
 const LIFECYCLE_STATUSES = ['ACTIVE', 'INACTIVE', 'ALUMNI', 'LEFT'];
 const ENROLLMENT_STATUSES = ['ACTIVE', 'PROMOTED', 'REPEATED', 'TRANSFERRED', 'LEFT'];
@@ -62,11 +68,7 @@ export default function AdminStudentDetailPage() {
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
-  const [passwordOpen, setPasswordOpen] = useState(false);
-  const [customPassword, setCustomPassword] = useState('');
-  const [passwordMsg, setPasswordMsg] = useState('');
-  const [passwordBusy, setPasswordBusy] = useState(false);
-  const [passwordErr, setPasswordErr] = useState('');
+  const [recoverOpen, setRecoverOpen] = useState(false);
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [promoteTarget, setPromoteTarget] = useState(null);
   const [linkGuardianOpen, setLinkGuardianOpen] = useState(false);
@@ -185,6 +187,22 @@ export default function AdminStudentDetailPage() {
     const s = sessions.data.find((x) => x.id === id);
     return s ? `${s.name}${s.isActive ? ' (Active)' : ''}` : id;
   };
+  const activeSessionId = sessions.data.find((s) => s.isActive)?.id;
+  const activeEnrollment =
+    student?.enrollments?.find(
+      (e) =>
+        e.enrollmentStatus === 'ACTIVE' &&
+        (!activeSessionId || e.academicSessionId === activeSessionId)
+    ) ||
+    student?.enrollments?.find((e) => e.enrollmentStatus === 'ACTIVE') ||
+    null;
+  const activeClass = activeEnrollment?.classId
+    ? classes.data.find((x) => x.id === activeEnrollment.classId)
+    : null;
+  const activeClassLabel = activeClass
+    ? `${activeClass.name}${activeClass.section ? ` - ${activeClass.section}` : ''}`
+    : '';
+  const activeRollNumber = activeEnrollment?.rollNumber || '';
 
   return (
     <PortalShell
@@ -231,14 +249,9 @@ export default function AdminStudentDetailPage() {
                         variant="outline"
                         size="sm"
                         className="max-sm:min-h-[44px]"
-                        onClick={() => {
-                          setPasswordErr('');
-                          setPasswordMsg('');
-                          setCustomPassword('');
-                          setPasswordOpen(true);
-                        }}
+                        onClick={() => setRecoverOpen(true)}
                       >
-                        Password
+                        Recover Account
                       </Button>
                     ) : null}
                     <Button
@@ -262,90 +275,18 @@ export default function AdminStudentDetailPage() {
             }
           />
 
-          {passwordOpen && student ? (
-            <Dialog
-              open
-              onClose={() => setPasswordOpen(false)}
-              title="Reset Password"
-              titleClassName="text-base"
-              description="Set a new password or reset to date of birth."
-            >
-              <div className="space-y-6">
-                {passwordErr ? <ErrorBanner title="Password update failed" message={passwordErr} /> : null}
-                {passwordMsg ? (
-                  <div className="rounded-lg border border-fk-green bg-fk-green/10 px-3 py-2 text-sm text-fk-green">
-                    {passwordMsg}
-                  </div>
-                ) : null}
-                <section className="space-y-3">
-                  <p className="text-xs text-fk-muted">
-                    Leave blank to keep the current password, or enter at least 6 characters.
-                  </p>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="stu-new-pass">New Password</Label>
-                    <Input
-                      id="stu-new-pass"
-                      type="password"
-                      minLength={6}
-                      value={customPassword}
-                      onChange={(e) => setCustomPassword(e.target.value)}
-                      placeholder="At least 6 characters"
-                    />
-                  </div>
-                </section>
-                <div className={FORM_FOOTER}>
-                  <Button type="button" variant="outline" onClick={() => setPasswordOpen(false)}>
-                    Close
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={passwordBusy}
-                    onClick={async () => {
-                      setPasswordBusy(true);
-                      setPasswordErr('');
-                      setPasswordMsg('');
-                      try {
-                        await apiFetch(`/api/v1/students/${student.id}/password`, {
-                          method: 'POST',
-                          body: JSON.stringify({ resetToDob: true }),
-                        });
-                        setPasswordMsg('Password reset to date of birth (DDMMYYYY).');
-                      } catch (err) {
-                        setPasswordErr(err?.message || 'Unable to reset password.');
-                      } finally {
-                        setPasswordBusy(false);
-                      }
-                    }}
-                  >
-                    Reset to Date of Birth
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={passwordBusy || customPassword.length < 6}
-                    onClick={async () => {
-                      setPasswordBusy(true);
-                      setPasswordErr('');
-                      setPasswordMsg('');
-                      try {
-                        await apiFetch(`/api/v1/students/${student.id}/password`, {
-                          method: 'POST',
-                          body: JSON.stringify({ password: customPassword }),
-                        });
-                        setCustomPassword('');
-                        setPasswordMsg('Custom password saved.');
-                      } catch (err) {
-                        setPasswordErr(err?.message || 'Unable to update password.');
-                      } finally {
-                        setPasswordBusy(false);
-                      }
-                    }}
-                  >
-                    {passwordBusy ? 'Saving…' : 'Save Password'}
-                  </Button>
-                </div>
-              </div>
-            </Dialog>
+          {recoverOpen && student ? (
+            <Suspense fallback={null}>
+              <RecoverAccountDialog
+                open
+                onClose={() => setRecoverOpen(false)}
+                student={student}
+                classLabel={activeClassLabel}
+                rollNumber={activeRollNumber}
+                guardians={student.guardians || []}
+                onUpdated={() => setReloadKey((k) => k + 1)}
+              />
+            </Suspense>
           ) : null}
 
           {loading ? (

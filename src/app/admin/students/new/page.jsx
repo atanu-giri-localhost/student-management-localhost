@@ -304,7 +304,7 @@ function AdminNewStudentContent() {
         showToast({
           variant: 'success',
           title: `${form.fullName.trim()} registered`,
-          message: 'Open the student profile to issue a setup code.',
+          message: 'Default password is the student’s Date of Birth (DDMMYYYY). Students can sign in immediately and change it in the Student Portal. Use Recover Account on the student profile if they forget it.',
         });
         setCreatedStudentId('');
         setParentMatchNote('');
@@ -487,7 +487,7 @@ function AdminNewStudentContent() {
                 <section className="space-y-3">
                   <h2 className="font-serif text-lg font-semibold text-navy">2. Class &amp; roll number</h2>
                   <p className="text-xs text-fk-muted ">
-                    Roll number auto-fills as the next serial in the class. Issue a one-time account setup code from the student profile after registration.
+                    Roll number auto-fills as the next serial in the class. Default password is the student’s Date of Birth (DDMMYYYY). Students can sign in immediately and change it in the Student Portal. Use Recover Account on the student profile if they forget it.
                   </p>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">

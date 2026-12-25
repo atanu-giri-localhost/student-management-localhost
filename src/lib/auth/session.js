@@ -150,10 +150,10 @@ function isDatabaseOrBindingError(error) {
  * Returns `{ ok: true, session, identityDb, workerEnv }` or `{ ok: false, response }`.
  *
  * @param {Request} request
- * @param {{ requestId?: string, explicitEnv?: Record<string, unknown> }} [options]
+ * @param {{ requestId?: string, explicitEnv?: Record<string, unknown>, allowPasswordChangePending?: boolean }} [options]
  */
 export async function requireAuth(request, options = {}) {
-  const { requestId, explicitEnv } = options;
+  const { requestId, explicitEnv, allowPasswordChangePending = false } = options;
 
   try {
     const workerEnv = await resolveWorkerEnv(explicitEnv);
@@ -201,6 +201,15 @@ export async function requireAuth(request, options = {}) {
     }
 
     const validActiveRole = rawActiveRole;
+    if (!allowPasswordChangePending && validActiveRole === 'STUDENT' && identitySession.mustChangePassword) {
+      return {
+        ok: false,
+        response: jsonError('PASSWORD_CHANGE_REQUIRED', 'Please change your password before continuing.', {
+          status: 403,
+          requestId,
+        }),
+      };
+    }
     const effectiveRoles = validActiveRole ? [validActiveRole] : assignedRoles;
 
     const profiles = await hydrateUserProfiles(workerEnv, {
@@ -212,6 +221,7 @@ export async function requireAuth(request, options = {}) {
       ok: true,
       session: {
         ...identitySession,
+        mustChangePassword: Boolean(identitySession.mustChangePassword),
         activeRole: validActiveRole,
         assignedRoles,
         roles: effectiveRoles,

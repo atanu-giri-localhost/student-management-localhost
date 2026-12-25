@@ -16,7 +16,7 @@ import { logoutService } from '@/modules/auth/auth.service';
  */
 export const POST = withApiHandler(
   async (request, _context, { requestId }) => {
-    const auth = await requireAuth(request, { requestId });
+    const auth = await requireAuth(request, { requestId, allowPasswordChangePending: true });
     if (!auth.ok) return auth.response;
 
     const csrfError = assertSameOrigin(request, { workerEnv: auth.workerEnv, requestId });

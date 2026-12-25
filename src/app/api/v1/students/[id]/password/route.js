@@ -39,19 +39,24 @@ export async function POST(request, context) {
       auth.session,
       idParsed.data,
       body.data,
-      { clientIp: getClientIp(request), requestId }
+      { clientIp: getClientIp(request, auth.workerEnv), requestId }
     );
-    return jsonOk(result, { requestId });
+    return jsonOk(result, {
+      requestId,
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   } catch (error) {
     if (error instanceof AuthServiceError) {
       return jsonError(error.code, error.message, {
         status: error.status,
         requestId,
+        headers: { 'Cache-Control': 'private, no-store' },
       });
     }
     return jsonError('PASSWORD_UPDATE_FAILED', 'Unable to update student password.', {
       status: 500,
       requestId,
+      headers: { 'Cache-Control': 'private, no-store' },
     });
   }
 }

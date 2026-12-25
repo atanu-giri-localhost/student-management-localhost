@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useSession } from '@/lib/auth/use-session';
+import { resetClientSessionCache, useSession } from '@/lib/auth/use-session';
 import { apiFetch } from '@/lib/http/api-client';
 import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
@@ -36,11 +36,15 @@ export default function StudentProfilePage() {
   const [pwSuccess, setPwSuccess] = useState('');
 
   const isAuthorized = hasAnyRole(sessionData, ['STUDENT']);
+  const mustChangePassword = Boolean(sessionData?.user?.mustChangePassword);
   const studentId = sessionData?.profiles?.studentId || null;
-  const { enrollments } = useStudentSessions(studentId, Boolean(sessionData && isAuthorized));
+  const { enrollments } = useStudentSessions(
+    studentId,
+    Boolean(sessionData && isAuthorized && !mustChangePassword)
+  );
 
   useEffect(() => {
-    if (!sessionData || !isAuthorized || !studentId) return;
+    if (!sessionData || !isAuthorized || !studentId || mustChangePassword) return;
 
     let cancelled = false;
     async function loadProfile() {
@@ -64,7 +68,7 @@ export default function StudentProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [sessionData, isAuthorized, studentId]);
+  }, [sessionData, isAuthorized, studentId, mustChangePassword]);
 
   if (loading) {
     return (
@@ -127,10 +131,32 @@ export default function StudentProfilePage() {
       switchingPortal={switchingPortal}
     >
       <div className="space-y-3.5 sm:space-y-6 lg:space-y-6">
+        {mustChangePassword ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-fk-gold bg-fk-gold/15 px-4 py-3 text-sm font-medium text-gold-text"
+          >
+            First-time or reset sign-in: please set a new password (8 to 15 characters, not your date of birth) to unlock your student portal.
+          </div>
+        ) : null}
 
-        {dataError ? <ErrorBanner title="Profile unavailable" message={dataError} /> : null}
+        {!mustChangePassword && dataError ? (
+          <ErrorBanner title="Profile unavailable" message={dataError} />
+        ) : null}
 
-        {!studentId ? (
+        {mustChangePassword ? (
+          <StudentChangePasswordCard
+            mustChangePassword
+            pwForm={pwForm}
+            setPwForm={setPwForm}
+            pwSaving={pwSaving}
+            setPwSaving={setPwSaving}
+            pwError={pwError}
+            setPwError={setPwError}
+            pwSuccess={pwSuccess}
+            setPwSuccess={setPwSuccess}
+          />
+        ) : !studentId ? (
           <EmptyState
             title="No student profile linked"
             description="Contact administration to link your user account to a student record."
@@ -267,6 +293,7 @@ export default function StudentProfilePage() {
             </Card>
 
             <StudentChangePasswordCard
+              mustChangePassword={mustChangePassword}
               pwForm={pwForm}
               setPwForm={setPwForm}
               pwSaving={pwSaving}
@@ -284,6 +311,7 @@ export default function StudentProfilePage() {
 }
 
 function StudentChangePasswordCard({
+  mustChangePassword = false,
   pwForm,
   setPwForm,
   pwSaving,
@@ -298,8 +326,8 @@ function StudentChangePasswordCard({
     setPwError('');
     setPwSuccess('');
 
-    if (pwForm.newPassword.length < 12) {
-      setPwError('New password must be at least 12 characters.');
+    if (pwForm.newPassword.length < 8 || pwForm.newPassword.length > 15) {
+      setPwError('New password must be 8 to 15 characters.');
       return;
     }
     if (pwForm.newPassword !== pwForm.confirmPassword) {
@@ -316,6 +344,11 @@ function StudentChangePasswordCard({
           newPassword: pwForm.newPassword,
         }),
       });
+      resetClientSessionCache();
+      if (mustChangePassword) {
+        window.location.replace('/student/dashboard');
+        return;
+      }
       setPwSuccess('Your password has been updated.');
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
     } catch (err) {
@@ -330,7 +363,7 @@ function StudentChangePasswordCard({
       <CardHeader className="px-3.5 py-3 sm:px-5 sm:py-4">
         <CardTitle>Change Login Password</CardTitle>
         <CardDescription className="hidden sm:block">
-          Update your password (minimum 12 characters). Your roll number and class remain the same.
+          Update your password (8 to 15 characters). Your roll number and class remain the same.
         </CardDescription>
       </CardHeader>
       <CardContent className="px-3.5 py-3 sm:px-5 sm:py-4">
@@ -353,22 +386,28 @@ function StudentChangePasswordCard({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="st-new-pw">New Password (min 12 chars)</Label>
+              <Label htmlFor="st-new-pw">New Password (8–15 chars)</Label>
               <Input
                 id="st-new-pw"
                 type="password"
-                minLength={12}
+                minLength={8}
+                maxLength={15}
                 value={pwForm.newPassword}
                 onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))}
+                aria-describedby="st-new-pw-help"
                 required
               />
+              <p id="st-new-pw-help" className="text-xs text-fk-muted">
+                8 to 15 characters. Cannot match your date of birth.
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="st-cfm-pw">Confirm New Password</Label>
               <Input
                 id="st-cfm-pw"
                 type="password"
-                minLength={12}
+                minLength={8}
+                maxLength={15}
                 value={pwForm.confirmPassword}
                 onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))}
                 required
