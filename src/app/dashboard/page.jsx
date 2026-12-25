@@ -39,8 +39,8 @@ export default function AuthenticatedDashboardPage() {
             onRetry={handleRetry}
           />
           <div>
-            <Link href="/login" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-              Go to sign in
+            <Link href="/" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Go to home
             </Link>
           </div>
         </div>

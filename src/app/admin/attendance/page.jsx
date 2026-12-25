@@ -1,10 +1,8 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { DailyRegister } from '@/components/attendance/daily-register';
-import { PeriodRegister } from '@/components/attendance/period-register';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -30,6 +28,13 @@ import { useSession } from '@/lib/auth/use-session';
 import { todayIsoDate } from '@/lib/dates/format';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
+
+const DailyRegister = lazy(() =>
+  import('@/components/attendance/daily-register').then((m) => ({ default: m.DailyRegister }))
+);
+const PeriodRegister = lazy(() =>
+  import('@/components/attendance/period-register').then((m) => ({ default: m.PeriodRegister }))
+);
 
 const TABS = [
   { key: 'daily', label: 'Daily Registers' },
@@ -803,14 +808,16 @@ function AdminAttendanceContent() {
                     {rosterEnrollments.loading || rosterStudentsLookup.loading ? (
                       <LoadingSkeleton rows={4} />
                     ) : (
-                      <DailyRegister
-                        key={`${activeDailyRegister.id}-${registerSyncTick}-${activeDailyRegister.isLocked ? 'L' : 'O'}`}
-                        students={rosterStudents}
-                        initialRecords={activeDailyRegister.records || []}
-                        disabled={activeDailyRegister.isLocked}
-                        saving={dailySaving}
-                        onSave={handleSaveDailyRecords}
-                      />
+                      <Suspense fallback={<LoadingSkeleton variant="table" rows={6} columns={5} />}>
+                        <DailyRegister
+                          key={`${activeDailyRegister.id}-${registerSyncTick}-${activeDailyRegister.isLocked ? 'L' : 'O'}`}
+                          students={rosterStudents}
+                          initialRecords={activeDailyRegister.records || []}
+                          disabled={activeDailyRegister.isLocked}
+                          saving={dailySaving}
+                          onSave={handleSaveDailyRecords}
+                        />
+                      </Suspense>
                     )}
 
                     {activeDailyRegister.isLocked && (activeDailyRegister.records || []).length > 0 ? (
@@ -1107,16 +1114,18 @@ function AdminAttendanceContent() {
                     {rosterEnrollments.loading || rosterStudentsLookup.loading ? (
                       <LoadingSkeleton rows={4} />
                     ) : (
-                      <PeriodRegister
-                        key={`${activePeriodRegister.id}-${registerSyncTick}-${activePeriodRegister.isLocked ? 'L' : 'O'}`}
-                        students={rosterStudents}
-                        subjectName={subjectLabel(activePeriodRegister.subjectId)}
-                        periodLabel={`${activePeriodRegister.attendanceDate} · Period ${activePeriodRegister.periodNumber}`}
-                        initialRecords={activePeriodRegister.records || []}
-                        disabled={activePeriodRegister.isLocked}
-                        saving={periodSaving}
-                        onSave={handleSavePeriodRecords}
-                      />
+                      <Suspense fallback={<LoadingSkeleton variant="table" rows={6} columns={5} />}>
+                        <PeriodRegister
+                          key={`${activePeriodRegister.id}-${registerSyncTick}-${activePeriodRegister.isLocked ? 'L' : 'O'}`}
+                          students={rosterStudents}
+                          subjectName={subjectLabel(activePeriodRegister.subjectId)}
+                          periodLabel={`${activePeriodRegister.attendanceDate} · Period ${activePeriodRegister.periodNumber}`}
+                          initialRecords={activePeriodRegister.records || []}
+                          disabled={activePeriodRegister.isLocked}
+                          saving={periodSaving}
+                          onSave={handleSavePeriodRecords}
+                        />
+                      </Suspense>
                     )}
                   </CardContent>
                 </Card>

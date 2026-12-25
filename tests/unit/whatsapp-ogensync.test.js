@@ -289,4 +289,74 @@ describe('Transport by Ogensync WhatsApp provider adapter', () => {
       expect.objectContaining({ method: 'GET', redirect: 'manual' })
     );
   });
+
+  it('supports admission_enquiry OTP wording and custom idempotency key prefix without altering login OTP defaults', async () => {
+    const loginText = buildOtpMessageText({
+      otpCode: '492817',
+      expiryMinutes: 5,
+      instituteName: 'Shri Ramkrishna Bhaban',
+    });
+    expect(loginText).toBe(
+      'Your Shri Ramkrishna Bhaban login OTP is 492817. Valid for 5 minutes. Do not share this code with anyone.'
+    );
+
+    const enquiryText = buildOtpMessageText({
+      otpCode: '492817',
+      expiryMinutes: 5,
+      instituteName: 'Shri Ramkrishna Bhaban',
+      purpose: 'admission_enquiry',
+    });
+    expect(enquiryText).toBe(
+      'Your Shri Ramkrishna Bhaban admission enquiry OTP is 492817. Valid for 5 minutes. Do not share this code with anyone.'
+    );
+
+    const enquiryKey = buildIdempotencyKey('22222222-2222-4222-8222-222222222222', 'sms-enq-otp-');
+    expect(enquiryKey).toBe('sms-enq-otp-22222222-2222-4222-8222-222222222222');
+    expect(enquiryKey).toMatch(/^[A-Za-z0-9._:-]{8,128}$/);
+
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          jobId: 'job_enq_otp_001',
+          status: 'queued',
+          replayed: false,
+          chargePaise: 80,
+        }),
+        { status: 202, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const provider = createOgensyncWhatsAppProvider({
+      apiKey: 'trn_live_test_key',
+      baseUrl: 'https://transport.ogensync.com',
+      instituteName: 'Shri Ramkrishna Bhaban',
+      fetchFn: fetchMock,
+    });
+
+    const result = await provider.sendOtp({
+      phoneNormalized: '+919876543210',
+      otpCode: '654321',
+      challengeId: 'enq-chal-uuid-001',
+      expiryMinutes: 5,
+      purpose: 'admission_enquiry',
+      keyPrefix: 'sms-enq-otp-',
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      providerJobId: 'job_enq_otp_001',
+      status: 'queued',
+      chargePaise: 80,
+      replayed: false,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.headers['Idempotency-Key']).toBe('sms-enq-otp-enq-chal-uuid-001');
+    expect(JSON.parse(init.body)).toEqual({
+      phone: '+919876543210',
+      type: 'text',
+      message:
+        'Your Shri Ramkrishna Bhaban admission enquiry OTP is 654321. Valid for 5 minutes. Do not share this code with anyone.',
+    });
+  });
 });

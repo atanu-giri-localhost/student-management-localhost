@@ -48,7 +48,10 @@ export async function GET(request) {
     return jsonPaginated(
       academicSessions,
       { page: parsed.data.page, pageSize: parsed.data.pageSize, total },
-      { requestId }
+      {
+        requestId,
+        headers: { 'Cache-Control': 'private, max-age=60, stale-while-revalidate=300' },
+      }
     );
   } catch (error) {
     if (error instanceof WorkerBindingError) {

@@ -83,8 +83,20 @@ async function purgeAdmissionQueryRateLimits(env, cutoffIso) {
     return;
   }
 
+  let dbStudents;
   try {
-    const dbStudents = getDomainDb(env, D1_BINDINGS.STUDENTS);
+    dbStudents = getDomainDb(env, D1_BINDINGS.STUDENTS);
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: 'ADMISSION_QUERY_RATE_LIMIT_PURGE_FAILED',
+        message: String(err?.message || 'Admission query rate-limit purge failed').slice(0, 200),
+      })
+    );
+    return;
+  }
+
+  try {
     await dbStudents
       .prepare(
         `DELETE FROM admission_query_rate_limits
@@ -97,20 +109,96 @@ async function purgeAdmissionQueryRateLimits(env, cutoffIso) {
       .bind(cutoffIso, RETENTION_DELETE_LIMIT)
       .run();
   } catch (err) {
-    if (typeof err?.message === 'string' && err.message.includes('no such table')) {
-      return;
+    if (!(typeof err?.message === 'string' && err.message.includes('no such table'))) {
+      console.error(
+        JSON.stringify({
+          event: 'ADMISSION_QUERY_RATE_LIMIT_PURGE_FAILED',
+          message: String(err?.message || 'Admission query rate-limit purge failed').slice(0, 200),
+        })
+      );
     }
-    console.error(
-      JSON.stringify({
-        event: 'ADMISSION_QUERY_RATE_LIMIT_PURGE_FAILED',
-        message: String(err?.message || 'Admission query rate-limit purge failed').slice(0, 200),
-      })
-    );
   }
+
+  try {
+    await dbStudents
+      .prepare(
+        `DELETE FROM admission_query_otp_challenges
+         WHERE id IN (
+           SELECT id FROM admission_query_otp_challenges
+           WHERE created_at < ?
+           LIMIT ?
+         )`
+      )
+      .bind(cutoffIso, RETENTION_DELETE_LIMIT)
+      .run();
+  } catch (err) {
+    if (!(typeof err?.message === 'string' && err.message.includes('no such table'))) {
+      console.error(
+        JSON.stringify({
+          event: 'ADMISSION_QUERY_OTP_CHALLENGE_PURGE_FAILED',
+          message: String(err?.message || 'Admission query OTP challenge purge failed').slice(0, 200),
+        })
+      );
+    }
+  }
+}
+
+const HTML_CSP_REPORT_ONLY =
+  "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
+/**
+ * Clone a response and attach baseline security headers only when absent,
+ * preserving existing headers (including multiple `Set-Cookie` entries).
+ *
+ * @param {Response} response
+ * @param {Record<string, unknown>} [env]
+ * @returns {Response}
+ */
+export function applySecurityHeaders(response, env = {}) {
+  if (!response || response.status === 101) {
+    return response;
+  }
+
+  const headers = new Headers(response.headers);
+  const setIfAbsent = (name, value) => {
+    if (!headers.has(name)) {
+      headers.set(name, value);
+    }
+  };
+
+  setIfAbsent('X-Content-Type-Options', 'nosniff');
+  setIfAbsent('X-Frame-Options', 'DENY');
+  setIfAbsent('Referrer-Policy', 'strict-origin-when-cross-origin');
+  setIfAbsent('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+
+  if (String(env?.ENVIRONMENT || '').trim().toLowerCase() === 'production') {
+    setIfAbsent('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+
+  const contentType = String(headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('text/html')) {
+    setIfAbsent('Content-Security-Policy-Report-Only', HTML_CSP_REPORT_ONLY);
+  }
+
+  const body =
+    response.status === 204 || response.status === 205 || response.status === 304
+      ? null
+      : response.body;
+
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 export default {
   ...vinextHandler,
+
+  async fetch(request, env, ctx) {
+    const res = await vinextHandler.fetch(request, env, ctx);
+    return applySecurityHeaders(res, env);
+  },
 
   async scheduled(_controller, env) {
     let reconcileFailed = false;

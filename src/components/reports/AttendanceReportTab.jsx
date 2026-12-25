@@ -216,10 +216,10 @@ export function AttendanceReportTab() {
           <Table variant="plain">
             <TableHeader>
               <TableRow>
-                <TableHead className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-canvas pl-4 sm:pl-5">
-                  Student / Enrollment
+                <TableHead className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-canvas pl-4 pr-2 sm:pl-5">
+                  Sl No
                 </TableHead>
-                <TableHead>Sl No</TableHead>
+                <TableHead>Student / Enrollment</TableHead>
                 <TableHead className="text-right">Total</TableHead>
                 <TableHead className="text-right">Present</TableHead>
                 <TableHead className="text-right">Absent</TableHead>
@@ -239,7 +239,10 @@ export function AttendanceReportTab() {
                 );
                 return (
                   <TableRow key={row.enrollmentId} className="group">
-                    <TableCell className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-surface pl-4 font-medium text-fk-ink transition group-hover:bg-fk-tint sm:pl-5">
+                    <TableCell className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-surface pl-4 pr-2 whitespace-nowrap text-fk-muted tabular-nums transition group-hover:bg-fk-tint sm:pl-5">
+                      {(list.page - 1) * list.pageSize + i + 1}
+                    </TableCell>
+                    <TableCell className="font-medium text-fk-ink">
                       {display.studentId && display.label !== '—' && display.label !== 'Loading…' ? (
                         <Link
                           href={`/admin/students/${display.studentId}`}
@@ -251,9 +254,6 @@ export function AttendanceReportTab() {
                       ) : (
                         display.label
                       )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
-                      {(list.page - 1) * list.pageSize + i + 1}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{row.totalRecords}</TableCell>
                     <TableCell className="text-right tabular-nums">

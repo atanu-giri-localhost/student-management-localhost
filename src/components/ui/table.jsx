@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 
 const TABLE_WRAPPER_VARIANTS = {
-  default: 'w-full overflow-x-auto rounded-[16px] border border-fk-border bg-fk-surface',
+  default: 'w-full overflow-x-auto rounded-2xl border border-fk-border bg-fk-surface',
   plain: 'w-full overflow-x-auto',
 };
 
@@ -11,13 +11,32 @@ const TABLE_WRAPPER_VARIANTS = {
  * @param {{
  *   className?: string,
  *   variant?: 'default' | 'plain',
+ *   refreshing?: boolean,
  *   children: import('react').ReactNode,
  * }} props
  */
-export function Table({ className, variant = 'default', children, ...props }) {
+export function Table({ className, variant = 'default', refreshing = false, children, ...props }) {
+  const isRefreshing = Boolean(refreshing);
+
   return (
-    <div className={TABLE_WRAPPER_VARIANTS[variant] ?? TABLE_WRAPPER_VARIANTS.default}>
-      <table className={cn('w-full min-w-full border-collapse text-left text-xs', className)} {...props}>
+    <div
+      className={cn('relative', TABLE_WRAPPER_VARIANTS[variant] ?? TABLE_WRAPPER_VARIANTS.default)}
+      aria-busy={isRefreshing ? 'true' : undefined}
+    >
+      {isRefreshing ? (
+        <div
+          aria-hidden="true"
+          className="sms-refresh-bar pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5"
+        />
+      ) : null}
+      <table
+        className={cn(
+          'w-full min-w-full border-collapse text-left text-xs transition-opacity duration-150',
+          isRefreshing && 'opacity-60',
+          className
+        )}
+        {...props}
+      >
         {children}
       </table>
     </div>

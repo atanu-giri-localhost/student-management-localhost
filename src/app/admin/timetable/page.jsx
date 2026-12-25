@@ -40,7 +40,34 @@ const VALID_TABS = new Set(['matrix', 'rooms', 'calendar']);
 
 
 const CALENDAR_DAY_TYPES = ['WORKING', 'HOLIDAY', 'EXAM_DAY', 'SPECIAL_EVENT'];
+const DAY_OPTIONS = [
+  { value: 1, label: 'Monday' },
+  { value: 2, label: 'Tuesday' },
+  { value: 3, label: 'Wednesday' },
+  { value: 4, label: 'Thursday' },
+  { value: 5, label: 'Friday' },
+  { value: 6, label: 'Saturday' },
+  { value: 7, label: 'Sunday' },
+];
 const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
+
+function formatMinutesHHMM(totalMinutes) {
+  const clamped = Math.max(0, Math.min(totalMinutes, 23 * 60 + 59));
+  const hours = Math.floor(clamped / 60);
+  const minutes = clamped % 60;
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+function defaultTimesForPeriod(periodNumber) {
+  const safePeriod = Math.max(1, Number.parseInt(periodNumber, 10) || 1);
+  const maxEndMinutes = 23 * 60 + 59;
+  const startMinutes = Math.min(9 * 60 + (safePeriod - 1) * 45, maxEndMinutes - 1);
+  const endMinutes = Math.min(startMinutes + 45, maxEndMinutes);
+  return {
+    startTime: formatMinutesHHMM(startMinutes),
+    endTime: formatMinutesHHMM(endMinutes),
+  };
+}
 
 function formatDayType(dayType) {
   if (!dayType) return '';
@@ -393,29 +420,11 @@ function AdminTimetableContent() {
           {/* TAB 1: WEEKLY MATRIX & SLOTS */}
           {activeTab === 'matrix' ? (
             <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <CardTitle className="font-serif text-lg font-semibold text-navy">Weekly Timetable Matrix</CardTitle>
-                  <CardDescription className="text-xs sm:text-sm">
-                    Select a slot to edit or an empty cell to add. Conflicts are flagged automatically.
-                  </CardDescription>
-                </div>
-                <Button
-                  size="sm"
-                  className="shrink-0 max-sm:min-h-[44px]"
-                  disabled={!effectiveSessionId || classes.data.length === 0 || subjects.data.length === 0 || teachers.data.length === 0}
-                  onClick={() =>
-                    setSlotDialog({
-                      mode: 'create',
-                      preset: {
-                        classId: viewBy === 'class' ? effectiveClassId : undefined,
-                        teacherProfileId: viewBy === 'teacher' ? effectiveTeacherId : undefined,
-                      },
-                    })
-                  }
-                >
-                  + Add Slot
-                </Button>
+              <CardHeader>
+                <CardTitle className="font-serif text-lg font-semibold text-navy">Weekly Timetable Matrix</CardTitle>
+                <CardDescription className="text-xs sm:text-sm">
+                  Click any empty cell to add a slot, or click an existing slot to edit. Conflicts are flagged automatically.
+                </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
@@ -951,6 +960,8 @@ function TimetableSlotDialog({
   onSaved,
 }) {
   const isEdit = mode === 'edit';
+  const initialPeriod = Number(slot?.periodNumber || preset?.periodNumber || 1);
+  const initialDefaults = defaultTimesForPeriod(initialPeriod);
   const [academicSessionId] = useState(
     slot?.academicSessionId || defaultSessionId || sessions[0]?.id || ''
   );
@@ -959,14 +970,54 @@ function TimetableSlotDialog({
   const [teacherProfileId, setTeacherProfileId] = useState(
     slot?.teacherProfileId || preset?.teacherProfileId || ''
   );
-  const [roomId] = useState(slot?.roomId || '');
-  const [roomName] = useState(slot?.roomName || '');
-  const [dayOfWeek] = useState(String(slot?.dayOfWeek || preset?.dayOfWeek || 1));
-  const [periodNumber] = useState(String(slot?.periodNumber || preset?.periodNumber || 1));
-  const [startTime] = useState(slot?.startTime || '09:00');
-  const [endTime] = useState(slot?.endTime || '09:45');
+  const [roomId, setRoomId] = useState(slot?.roomId || '');
+  const [roomName, setRoomName] = useState(slot?.roomName || '');
+  const [dayOfWeek, setDayOfWeek] = useState(String(slot?.dayOfWeek || preset?.dayOfWeek || 1));
+  const [periodNumber, setPeriodNumber] = useState(String(initialPeriod));
+  const [startTime, setStartTime] = useState(
+    isEdit ? slot?.startTime || initialDefaults.startTime : initialDefaults.startTime
+  );
+  const [endTime, setEndTime] = useState(
+    isEdit ? slot?.endTime || initialDefaults.endTime : initialDefaults.endTime
+  );
+  const [timesEdited, setTimesEdited] = useState(isEdit);
+  const [validationError, setValidationError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const { submit, loading, errorMsg } = useApiSubmit(isEdit ? 'PATCH' : 'POST');
+
+  const periodOptions = useMemo(() => {
+    const options = Array.from({ length: 10 }, (_, idx) => idx + 1);
+    const currentPeriod = Number.parseInt(periodNumber, 10);
+    const originalPeriod = Number.parseInt(slot?.periodNumber, 10);
+    if (Number.isInteger(currentPeriod) && currentPeriod > 10 && !options.includes(currentPeriod)) {
+      options.push(currentPeriod);
+    }
+    if (Number.isInteger(originalPeriod) && originalPeriod > 10 && !options.includes(originalPeriod)) {
+      options.push(originalPeriod);
+    }
+    return options.sort((a, b) => a - b);
+  }, [periodNumber, slot?.periodNumber]);
+
+  const roomOptions = useMemo(() => {
+    const active = rooms.filter((r) => Boolean(r.isActive));
+    const currentRoomId = slot?.roomId || roomId;
+    if (currentRoomId && !active.some((r) => r.id === currentRoomId)) {
+      const assigned = rooms.find((r) => r.id === currentRoomId);
+      if (assigned) {
+        return [...active, assigned];
+      }
+      return [
+        ...active,
+        {
+          id: currentRoomId,
+          name: slot?.roomName || `${currentRoomId.slice(0, 8)}…`,
+          code: '',
+          isActive: false,
+        },
+      ];
+    }
+    return active;
+  }, [rooms, slot?.roomId, slot?.roomName, roomId]);
 
   const mappedSubjects = useApiList(
     academicSessionId && classId
@@ -992,8 +1043,23 @@ function TimetableSlotDialog({
   const sortedTeachers = activeTeachers.filter((t) => assignedTeacherIds.has(t.id));
   const effectiveTeacherId = teacherProfileId || sortedTeachers[0]?.id || '';
 
+  function handlePeriodChange(nextPeriod) {
+    setPeriodNumber(nextPeriod);
+    if (!timesEdited) {
+      const nextDefaults = defaultTimesForPeriod(Number(nextPeriod));
+      setStartTime(nextDefaults.startTime);
+      setEndTime(nextDefaults.endTime);
+      setValidationError('');
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
+    if (!startTime || !endTime || endTime <= startTime) {
+      setValidationError('End time must be after start time.');
+      return;
+    }
+    setValidationError('');
     try {
       const selectedRoom = rooms.find((r) => r.id === roomId) || null;
       const resolvedRoomName = roomName.trim() || selectedRoom?.name || null;
@@ -1043,19 +1109,27 @@ function TimetableSlotDialog({
     }
   }
 
+  const displayedError = validationError || errorMsg;
+
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={loading || deleting ? undefined : onClose}
       title={isEdit ? 'Edit Timetable Slot' : 'Add Timetable Slot'}
       titleClassName="text-base"
       description="Subject must be mapped in Class Curriculum and teacher must be assigned to the class & subject."
     >
       <form onSubmit={handleSubmit} className="space-y-6">
-        {errorMsg ? (
+        {displayedError ? (
           <ErrorBanner
-            title={isEdit ? 'Could not update slot' : 'Could not create slot'}
-            message={errorMsg}
+            title={
+              validationError
+                ? 'Invalid schedule timing'
+                : isEdit
+                  ? 'Could not update slot'
+                  : 'Could not create slot'
+            }
+            message={displayedError}
           />
         ) : null}
 
@@ -1098,6 +1172,91 @@ function TimetableSlotDialog({
           </div>
         </section>
 
+        <div className="border-t border-fk-border" />
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-fk-ink">Schedule &amp; Timing</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="sl-day" required>Day</Label>
+              <Select
+                id="sl-day"
+                value={dayOfWeek}
+                onChange={(e) => setDayOfWeek(e.target.value)}
+                required
+              >
+                {DAY_OPTIONS.map((option) => (
+                  <option key={option.value} value={String(option.value)}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="sl-period" required>Period</Label>
+              <Select
+                id="sl-period"
+                value={periodNumber}
+                onChange={(e) => handlePeriodChange(e.target.value)}
+                required
+              >
+                {periodOptions.map((period) => (
+                  <option key={period} value={String(period)}>
+                    Period {period}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="sl-start-time" required>Start Time</Label>
+              <Input
+                id="sl-start-time"
+                type="time"
+                value={startTime}
+                onChange={(e) => {
+                  setStartTime(e.target.value);
+                  setTimesEdited(true);
+                  setValidationError('');
+                }}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="sl-end-time" required>End Time</Label>
+              <Input
+                id="sl-end-time"
+                type="time"
+                value={endTime}
+                onChange={(e) => {
+                  setEndTime(e.target.value);
+                  setTimesEdited(true);
+                  setValidationError('');
+                }}
+                required
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="sl-room">Room (Optional)</Label>
+              <Select
+                id="sl-room"
+                value={roomId}
+                onChange={(e) => {
+                  setRoomId(e.target.value);
+                  setRoomName('');
+                }}
+              >
+                <option value="">No room</option>
+                {roomOptions.map((room) => (
+                  <option key={room.id} value={room.id}>
+                    {room.code ? `${room.name} (${room.code})` : room.name}
+                    {room.isActive ? '' : ' (Inactive)'}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        </section>
+
         <div className="flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             {isEdit ? (
@@ -1107,7 +1266,7 @@ function TimetableSlotDialog({
             ) : null}
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="outline" disabled={loading || deleting} onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={loading || deleting || !effectiveSubjectId || !effectiveTeacherId}>
               {loading ? 'Saving…' : isEdit ? 'Save Slot' : 'Create Slot'}
             </Button>

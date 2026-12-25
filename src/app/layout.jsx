@@ -1,10 +1,11 @@
 import { Crimson_Pro, Source_Sans_3 } from 'next/font/google';
+import { ToastProvider } from '@/components/ui/toast';
 import './globals.css';
 
 const crimsonPro = Crimson_Pro({
   subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  style: ['normal', 'italic'],
+  weight: ['600', '700'],
+  style: ['normal'],
   variable: '--font-crimson-pro',
   display: 'swap',
 });
@@ -45,7 +46,7 @@ export default function RootLayout({ children }) {
       className={`${crimsonPro.variable} ${sourceSans3.variable}`}
     >
       <body className="min-h-screen bg-fk-canvas text-fk-ink antialiased font-sans">
-        {children}
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

@@ -8,6 +8,7 @@ import {
   getNavItemsForRole,
 } from '@/components/layout/nav-config';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { RouteProgressBar } from '@/components/layout/RouteProgressBar';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Topbar } from '@/components/layout/topbar';
 
@@ -45,13 +46,15 @@ export function PortalShell({
   const bottomNavItems = getBottomNavItemsForRole(roleName);
   const mobileDrawerItems = getMobileDrawerItemsForRole(roleName);
   const hasMobileDrawerItems = mobileDrawerItems.length > 0;
+  const pageTransitionKey = String(activePath || '').split('?')[0] || 'page';
 
   const handleCloseMobile = useCallback(() => {
     setMobileMenuOpen(false);
   }, []);
 
   return (
-    <div className="min-h-screen overflow-x-clip scroll-smooth bg-fk-canvas text-fk-ink antialiased">
+    <div className="min-h-screen overflow-x-clip bg-fk-canvas text-fk-ink antialiased">
+      <RouteProgressBar activePath={activePath} />
       <Sidebar
         items={navItems}
         mobileItems={mobileDrawerItems}
@@ -74,7 +77,9 @@ export function PortalShell({
         </div>
         <main className="flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-6">
           <PageContainer size="wide" padding="default">
-            {children}
+            <div key={pageTransitionKey} className="sms-page-enter">
+              {children}
+            </div>
           </PageContainer>
         </main>
       </div>

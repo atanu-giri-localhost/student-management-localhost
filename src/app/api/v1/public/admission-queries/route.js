@@ -13,7 +13,7 @@ import { submitAdmissionQueryService } from '@/modules/admission-queries/admissi
 /**
  * Submit a public Admission Enquiry (`POST /api/v1/public/admission-queries`).
  * Protected by Same-Origin CSRF checks, payload cap, honeypot sink,
- * and atomic per-IP + per-phone sliding-window rate limits.
+ * WhatsApp OTP challenge verification, and atomic 1/hour per-mobile rate limits.
  *
  * @param {Request} request
  */

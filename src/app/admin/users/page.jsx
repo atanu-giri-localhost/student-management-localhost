@@ -825,12 +825,13 @@ export default function AdminUsersPage() {
               total={list.total}
               pageSize={list.pageSize}
               onPageChange={list.setPage}
-              loading={list.loading}
+              loading={Boolean(list.isFetching)}
+              refreshing={Boolean(list.isRefreshing)}
               showPagination={false}
             />
             <CardContent className="p-0">
               {list.loading ? (
-                <div className="p-4"><LoadingSkeleton rows={4} /></div>
+                <LoadingSkeleton variant="table" rows={6} columns={7} />
               ) : list.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner title="Could not load users" message={list.errorMsg} onRetry={list.reload} />
@@ -846,7 +847,7 @@ export default function AdminUsersPage() {
               ) : (
                 <>
                   <div className="hidden lg:block">
-                    <Table variant="plain">
+                    <Table variant="plain" refreshing={Boolean(list.isRefreshing)}>
                       <TableHeader>
                         <TableRow>
                           <TableHead>Sl No</TableHead>
@@ -919,7 +920,7 @@ export default function AdminUsersPage() {
                     </Table>
                   </div>
 
-                  <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
+                  <ul className={cn('space-y-2.5 p-3.5 transition-opacity duration-150 sm:p-4 lg:hidden', list.isRefreshing && 'opacity-60')}>
                     {users.map((u) => {
                       const isSelf = u.id === sessionData.user.id;
                       return (
@@ -1009,7 +1010,8 @@ export default function AdminUsersPage() {
                 total={list.total}
                 pageSize={list.pageSize}
                 onPageChange={list.setPage}
-                loading={list.loading}
+                loading={Boolean(list.isFetching)}
+                refreshing={Boolean(list.isRefreshing)}
               />
             </div>
           </Card>

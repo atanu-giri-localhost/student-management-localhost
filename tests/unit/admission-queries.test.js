@@ -6,10 +6,21 @@ import {
 import { assertCanManageAdmissionQueries } from '@/modules/admission-queries/admission-queries.permissions';
 import {
   createAdmissionQuerySchema,
+  ENQUIRY_SUCCESS_PHONE_WINDOW_SECONDS,
   generateReferenceCode,
+  OTP_EXPIRY_MINUTES,
+  OTP_IP_HOURLY_MAX,
+  OTP_IP_HOURLY_WINDOW_SECONDS,
+  OTP_MAX_ATTEMPTS,
+  OTP_PHONE_HOURLY_MAX,
+  OTP_PHONE_HOURLY_WINDOW_SECONDS,
+  OTP_RESEND_COOLDOWN_SECONDS,
+  requestAdmissionQueryOtpSchema,
   updateAdmissionQuerySchema,
 } from '@/modules/admission-queries/admission-queries.schemas';
 import { hashRateLimitKey } from '@/modules/admission-queries/admission-queries.service';
+
+const VALID_CHALLENGE_ID = '30000000-0000-4000-8000-000000000001';
 
 const VALID_CREATE_PAYLOAD = {
   parentName: 'Ramesh Sharma',
@@ -18,6 +29,8 @@ const VALID_CREATE_PAYLOAD = {
   programType: 'COACHING_AND_MESS',
   phone: '9876543210',
   message: 'Looking for morning batch details.',
+  challengeId: VALID_CHALLENGE_ID,
+  otp: '482913',
 };
 
 const TEST_HMAC_SECRET = 'unit_test_hmac_session_secret_32chars';
@@ -101,6 +114,78 @@ describe('Admission Queries Unit Tests', () => {
       ).toBe(false);
 
       expect(updateAdmissionQuerySchema.safeParse({ status: 'ARCHIVED' }).success).toBe(false);
+    });
+
+    it('validates requestAdmissionQueryOtpSchema with normalized Indian phones and .strict()', () => {
+      for (const rawPhone of ['9876543210', '98765 43210', '+919876543210', '+91 98765-43210']) {
+        const parsed = requestAdmissionQueryOtpSchema.safeParse({ phone: rawPhone });
+        expect(parsed.success, `phone=${rawPhone}`).toBe(true);
+        expect(parsed.data.phone).toBe('+919876543210');
+      }
+
+      const withHoneypot = requestAdmissionQueryOtpSchema.safeParse({
+        phone: '9876543210',
+        website: 'https://spam.example',
+      });
+      expect(withHoneypot.success).toBe(true);
+      expect(withHoneypot.data.website).toBe('https://spam.example');
+
+      for (const badPhone of ['5876543210', '98765', '98765432101', '+14155551234', 'abcdefghij', '']) {
+        const parsed = requestAdmissionQueryOtpSchema.safeParse({ phone: badPhone });
+        expect(parsed.success, `badPhone=${badPhone}`).toBe(false);
+      }
+
+      expect(
+        requestAdmissionQueryOtpSchema.safeParse({
+          phone: '9876543210',
+          extraField: 'unexpected',
+        }).success
+      ).toBe(false);
+    });
+
+    it('requires a valid UUID challengeId and 6-digit numeric otp on createAdmissionQuerySchema', () => {
+      const missingChallenge = { ...VALID_CREATE_PAYLOAD };
+      delete missingChallenge.challengeId;
+      expect(createAdmissionQuerySchema.safeParse(missingChallenge).success).toBe(false);
+
+      expect(
+        createAdmissionQuerySchema.safeParse({
+          ...VALID_CREATE_PAYLOAD,
+          challengeId: 'not-a-uuid',
+        }).success
+      ).toBe(false);
+
+      const missingOtp = { ...VALID_CREATE_PAYLOAD };
+      delete missingOtp.otp;
+      expect(createAdmissionQuerySchema.safeParse(missingOtp).success).toBe(false);
+
+      for (const badOtp of ['', '12345', '1234567', '12ab56', '12 345']) {
+        expect(
+          createAdmissionQuerySchema.safeParse({
+            ...VALID_CREATE_PAYLOAD,
+            otp: badOtp,
+          }).success,
+          `badOtp=${badOtp}`
+        ).toBe(false);
+      }
+
+      const trimmedOtp = createAdmissionQuerySchema.safeParse({
+        ...VALID_CREATE_PAYLOAD,
+        otp: ' 482913 ',
+      });
+      expect(trimmedOtp.success).toBe(true);
+      expect(trimmedOtp.data.otp).toBe('482913');
+    });
+
+    it('exports expected admission enquiry OTP and rate-limit constants', () => {
+      expect(OTP_RESEND_COOLDOWN_SECONDS).toBe(60);
+      expect(OTP_PHONE_HOURLY_MAX).toBe(3);
+      expect(OTP_PHONE_HOURLY_WINDOW_SECONDS).toBe(3600);
+      expect(OTP_IP_HOURLY_MAX).toBe(5);
+      expect(OTP_IP_HOURLY_WINDOW_SECONDS).toBe(3600);
+      expect(OTP_MAX_ATTEMPTS).toBe(5);
+      expect(OTP_EXPIRY_MINUTES).toBe(5);
+      expect(ENQUIRY_SUCCESS_PHONE_WINDOW_SECONDS).toBe(3600);
     });
   });
 

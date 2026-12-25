@@ -160,10 +160,10 @@ export function StudentsReportTab() {
           <Table variant="plain">
             <TableHeader>
               <TableRow>
-                <TableHead className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-canvas pl-4 sm:pl-5">
-                  Full Name
+                <TableHead className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-canvas pl-4 pr-2 sm:pl-5">
+                  Sl No
                 </TableHead>
-                <TableHead>Sl No</TableHead>
+                <TableHead>Full Name</TableHead>
                 <TableHead>Adm. No</TableHead>
                 <TableHead>Class</TableHead>
                 <TableHead>Roll #</TableHead>
@@ -175,7 +175,10 @@ export function StudentsReportTab() {
             <TableBody>
               {list.data.map((st, i) => (
                 <TableRow key={st.id} className="group">
-                  <TableCell className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-surface pl-4 font-medium text-fk-ink transition group-hover:bg-fk-tint sm:pl-5">
+                  <TableCell className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-surface pl-4 pr-2 whitespace-nowrap text-fk-muted tabular-nums transition group-hover:bg-fk-tint sm:pl-5">
+                    {(list.page - 1) * list.pageSize + i + 1}
+                  </TableCell>
+                  <TableCell className="font-medium text-fk-ink">
                     <Link
                       href={`/admin/students/${st.id}`}
                       title={st.fullName}
@@ -183,9 +186,6 @@ export function StudentsReportTab() {
                     >
                       {st.fullName}
                     </Link>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
-                    {(list.page - 1) * list.pageSize + i + 1}
                   </TableCell>
                   <TableCell className="font-mono text-xs text-fk-muted">
                     {st.admissionNumber}

@@ -480,9 +480,7 @@ export function FeeSetupTab({
             </CardHeader>
             <CardContent className="p-0">
               {components.loading ? (
-                <div className="p-4">
-                  <LoadingSkeleton rows={3} />
-                </div>
+                <LoadingSkeleton variant="table" rows={5} columns={5} />
               ) : components.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner
@@ -500,7 +498,7 @@ export function FeeSetupTab({
                   />
                 </div>
               ) : (
-                <Table variant="plain">
+                <Table variant="plain" refreshing={Boolean(components.isRefreshing)}>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
                       <TableHead>Sl No</TableHead>
@@ -611,14 +609,14 @@ export function FeeSetupTab({
               }
               activeFilterCount={structureActiveFilterCount}
               onClearFilters={handleClearStructureFilters}
+              loading={Boolean(structures.isFetching ?? structures.loading)}
+              refreshing={Boolean(structures.isRefreshing)}
               showPagination={false}
             />
 
             <CardContent className="p-0">
               {structures.loading ? (
-                <div className="p-4">
-                  <LoadingSkeleton rows={3} />
-                </div>
+                <LoadingSkeleton variant="table" rows={5} columns={7} />
               ) : structures.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner
@@ -649,7 +647,7 @@ export function FeeSetupTab({
                   />
                 </div>
               ) : (
-                <Table variant="plain">
+                <Table variant="plain" refreshing={Boolean(structures.isRefreshing)}>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
                       <TableHead>Sl No</TableHead>
@@ -713,7 +711,8 @@ export function FeeSetupTab({
                 total={structures.total}
                 pageSize={structures.pageSize}
                 onPageChange={structures.setPage}
-                loading={structures.loading}
+                loading={Boolean(structures.isFetching ?? structures.loading)}
+                refreshing={Boolean(structures.isRefreshing)}
               />
             </div>
           </Card>
@@ -776,14 +775,14 @@ export function FeeSetupTab({
               }
               activeFilterCount={overrideActiveFilterCount}
               onClearFilters={handleClearOverrideFilters}
+              loading={Boolean(overrides.isFetching ?? overrides.loading)}
+              refreshing={Boolean(overrides.isRefreshing)}
               showPagination={false}
             />
 
             <CardContent className="p-0">
               {overrides.loading ? (
-                <div className="p-4">
-                  <LoadingSkeleton rows={3} />
-                </div>
+                <LoadingSkeleton variant="table" rows={5} columns={7} />
               ) : overrides.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner
@@ -814,7 +813,7 @@ export function FeeSetupTab({
                   />
                 </div>
               ) : (
-                <Table variant="plain">
+                <Table variant="plain" refreshing={Boolean(overrides.isRefreshing)}>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
                       <TableHead>Sl No</TableHead>
@@ -911,7 +910,8 @@ export function FeeSetupTab({
                 total={overrides.total}
                 pageSize={overrides.pageSize}
                 onPageChange={overrides.setPage}
-                loading={overrides.loading}
+                loading={Boolean(overrides.isFetching ?? overrides.loading)}
+                refreshing={Boolean(overrides.isRefreshing)}
               />
             </div>
           </Card>

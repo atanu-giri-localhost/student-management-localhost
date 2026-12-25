@@ -249,3 +249,128 @@ export function suggestSubjectCode(name, existingCodes = []) {
     suffix += 1;
   }
 }
+
+const VALID_ACADEMICS_TABS = new Set(['sessions', 'classes', 'curriculum']);
+
+/**
+ * Format a class object as `Name - Section`, or just `Name` when section is absent.
+ * Returns `''` when `cls` or `cls.name` is missing.
+ *
+ * @param {{ name?: string | null, section?: string | null } | null | undefined} cls
+ * @returns {string}
+ */
+export function formatClassDisplayName(cls) {
+  if (!cls || typeof cls.name !== 'string') {
+    return '';
+  }
+  const name = cls.name.trim();
+  if (!name) {
+    return '';
+  }
+  const section = typeof cls.section === 'string' ? cls.section.trim() : '';
+  return section ? `${name} - ${section}` : name;
+}
+
+/**
+ * Resolve the active Admin Academics tab from a raw query param and active-session state.
+ *
+ * @param {string | null | undefined} rawTab
+ * @param {boolean} [hasActiveSession]
+ * @returns {'sessions' | 'classes' | 'curriculum'}
+ */
+export function resolveDefaultAcademicsTab(rawTab, hasActiveSession = false) {
+  if (typeof rawTab === 'string' && VALID_ACADEMICS_TABS.has(rawTab)) {
+    return rawTab;
+  }
+  return hasActiveSession ? 'classes' : 'sessions';
+}
+
+/**
+ * Summarize class subject and teacher assignments into deduplicated counts and class teachers.
+ *
+ * @param {Array<{ subjectId?: string | null }>} [classSubjects]
+ * @param {Array<{ teacherProfileId?: string | null, teacherName?: string | null, responsibilityCategory?: string | null }>} [teacherAssignments]
+ * @returns {{ subjectCount: number, teacherCount: number, classTeachers: Array<{ teacherProfileId: string, teacherName: string }> }}
+ */
+export function summarizeClassAssignments(classSubjects = [], teacherAssignments = []) {
+  const subjectIds = new Set();
+  if (Array.isArray(classSubjects)) {
+    for (const row of classSubjects) {
+      if (row && row.subjectId) {
+        subjectIds.add(row.subjectId);
+      }
+    }
+  }
+
+  const teacherIds = new Set();
+  const classTeacherIds = new Set();
+  const classTeachers = [];
+  if (Array.isArray(teacherAssignments)) {
+    for (const row of teacherAssignments) {
+      if (!row || !row.teacherProfileId) {
+        continue;
+      }
+      teacherIds.add(row.teacherProfileId);
+      if (row.responsibilityCategory === 'CLASS_TEACHER' && !classTeacherIds.has(row.teacherProfileId)) {
+        classTeacherIds.add(row.teacherProfileId);
+        classTeachers.push({
+          teacherProfileId: row.teacherProfileId,
+          teacherName: typeof row.teacherName === 'string' ? row.teacherName : '',
+        });
+      }
+    }
+  }
+
+  return {
+    subjectCount: subjectIds.size,
+    teacherCount: teacherIds.size,
+    classTeachers,
+  };
+}
+
+/**
+ * Group unique `CLASS_TEACHER` assignments by `classId`.
+ *
+ * @param {Array<{ classId?: string | null, teacherProfileId?: string | null, teacherName?: string | null, responsibilityCategory?: string | null }>} [teacherAssignments]
+ * @returns {Map<string, Array<{ teacherProfileId: string, teacherName: string }>>}
+ */
+export function groupClassTeachersByClassId(teacherAssignments = []) {
+  const grouped = new Map();
+  const seenByClass = new Map();
+
+  if (!Array.isArray(teacherAssignments)) {
+    return grouped;
+  }
+
+  for (const row of teacherAssignments) {
+    if (!row || row.responsibilityCategory !== 'CLASS_TEACHER') {
+      continue;
+    }
+    const { classId, teacherProfileId } = row;
+    if (!classId || !teacherProfileId) {
+      continue;
+    }
+
+    let seenTeachers = seenByClass.get(classId);
+    if (!seenTeachers) {
+      seenTeachers = new Set();
+      seenByClass.set(classId, seenTeachers);
+    }
+    if (seenTeachers.has(teacherProfileId)) {
+      continue;
+    }
+    seenTeachers.add(teacherProfileId);
+
+    let list = grouped.get(classId);
+    if (!list) {
+      list = [];
+      grouped.set(classId, list);
+    }
+    list.push({
+      teacherProfileId,
+      teacherName: typeof row.teacherName === 'string' ? row.teacherName : '',
+    });
+  }
+
+  return grouped;
+}

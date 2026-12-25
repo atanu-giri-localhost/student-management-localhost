@@ -18,6 +18,7 @@ import { apiFetch } from '@/lib/http/api-client';
 import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
 const DAY_NAMES = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const ACTIVE_DAYS = [1, 2, 3, 4, 5, 6, 7];
 
 function getDefaultDayOfWeek() {
   const jsDay = new Date().getDay();
@@ -93,24 +94,12 @@ export default function StudentTimetablePage() {
     return map;
   }, [slots]);
 
-  const hasSunday = useMemo(
-    () => slots.some((slot) => Number(slot.dayOfWeek) === 7),
-    [slots]
-  );
-
-  const activeDays = useMemo(
-    () => (hasSunday ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6]),
-    [hasSunday]
-  );
-
-  const resolvedSelectedDay = !hasSunday && selectedDay === 7 ? 1 : selectedDay;
-
   const daySlots = useMemo(
     () =>
       slots
-        .filter((slot) => Number(slot.dayOfWeek) === resolvedSelectedDay)
+        .filter((slot) => Number(slot.dayOfWeek) === selectedDay)
         .sort((a, b) => Number(a.periodNumber || 0) - Number(b.periodNumber || 0)),
-    [slots, resolvedSelectedDay]
+    [slots, selectedDay]
   );
 
   if (loading) {
@@ -202,12 +191,10 @@ export default function StudentTimetablePage() {
               <div
                 role="tablist"
                 aria-label="Select day of week"
-                className={`grid gap-1 rounded-xl border border-fk-border bg-fk-canvas p-1   ${
-                  hasSunday ? 'grid-cols-7' : 'grid-cols-6'
-                }`}
+                className="grid grid-cols-7 gap-1 rounded-xl border border-fk-border bg-fk-canvas p-1"
               >
-                {activeDays.map((dayNum) => {
-                  const isActive = resolvedSelectedDay === dayNum;
+                {ACTIVE_DAYS.map((dayNum) => {
+                  const isActive = selectedDay === dayNum;
                   return (
                     <button
                       key={dayNum}
@@ -229,7 +216,7 @@ export default function StudentTimetablePage() {
 
               {daySlots.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-fk-border bg-fk-surface px-4 py-6 text-center text-xs text-fk-muted   ">
-                  No classes scheduled for {DAY_NAMES[resolvedSelectedDay]}.
+                  No classes scheduled for {DAY_NAMES[selectedDay]}.
                 </div>
               ) : (
                 <div className="space-y-2.5">

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, lazy } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -9,14 +9,35 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { PortalTabs } from '@/components/layout/portal-tabs';
-import { AttendanceReportTab } from '@/components/reports/AttendanceReportTab';
-import { ExaminationsReportTab } from '@/components/reports/ExaminationsReportTab';
-import { FeeCollectionReportTab } from '@/components/reports/FeeCollectionReportTab';
-import { FeeOutstandingReportTab } from '@/components/reports/FeeOutstandingReportTab';
 import { REPORT_TABS, VALID_REPORT_TABS } from '@/components/reports/reports-helpers';
-import { StudentsReportTab } from '@/components/reports/StudentsReportTab';
 import { useSession } from '@/lib/auth/use-session';
 import { hasAnyRole } from '@/lib/portals';
+
+const AttendanceReportTab = lazy(() =>
+  import('@/components/reports/AttendanceReportTab').then((m) => ({
+    default: m.AttendanceReportTab,
+  }))
+);
+const ExaminationsReportTab = lazy(() =>
+  import('@/components/reports/ExaminationsReportTab').then((m) => ({
+    default: m.ExaminationsReportTab,
+  }))
+);
+const FeeCollectionReportTab = lazy(() =>
+  import('@/components/reports/FeeCollectionReportTab').then((m) => ({
+    default: m.FeeCollectionReportTab,
+  }))
+);
+const FeeOutstandingReportTab = lazy(() =>
+  import('@/components/reports/FeeOutstandingReportTab').then((m) => ({
+    default: m.FeeOutstandingReportTab,
+  }))
+);
+const StudentsReportTab = lazy(() =>
+  import('@/components/reports/StudentsReportTab').then((m) => ({
+    default: m.StudentsReportTab,
+  }))
+);
 
 const REPORT_PORTAL_TABS = REPORT_TABS.map((tab) => ({
   key: tab.id,
@@ -107,11 +128,13 @@ function AdminReportsContent() {
             id={`report-tabpanel-${activeTab}`}
             role="tabpanel"
           >
-            {activeTab === 'students' ? <StudentsReportTab /> : null}
-            {activeTab === 'attendance' ? <AttendanceReportTab /> : null}
-            {activeTab === 'examinations' ? <ExaminationsReportTab /> : null}
-            {activeTab === 'collection' ? <FeeCollectionReportTab /> : null}
-            {activeTab === 'outstanding' ? <FeeOutstandingReportTab /> : null}
+            <Suspense fallback={<LoadingSkeleton variant="table" rows={6} columns={6} />}>
+              {activeTab === 'students' ? <StudentsReportTab /> : null}
+              {activeTab === 'attendance' ? <AttendanceReportTab /> : null}
+              {activeTab === 'examinations' ? <ExaminationsReportTab /> : null}
+              {activeTab === 'collection' ? <FeeCollectionReportTab /> : null}
+              {activeTab === 'outstanding' ? <FeeOutstandingReportTab /> : null}
+            </Suspense>
           </div>
         </div>
       </PortalRoleGuard>

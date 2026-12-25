@@ -12,6 +12,21 @@ import {
 import { cn } from '@/lib/utils';
 
 /**
+ * Core portal routes that keep default Next.js viewport prefetching enabled.
+ * Secondary sidebar links disable automatic prefetch to avoid mobile request bursts.
+ */
+export const CORE_PREFETCH_HREFS = new Set([
+  '/admin/dashboard',
+  '/admin/students',
+  '/admin/attendance',
+  '/admin/finance',
+  '/teacher/dashboard',
+  '/teacher/attendance',
+  '/parent/dashboard',
+  '/student/dashboard',
+]);
+
+/**
  * Determine whether a child sub-navigation link matches the current activePath.
  * Bare group paths match `defaultChildHref` when provided (falling back to
  * `/admin/academics` -> `/admin/academics?tab=sessions` for 2-arg callers).
@@ -167,10 +182,12 @@ function SidebarContent({
                             normalizedActivePath,
                             item.children[0]?.href
                           );
+                          const childBaseHref = String(child.href || '').split('?')[0];
                           return (
                             <li key={child.href}>
                               <Link
                                 href={child.href}
+                                prefetch={CORE_PREFETCH_HREFS.has(childBaseHref) ? undefined : false}
                                 aria-current={childActive ? 'page' : undefined}
                                 onClick={isMobile ? onCloseMobile : undefined}
                                 className={cn(
@@ -195,10 +212,12 @@ function SidebarContent({
               const isActive =
                 basePath === item.href ||
                 (item.href !== '/' && basePath.startsWith(`${item.href}/`));
+              const baseHref = String(item.href || '').split('?')[0];
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={CORE_PREFETCH_HREFS.has(baseHref) ? undefined : false}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={isMobile ? onCloseMobile : undefined}
                   className={cn(

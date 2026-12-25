@@ -13,15 +13,25 @@ import { Input } from '@/components/ui/input';
  *   pageSize: number,
  *   onPageChange: (page: number) => void,
  *   loading?: boolean,
+ *   refreshing?: boolean,
  * }} props
  */
-export function ListPagination({ page, totalPages, total, pageSize, onPageChange, loading = false }) {
+export function ListPagination({
+  page,
+  totalPages,
+  total,
+  pageSize,
+  onPageChange,
+  loading = false,
+  refreshing = false,
+}) {
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
+  const isBusy = Boolean(loading || refreshing);
 
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <span className="text-center text-xs text-fk-muted sm:text-left">
+      <span className="text-center text-xs tabular-nums text-fk-muted sm:text-left">
         {total === 0 ? 'No results' : `${from}–${to} of ${total}`}
       </span>
       <div className="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
@@ -31,11 +41,11 @@ export function ListPagination({ page, totalPages, total, pageSize, onPageChange
           size="sm"
           className="flex-1 max-sm:min-h-[44px] sm:flex-none"
           onClick={() => onPageChange(page - 1)}
-          disabled={loading || page <= 1}
+          disabled={isBusy || page <= 1}
         >
           Prev
         </Button>
-        <span className="whitespace-nowrap px-1 text-xs font-medium text-fk-ink">
+        <span className="whitespace-nowrap px-1 text-xs font-medium tabular-nums text-fk-ink">
           {page} / {totalPages}
         </span>
         <Button
@@ -44,7 +54,7 @@ export function ListPagination({ page, totalPages, total, pageSize, onPageChange
           size="sm"
           className="flex-1 max-sm:min-h-[44px] sm:flex-none"
           onClick={() => onPageChange(page + 1)}
-          disabled={loading || page >= totalPages}
+          disabled={isBusy || page >= totalPages}
         >
           Next
         </Button>
@@ -69,6 +79,7 @@ export function ListPagination({ page, totalPages, total, pageSize, onPageChange
  *   pageSize?: number,
  *   onPageChange?: (page: number) => void,
  *   loading?: boolean,
+ *   refreshing?: boolean,
  *   showPagination?: boolean,
  * }} props
  */
@@ -85,6 +96,7 @@ export function ListControls({
   pageSize,
   onPageChange,
   loading = false,
+  refreshing = false,
   showPagination = true,
 }) {
   const showSearch = typeof onSearchChange === 'function';
@@ -125,6 +137,7 @@ export function ListControls({
           pageSize={pageSize}
           onPageChange={onPageChange}
           loading={loading}
+          refreshing={refreshing}
         />
       ) : null}
     </div>

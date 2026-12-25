@@ -13,13 +13,15 @@ export const TARGET_CLASS_OPTIONS = [
   'Class X',
 ];
 
-export const IP_BURST_MAX = 2;
-export const IP_BURST_WINDOW_SECONDS = 60;
-export const IP_HOURLY_MAX = 5;
-export const IP_HOURLY_WINDOW_SECONDS = 3600;
-export const PHONE_COOLDOWN_SECONDS = 60;
-export const PHONE_DAILY_MAX = 3;
-export const PHONE_DAILY_WINDOW_SECONDS = 86400;
+export const OTP_RESEND_COOLDOWN_SECONDS = 60;
+export const OTP_PHONE_HOURLY_MAX = 3;
+export const OTP_PHONE_HOURLY_WINDOW_SECONDS = 3600;
+export const OTP_IP_HOURLY_MAX = 5;
+export const OTP_IP_HOURLY_WINDOW_SECONDS = 3600;
+export const OTP_MAX_ATTEMPTS = 5;
+export const OTP_EXPIRY_MINUTES = 5;
+export const ENQUIRY_SUCCESS_PHONE_WINDOW_SECONDS = 3600;
+export const MAX_OTP_REQUEST_BODY_BYTES = 2048;
 export const MAX_BODY_BYTES = 8192;
 
 const INDIAN_LOCAL_10_PATTERN = /^[6-9]\d{9}$/;
@@ -56,6 +58,13 @@ const indianMobilePhoneSchema = z
 
 export const admissionQueryIdSchema = uuidSchema;
 
+export const requestAdmissionQueryOtpSchema = z
+  .object({
+    phone: indianMobilePhoneSchema,
+    website: z.string().max(200, 'Invalid form submission.').optional(),
+  })
+  .strict();
+
 export const createAdmissionQuerySchema = z
   .object({
     parentName: z
@@ -83,6 +92,8 @@ export const createAdmissionQuerySchema = z
       .optional()
       .transform((value) => (value === undefined || value === null || value === '' ? null : value)),
     website: z.string().max(200, 'Invalid form submission.').optional(),
+    challengeId: uuidSchema,
+    otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit OTP sent to your WhatsApp.'),
   })
   .strict();
 

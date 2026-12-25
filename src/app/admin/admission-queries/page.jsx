@@ -515,15 +515,14 @@ export default function AdminAdmissionQueriesPage() {
               total={list.total}
               pageSize={list.pageSize}
               onPageChange={list.setPage}
-              loading={list.loading}
+              loading={Boolean(list.isFetching)}
+              refreshing={Boolean(list.isRefreshing)}
               showPagination={false}
             />
 
             <CardContent className="p-0">
               {list.loading ? (
-                <div className="p-4">
-                  <LoadingSkeleton rows={5} />
-                </div>
+                <LoadingSkeleton variant="table" rows={6} columns={9} />
               ) : list.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner
@@ -547,9 +546,10 @@ export default function AdminAdmissionQueriesPage() {
               ) : (
                 <>
                   <div className="hidden lg:block">
-                    <Table variant="plain">
+                    <Table variant="plain" refreshing={Boolean(list.isRefreshing)}>
                       <TableHeader>
                         <TableRow>
+                          <TableHead className="w-14 pl-4 pr-2">Sl No</TableHead>
                           <TableHead>Ref</TableHead>
                           <TableHead>Student &amp; Parent</TableHead>
                           <TableHead>Class</TableHead>
@@ -561,10 +561,13 @@ export default function AdminAdmissionQueriesPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {queries.map((item) => {
+                        {queries.map((item, i) => {
                           const statusMeta = getStatusMeta(item.status);
                           return (
                             <TableRow key={item.id}>
+                              <TableCell className="w-14 pl-4 pr-2 text-fk-muted tabular-nums">
+                                {(list.page - 1) * list.pageSize + i + 1}
+                              </TableCell>
                               <TableCell className="font-mono text-[11px] font-medium text-fk-ink">
                                 {item.referenceCode}
                               </TableCell>
@@ -604,14 +607,14 @@ export default function AdminAdmissionQueriesPage() {
                     </Table>
                   </div>
 
-                  <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
+                  <ul className={list.isRefreshing ? 'space-y-2.5 p-3.5 opacity-60 transition-opacity duration-150 sm:p-4 lg:hidden' : 'space-y-2.5 p-3.5 transition-opacity duration-150 sm:p-4 lg:hidden'}>
                     {queries.map((item) => {
                       const statusMeta = getStatusMeta(item.status);
                       const telHref = buildSafeTelHref(item.phoneNormalized);
                       return (
                         <li
                           key={item.id}
-                          className="space-y-2.5 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                          className="sms-cv-row space-y-2.5 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-mono text-xs font-medium text-fk-ink">
@@ -670,7 +673,8 @@ export default function AdminAdmissionQueriesPage() {
                 total={list.total}
                 pageSize={list.pageSize}
                 onPageChange={list.setPage}
-                loading={list.loading}
+                loading={Boolean(list.isFetching)}
+                refreshing={Boolean(list.isRefreshing)}
               />
             </div>
           </Card>

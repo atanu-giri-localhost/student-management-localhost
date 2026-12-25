@@ -1,0 +1,14 @@
+import { SessionSeedProvider } from '@/components/auth/session-seed-provider';
+import { getServerInitialSession } from '@/lib/auth/server-session';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * Server layout that seeds the authenticated session context for the Parent portal.
+ *
+ * @param {{ children: import('react').ReactNode }} props
+ */
+export default async function ParentLayout({ children }) {
+  const initialSession = await getServerInitialSession();
+  return <SessionSeedProvider initialSession={initialSession}>{children}</SessionSeedProvider>;
+}

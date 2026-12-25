@@ -139,10 +139,10 @@ export function ExaminationsReportTab() {
           <Table variant="plain">
             <TableHeader>
               <TableRow>
-                <TableHead className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-canvas pl-4 sm:pl-5">
-                  Exam Name
+                <TableHead className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-canvas pl-4 pr-2 sm:pl-5">
+                  Sl No
                 </TableHead>
-                <TableHead>Sl No</TableHead>
+                <TableHead>Exam Name</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Session</TableHead>
                 <TableHead>Start Date</TableHead>
@@ -153,11 +153,11 @@ export function ExaminationsReportTab() {
             <TableBody>
               {list.data.map((ex, i) => (
                 <TableRow key={ex.id} className="group">
-                  <TableCell className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-surface pl-4 font-medium text-fk-ink transition group-hover:bg-fk-tint sm:pl-5">
-                    {ex.name}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                  <TableCell className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-surface pl-4 pr-2 whitespace-nowrap text-fk-muted tabular-nums transition group-hover:bg-fk-tint sm:pl-5">
                     {(list.page - 1) * list.pageSize + i + 1}
+                  </TableCell>
+                  <TableCell className="font-medium text-fk-ink">
+                    {ex.name}
                   </TableCell>
                   <TableCell>{formatEnumLabel(ex.examType)}</TableCell>
                   <TableCell>

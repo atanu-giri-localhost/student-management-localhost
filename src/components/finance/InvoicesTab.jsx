@@ -264,7 +264,8 @@ export function InvoicesTab({
           }
           activeFilterCount={activeFilterCount}
           onClearFilters={handleClear}
-          loading={invoices.loading}
+          loading={Boolean(invoices.isFetching ?? invoices.loading)}
+          refreshing={Boolean(invoices.isRefreshing)}
           showPagination={false}
         />
 
@@ -311,9 +312,7 @@ export function InvoicesTab({
 
         <CardContent className="p-0">
           {invoices.loading ? (
-            <div className="p-4">
-              <LoadingSkeleton rows={4} />
-            </div>
+            <LoadingSkeleton variant="table" rows={5} columns={10} />
           ) : invoices.errorMsg ? (
             <div className="p-4">
               <ErrorBanner
@@ -343,7 +342,13 @@ export function InvoicesTab({
             </div>
           ) : (
             <>
-              <div className="space-y-3 p-4 lg:hidden">
+              <div
+                className={
+                  invoices.isRefreshing
+                    ? 'space-y-3 p-4 opacity-60 transition-opacity duration-150 lg:hidden'
+                    : 'space-y-3 p-4 transition-opacity duration-150 lg:hidden'
+                }
+              >
                 {rows.map((inv) => {
                   const { netPayable, paid, outstanding } = computeInvoiceAmounts(inv);
                   const overdue = isOverdueInvoice(inv, todayIso);
@@ -357,7 +362,7 @@ export function InvoicesTab({
                   return (
                     <div
                       key={inv.id}
-                      className="space-y-2.5 rounded-xl border border-line bg-cream/40 p-3.5"
+                      className="sms-cv-row space-y-2.5 rounded-xl border border-line bg-cream/40 p-3.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -450,12 +455,13 @@ export function InvoicesTab({
               </div>
 
               <div className="hidden lg:block">
-                <Table variant="plain">
+                <Table variant="plain" refreshing={Boolean(invoices.isRefreshing)}>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="sticky left-0 z-10 bg-fk-canvas pl-5">
-                        Bill #
+                      <TableHead className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-canvas pl-5 pr-2">
+                        Sl No
                       </TableHead>
+                      <TableHead>Bill #</TableHead>
                       <TableHead>Student</TableHead>
                       <TableHead>Month / Type</TableHead>
                       <TableHead className="text-right tabular-nums">Amount Due</TableHead>
@@ -467,7 +473,7 @@ export function InvoicesTab({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rows.map((inv) => {
+                    {rows.map((inv, i) => {
                       const { netPayable, paid, outstanding } = computeInvoiceAmounts(inv);
                       const overdue = isOverdueInvoice(inv, todayIso);
                       const studentDisplay = resolveStudentDisplay(inv, resolvedStudentMap);
@@ -479,7 +485,10 @@ export function InvoicesTab({
 
                       return (
                         <TableRow key={inv.id} className="group">
-                          <TableCell className="sticky left-0 z-10 bg-fk-surface pl-5 group-hover:bg-fk-tint">
+                          <TableCell className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-surface pl-5 pr-2 text-fk-muted tabular-nums transition group-hover:bg-fk-tint">
+                            {(invoices.page - 1) * invoices.pageSize + i + 1}
+                          </TableCell>
+                          <TableCell>
                             <button
                               type="button"
                               onClick={() => onSelectInvoice(inv.id)}
@@ -569,7 +578,8 @@ export function InvoicesTab({
             total={invoices.total}
             pageSize={invoices.pageSize}
             onPageChange={invoices.setPage}
-            loading={invoices.loading}
+            loading={Boolean(invoices.isFetching ?? invoices.loading)}
+            refreshing={Boolean(invoices.isRefreshing)}
           />
         </div>
       </Card>

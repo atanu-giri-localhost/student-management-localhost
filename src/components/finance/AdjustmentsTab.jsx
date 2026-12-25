@@ -145,14 +145,13 @@ export function AdjustmentsTab({
         activeFilterCount={activeFilterCount}
         onClearFilters={handleClearFilters}
         showPagination={false}
-        loading={adjustments.loading}
+        loading={Boolean(adjustments.isFetching ?? adjustments.loading)}
+        refreshing={Boolean(adjustments.isRefreshing)}
       />
 
       <CardContent className="p-0">
         {adjustments.loading ? (
-          <div className="p-4">
-            <LoadingSkeleton rows={4} />
-          </div>
+          <LoadingSkeleton variant="table" rows={5} columns={9} />
         ) : adjustments.errorMsg ? (
           <div className="p-4">
             <ErrorBanner
@@ -182,7 +181,13 @@ export function AdjustmentsTab({
           </div>
         ) : (
           <>
-            <div className="space-y-3 p-4 lg:hidden">
+            <div
+              className={
+                adjustments.isRefreshing
+                  ? 'space-y-3 p-4 opacity-60 transition-opacity duration-150 lg:hidden'
+                  : 'space-y-3 p-4 transition-opacity duration-150 lg:hidden'
+              }
+            >
               {adjustments.data.map((adj) => {
                 const hydratedInvoiceNumber =
                   typeof adj.invoiceNumber === 'string' ? adj.invoiceNumber.trim() : '';
@@ -240,7 +245,7 @@ export function AdjustmentsTab({
             </div>
 
             <div className="hidden lg:block">
-              <Table variant="plain">
+              <Table variant="plain" refreshing={Boolean(adjustments.isRefreshing)}>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Sl No</TableHead>
@@ -342,7 +347,8 @@ export function AdjustmentsTab({
           total={adjustments.total}
           pageSize={adjustments.pageSize}
           onPageChange={adjustments.setPage}
-          loading={adjustments.loading}
+          loading={Boolean(adjustments.isFetching ?? adjustments.loading)}
+          refreshing={Boolean(adjustments.isRefreshing)}
         />
       </div>
     </Card>

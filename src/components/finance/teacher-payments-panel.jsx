@@ -512,10 +512,10 @@ export function TeacherPaymentsPanel({
                 <Table variant="plain">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-canvas pl-5">
-                        Voucher #
+                      <TableHead className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-canvas pl-5 pr-2">
+                        Sl No
                       </TableHead>
-                      <TableHead>Sl No</TableHead>
+                      <TableHead>Voucher #</TableHead>
                       <TableHead>Teacher</TableHead>
                       <TableHead>Period</TableHead>
                       <TableHead>Date</TableHead>
@@ -528,11 +528,11 @@ export function TeacherPaymentsPanel({
                   <TableBody>
                     {list.data.map((p, i) => (
                       <TableRow key={p.id} className="group">
-                        <TableCell className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-surface pl-5 font-mono text-xs font-semibold transition group-hover:bg-fk-tint">
-                          {p.voucherNumber}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                        <TableCell className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-surface pl-5 pr-2 whitespace-nowrap text-fk-muted tabular-nums transition group-hover:bg-fk-tint">
                           {(list.page - 1) * list.pageSize + i + 1}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs font-semibold">
+                          {p.voucherNumber}
                         </TableCell>
                         <TableCell>
                           <div className="font-medium text-fk-ink">

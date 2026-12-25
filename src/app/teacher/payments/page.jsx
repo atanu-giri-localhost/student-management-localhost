@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
@@ -10,14 +9,15 @@ import {
   formatEnumLabel,
   PAYMENT_STATUS_VARIANTS,
 } from '@/components/finance/finance-helpers';
+import { ListPagination } from '@/components/layout/list-controls';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { usePaginatedList } from '@/lib/auth/use-paginated-list';
 import { useSession } from '@/lib/auth/use-session';
 import { formatDisplayDate } from '@/lib/dates/format';
-import { apiFetch } from '@/lib/http/api-client';
 import { formatINR } from '@/lib/money/format';
 import { getSessionDisplayName, hasAnyRole } from '@/lib/portals';
 
@@ -32,46 +32,24 @@ export default function TeacherPaymentsPage() {
     switchPortal,
   } = useSession({ portalKey: 'teacher' });
 
-  const [payments, setPayments] = useState([]);
-  const [totalPostedPaise, setTotalPostedPaise] = useState(0);
-  const [totalCount, setTotalCount] = useState(0);
-  const [dataLoading, setDataLoading] = useState(false);
-  const [dataError, setDataError] = useState('');
-
   const isAuthorized = hasAnyRole(sessionData, ['TEACHER']);
   const teacherProfileId = sessionData?.profiles?.teacherProfileId || null;
 
-  useEffect(() => {
-    if (!sessionData || !isAuthorized || !teacherProfileId) return;
-    let cancelled = false;
-    async function load() {
-      setDataLoading(true);
-      setDataError('');
-      try {
-        const res = await apiFetch('/api/v1/finance/teacher-payments?page=1&pageSize=100');
-        if (cancelled) return;
-        const rows = Array.isArray(res?.data) ? res.data : [];
-        setPayments(rows);
-        setTotalCount(Number(res?.pagination?.total ?? rows.length));
-        setTotalPostedPaise(
-          Number(
-            res?.meta?.totalPostedPaise ??
-              rows
-                .filter((r) => r.status === 'POSTED')
-                .reduce((sum, r) => sum + Number(r.amountPaise || 0), 0)
-          )
-        );
-      } catch (err) {
-        if (!cancelled) setDataError(err?.message || 'Unable to load your payment records.');
-      } finally {
-        if (!cancelled) setDataLoading(false);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionData, isAuthorized, teacherProfileId]);
+  const list = usePaginatedList(
+    isAuthorized && teacherProfileId ? '/api/v1/finance/teacher-payments' : null,
+    { pageSize: 25 }
+  );
+
+  const payments = list.data;
+  const totalCount = list.total;
+  const totalPostedPaise =
+    typeof list.meta?.totalPostedPaise === 'number'
+      ? list.meta.totalPostedPaise
+      : payments
+          .filter((r) => r.status === 'POSTED')
+          .reduce((sum, r) => sum + Number(r.amountPaise || 0), 0);
+  const dataLoading = list.loading;
+  const dataError = list.errorMsg;
 
   if (loading) {
     return (
@@ -122,7 +100,9 @@ export default function TeacherPaymentsPage() {
       ) : (
         <div className="space-y-4 sm:space-y-6">
 
-          {dataError ? <ErrorBanner title="Payments unavailable" message={dataError} /> : null}
+          {dataError ? (
+            <ErrorBanner title="Payments unavailable" message={dataError} onRetry={list.reload} />
+          ) : null}
 
           {!teacherProfileId ? (
             <EmptyState
@@ -175,7 +155,10 @@ export default function TeacherPaymentsPage() {
                     <Table variant="plain">
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="pl-4">Voucher #</TableHead>
+                          <TableHead className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-canvas pl-4 pr-2 sm:pl-5">
+                            Sl No
+                          </TableHead>
+                          <TableHead>Voucher #</TableHead>
                           <TableHead>Period</TableHead>
                           <TableHead>Date</TableHead>
                           <TableHead>Method</TableHead>
@@ -184,9 +167,12 @@ export default function TeacherPaymentsPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {payments.map((p) => (
-                          <TableRow key={p.id}>
-                            <TableCell className="pl-4 font-mono text-xs font-semibold">
+                        {payments.map((p, i) => (
+                          <TableRow key={p.id} className="group">
+                            <TableCell className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-surface pl-4 pr-2 whitespace-nowrap text-fk-muted tabular-nums transition group-hover:bg-fk-tint sm:pl-5">
+                              {(list.page - 1) * list.pageSize + i + 1}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs font-semibold">
                               {p.voucherNumber}
                             </TableCell>
                             <TableCell className="text-xs">
@@ -215,6 +201,17 @@ export default function TeacherPaymentsPage() {
                     </Table>
                   )}
                 </CardContent>
+                <div className="border-t border-fk-border px-4 py-3 sm:px-5">
+                  <ListPagination
+                    page={list.page}
+                    totalPages={list.totalPages}
+                    total={list.total}
+                    pageSize={list.pageSize}
+                    onPageChange={list.setPage}
+                    loading={Boolean(list.isFetching)}
+                    refreshing={Boolean(list.isRefreshing)}
+                  />
+                </div>
               </Card>
             </>
           )}

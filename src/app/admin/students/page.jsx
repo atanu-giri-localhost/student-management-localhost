@@ -77,12 +77,6 @@ export default function AdminStudentsPage() {
     const c = classes.data.find((x) => x.id === id);
     return c ? `${c.name}${c.section ? ` - ${c.section}` : ''}` : '—';
   };
-  const exportParams = new URLSearchParams();
-  Object.entries(filters).forEach(([key, value]) => {
-    if (value) exportParams.set(key, value);
-  });
-  if (list.searchInput.trim()) exportParams.set('search', list.searchInput.trim());
-  const exportHref = `/api/v1/students/export?${exportParams.toString()}`;
 
   if (sessionLoading) {
     return (
@@ -132,9 +126,6 @@ export default function AdminStudentsPage() {
             description="Student directory across all classes and academic sessions."
             actions={
               <>
-                <a href={exportHref} className={SECONDARY_ACTION_CLASS}>
-                  Export
-                </a>
                 {isSuperAdmin ? (
                   <>
                     <Link href="/admin/students/upgrade" className={SECONDARY_ACTION_CLASS}>
@@ -251,12 +242,13 @@ export default function AdminStudentsPage() {
               total={list.total}
               pageSize={list.pageSize}
               onPageChange={list.setPage}
-              loading={list.loading}
+              loading={Boolean(list.isFetching)}
+              refreshing={Boolean(list.isRefreshing)}
               showPagination={false}
             />
             <CardContent className="p-0">
               {list.loading ? (
-                <div className="p-4"><LoadingSkeleton rows={4} /></div>
+                <LoadingSkeleton variant="table" rows={6} columns={11} />
               ) : list.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner title="Could not load students" message={list.errorMsg} onRetry={list.reload} />
@@ -268,7 +260,7 @@ export default function AdminStudentsPage() {
               ) : (
                 <>
                   <div className="hidden lg:block">
-                    <Table variant="plain" className="text-xs">
+                    <Table variant="plain" refreshing={Boolean(list.isRefreshing)} className="text-xs">
                       <TableHeader>
                         <TableRow>
                           <TableHead className="px-2">Sl No</TableHead>
@@ -327,11 +319,11 @@ export default function AdminStudentsPage() {
                     </Table>
                   </div>
 
-                  <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
+                  <ul className={cn('space-y-2.5 p-3.5 transition-opacity duration-150 sm:p-4 lg:hidden', list.isRefreshing && 'opacity-60')}>
                     {students.map((s) => (
                       <li
                         key={s.id}
-                        className="rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                        className="sms-cv-row rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -391,7 +383,8 @@ export default function AdminStudentsPage() {
                 total={list.total}
                 pageSize={list.pageSize}
                 onPageChange={list.setPage}
-                loading={list.loading}
+                loading={Boolean(list.isFetching)}
+                refreshing={Boolean(list.isRefreshing)}
               />
             </div>
           </Card>

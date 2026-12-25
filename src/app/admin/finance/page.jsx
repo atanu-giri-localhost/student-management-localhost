@@ -1,20 +1,10 @@
 'use client';
 
-import { Suspense, useCallback, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ErrorBanner } from '@/components/data-display/error-banner';
 import { LoadingSkeleton } from '@/components/data-display/loading-skeleton';
-import { AdjustmentsTab } from '@/components/finance/AdjustmentsTab';
-import { AllocatePaymentDialog } from '@/components/finance/AllocatePaymentDialog';
-import { CreateAdjustmentDialog } from '@/components/finance/CreateAdjustmentDialog';
-import { FeeComponentDialog } from '@/components/finance/FeeComponentDialog';
-import { FeeSetupTab } from '@/components/finance/FeeSetupTab';
-import { FeeStructureDialog } from '@/components/finance/FeeStructureDialog';
-import { GenerateInvoicesDialog } from '@/components/finance/GenerateInvoicesDialog';
-import { InvoiceDetailDialog } from '@/components/finance/InvoiceDetailDialog';
 import { InvoicesTab } from '@/components/finance/InvoicesTab';
-import { PaymentsTab } from '@/components/finance/PaymentsTab';
-import { StudentOverrideDialog } from '@/components/finance/StudentOverrideDialog';
 import {
   FINANCE_TABS,
   FORM_FOOTER,
@@ -24,9 +14,6 @@ import {
   lookupStudentLabel,
   resolveFinanceTab,
 } from '@/components/finance/finance-helpers';
-import { PaymentModal } from '@/components/finance/payment-modal';
-import { ReceiptView } from '@/components/finance/receipt-view';
-import { TeacherPaymentsPanel } from '@/components/finance/teacher-payments-panel';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
@@ -45,6 +32,62 @@ import { todayIsoDate } from '@/lib/dates/format';
 import { apiFetch } from '@/lib/http/api-client';
 import { formatINR } from '@/lib/money/format';
 import { hasAnyRole } from '@/lib/portals';
+
+const AdjustmentsTab = lazy(() =>
+  import('@/components/finance/AdjustmentsTab').then((m) => ({ default: m.AdjustmentsTab }))
+);
+const AllocatePaymentDialog = lazy(() =>
+  import('@/components/finance/AllocatePaymentDialog').then((m) => ({
+    default: m.AllocatePaymentDialog,
+  }))
+);
+const CreateAdjustmentDialog = lazy(() =>
+  import('@/components/finance/CreateAdjustmentDialog').then((m) => ({
+    default: m.CreateAdjustmentDialog,
+  }))
+);
+const FeeComponentDialog = lazy(() =>
+  import('@/components/finance/FeeComponentDialog').then((m) => ({
+    default: m.FeeComponentDialog,
+  }))
+);
+const FeeSetupTab = lazy(() =>
+  import('@/components/finance/FeeSetupTab').then((m) => ({ default: m.FeeSetupTab }))
+);
+const FeeStructureDialog = lazy(() =>
+  import('@/components/finance/FeeStructureDialog').then((m) => ({
+    default: m.FeeStructureDialog,
+  }))
+);
+const GenerateInvoicesDialog = lazy(() =>
+  import('@/components/finance/GenerateInvoicesDialog').then((m) => ({
+    default: m.GenerateInvoicesDialog,
+  }))
+);
+const InvoiceDetailDialog = lazy(() =>
+  import('@/components/finance/InvoiceDetailDialog').then((m) => ({
+    default: m.InvoiceDetailDialog,
+  }))
+);
+const PaymentsTab = lazy(() =>
+  import('@/components/finance/PaymentsTab').then((m) => ({ default: m.PaymentsTab }))
+);
+const StudentOverrideDialog = lazy(() =>
+  import('@/components/finance/StudentOverrideDialog').then((m) => ({
+    default: m.StudentOverrideDialog,
+  }))
+);
+const PaymentModal = lazy(() =>
+  import('@/components/finance/payment-modal').then((m) => ({ default: m.PaymentModal }))
+);
+const ReceiptView = lazy(() =>
+  import('@/components/finance/receipt-view').then((m) => ({ default: m.ReceiptView }))
+);
+const TeacherPaymentsPanel = lazy(() =>
+  import('@/components/finance/teacher-payments-panel').then((m) => ({
+    default: m.TeacherPaymentsPanel,
+  }))
+);
 
 const EMPTY_INVOICE_FILTERS = {
   status: '',
@@ -608,7 +651,9 @@ function AdminFinanceContent() {
             role="tabpanel"
           >
             {activeTab === 'teachers' ? (
-              <TeacherPaymentsPanel isSuperAdmin={isSuperAdmin} sessions={sessions.data} />
+              <Suspense fallback={<LoadingSkeleton variant="table" rows={5} columns={7} />}>
+                <TeacherPaymentsPanel isSuperAdmin={isSuperAdmin} sessions={sessions.data} />
+              </Suspense>
             ) : activeTab === 'invoices' ? (
               <div className="space-y-5 lg:space-y-6">
                 <PortalTabs
@@ -628,20 +673,22 @@ function AdminFinanceContent() {
                   role="tabpanel"
                 >
                   {studentFeesView === 'adjustments' ? (
-                    <AdjustmentsTab
-                      adjustments={adjustments}
-                      filter={adjustmentFilter}
-                      onFilterChange={setAdjustmentFilter}
-                      studentMap={studentMap}
-                      invoiceMap={invoiceMap}
-                      onAddAdjustment={() => setAdjustmentModalCtx({})}
-                      onOpenInvoice={setDetailInvoiceId}
-                      onVoidAdjustment={(adj) => {
-                        resetVoidError();
-                        setVoidTarget(adj);
-                        setVoidReason('');
-                      }}
-                    />
+                    <Suspense fallback={<LoadingSkeleton variant="table" rows={5} columns={7} />}>
+                      <AdjustmentsTab
+                        adjustments={adjustments}
+                        filter={adjustmentFilter}
+                        onFilterChange={setAdjustmentFilter}
+                        studentMap={studentMap}
+                        invoiceMap={invoiceMap}
+                        onAddAdjustment={() => setAdjustmentModalCtx({})}
+                        onOpenInvoice={setDetailInvoiceId}
+                        onVoidAdjustment={(adj) => {
+                          resetVoidError();
+                          setVoidTarget(adj);
+                          setVoidReason('');
+                        }}
+                      />
+                    </Suspense>
                   ) : (
                     <InvoicesTab
                       invoices={invoices}
@@ -660,67 +707,71 @@ function AdminFinanceContent() {
                 </div>
               </div>
             ) : activeTab === 'payments' ? (
-              <PaymentsTab
-                payments={payments}
-                totalCollectedPaise={payments.meta?.totalCollectedPaise}
-                receipts={receipts}
-                reversals={reversals}
-                paymentFilter={paymentFilter}
-                onPaymentFilterChange={setPaymentFilter}
-                receiptFilter={receiptFilter}
-                onReceiptFilterChange={setReceiptFilter}
-                studentMap={studentMap}
-                paymentMap={paymentMap}
-                receiptByPaymentMap={receiptByPaymentMap}
-                currentUser={sessionData.user}
-                isSuperAdmin={isSuperAdmin}
-                onViewReceipt={openReceiptViewer}
-                onAllocate={setAllocatePaymentTarget}
-                onReverse={(p) => {
-                  resetReverseError();
-                  setReverseTarget(p);
-                  setReverseReason('');
-                }}
-              />
+              <Suspense fallback={<LoadingSkeleton variant="table" rows={5} columns={7} />}>
+                <PaymentsTab
+                  payments={payments}
+                  totalCollectedPaise={payments.meta?.totalCollectedPaise}
+                  receipts={receipts}
+                  reversals={reversals}
+                  paymentFilter={paymentFilter}
+                  onPaymentFilterChange={setPaymentFilter}
+                  receiptFilter={receiptFilter}
+                  onReceiptFilterChange={setReceiptFilter}
+                  studentMap={studentMap}
+                  paymentMap={paymentMap}
+                  receiptByPaymentMap={receiptByPaymentMap}
+                  currentUser={sessionData.user}
+                  isSuperAdmin={isSuperAdmin}
+                  onViewReceipt={openReceiptViewer}
+                  onAllocate={setAllocatePaymentTarget}
+                  onReverse={(p) => {
+                    resetReverseError();
+                    setReverseTarget(p);
+                    setReverseReason('');
+                  }}
+                />
+              </Suspense>
             ) : (
-              <FeeSetupTab
-                sessions={sessions}
-                classes={classes}
-                components={components}
-                structures={structures}
-                structureFilter={structureFilter}
-                setStructureFilter={setStructureFilter}
-                overrides={overrides}
-                overrideFilter={overrideFilter}
-                setOverrideFilter={setOverrideFilter}
-                overrideFilterStudentId={overrideFilterStudentId}
-                overrideFilterEnrollments={overrideFilterEnrollments}
-                onOverrideFilterStudentChange={handleOverrideFilterStudentChange}
-                balanceSearch={balanceSearch}
-                balanceSessionId={balanceSessionId}
-                onBalanceSessionChange={(nextSessionId) =>
-                  handleSearchBalanceStudents(balanceSearch, nextSessionId)
-                }
-                studentChoices={studentChoices}
-                balanceStudentId={balanceStudentId}
-                balanceSummary={balanceSummary}
-                balanceLoading={balanceLoading}
-                balanceError={balanceError}
-                onSearchBalanceStudents={handleSearchBalanceStudents}
-                onSelectBalanceStudent={loadStudentBalance}
-                onRecordPayment={setPaymentModalCtx}
-                onGenerateInvoice={(ctx) => {
-                  setGenerateInitialContext(ctx || null);
-                  setGenerateOpen(true);
-                }}
-                onOpenComponentDialog={setComponentDialog}
-                onOpenStructureDialog={setStructureDialog}
-                onOpenOverrideDialog={setOverrideDialog}
-                studentMap={studentMap}
-                sessionMap={sessionMap}
-                classMap={classMap}
-                enrollmentMap={enrollmentMap}
-              />
+              <Suspense fallback={<LoadingSkeleton variant="table" rows={5} columns={7} />}>
+                <FeeSetupTab
+                  sessions={sessions}
+                  classes={classes}
+                  components={components}
+                  structures={structures}
+                  structureFilter={structureFilter}
+                  setStructureFilter={setStructureFilter}
+                  overrides={overrides}
+                  overrideFilter={overrideFilter}
+                  setOverrideFilter={setOverrideFilter}
+                  overrideFilterStudentId={overrideFilterStudentId}
+                  overrideFilterEnrollments={overrideFilterEnrollments}
+                  onOverrideFilterStudentChange={handleOverrideFilterStudentChange}
+                  balanceSearch={balanceSearch}
+                  balanceSessionId={balanceSessionId}
+                  onBalanceSessionChange={(nextSessionId) =>
+                    handleSearchBalanceStudents(balanceSearch, nextSessionId)
+                  }
+                  studentChoices={studentChoices}
+                  balanceStudentId={balanceStudentId}
+                  balanceSummary={balanceSummary}
+                  balanceLoading={balanceLoading}
+                  balanceError={balanceError}
+                  onSearchBalanceStudents={handleSearchBalanceStudents}
+                  onSelectBalanceStudent={loadStudentBalance}
+                  onRecordPayment={setPaymentModalCtx}
+                  onGenerateInvoice={(ctx) => {
+                    setGenerateInitialContext(ctx || null);
+                    setGenerateOpen(true);
+                  }}
+                  onOpenComponentDialog={setComponentDialog}
+                  onOpenStructureDialog={setStructureDialog}
+                  onOpenOverrideDialog={setOverrideDialog}
+                  studentMap={studentMap}
+                  sessionMap={sessionMap}
+                  classMap={classMap}
+                  enrollmentMap={enrollmentMap}
+                />
+              </Suspense>
             )}
           </div>
         </div>
@@ -736,116 +787,128 @@ function AdminFinanceContent() {
           </button>
         ) : null}
 
-        <GenerateInvoicesDialog
-          open={generateOpen}
-          initialContext={generateInitialContext}
-          onClose={() => {
-            setGenerateOpen(false);
-            setGenerateInitialContext(null);
-          }}
-          sessions={sessions.data}
-          defaultSessionId={activeSession?.id || ''}
-          classes={classes.data}
-          components={components.data}
-          sessionLabel={sessionLabel}
-          classLabel={classLabel}
-          onGenerated={(summaryText) => {
-            if (billsVisited) reloadInvoices();
-            if (balanceStudentId) loadStudentBalance(balanceStudentId);
-            showToast({ variant: 'success', title: 'Monthly bills created', message: summaryText });
-          }}
-        />
-
-        {detailInvoiceId ? (
-          <InvoiceDetailDialog
-            key={detailInvoiceId}
-            invoiceId={detailInvoiceId}
-            onClose={() => setDetailInvoiceId(null)}
-            studentLabel={studentLabel}
-            studentMap={studentMap}
-            receiptNumberForPayment={receiptNumberForPayment}
-            todayIso={todayIso}
-            onRecordPayment={(inv) => {
-              setDetailInvoiceId(null);
-              setPaymentModalCtx({
-                studentId: inv.studentId,
-                studentName: inv.studentName || studentLabel(inv.studentId),
-                initialInvoiceId: inv.id,
-                outstandingPaise: inv.outstandingPaise,
-              });
-            }}
-            onAddAdjustment={(inv) => {
-              setDetailInvoiceId(null);
-              setAdjustmentModalCtx({
-                studentId: inv.studentId,
-                studentName: inv.studentName || '',
-                enrollmentId: inv.enrollmentId,
-                invoiceId: inv.id,
-              });
-            }}
-            onVoidAdjustment={(adj) => {
-              resetVoidError();
-              setVoidTarget(adj);
-              setVoidReason('');
-            }}
-            onViewReceipt={(paymentId) => openReceiptViewer({ paymentId })}
-          />
+        {generateOpen ? (
+          <Suspense fallback={null}>
+            <GenerateInvoicesDialog
+              open={generateOpen}
+              initialContext={generateInitialContext}
+              onClose={() => {
+                setGenerateOpen(false);
+                setGenerateInitialContext(null);
+              }}
+              sessions={sessions.data}
+              defaultSessionId={activeSession?.id || ''}
+              classes={classes.data}
+              components={components.data}
+              sessionLabel={sessionLabel}
+              classLabel={classLabel}
+              onGenerated={(summaryText) => {
+                if (billsVisited) reloadInvoices();
+                if (balanceStudentId) loadStudentBalance(balanceStudentId);
+                showToast({ variant: 'success', title: 'Monthly bills created', message: summaryText });
+              }}
+            />
+          </Suspense>
         ) : null}
 
-        <PaymentModal
-          open={Boolean(paymentModalCtx)}
-          onClose={() => setPaymentModalCtx(null)}
-          studentId={paymentModalCtx?.studentId || ''}
-          studentName={paymentModalCtx?.studentName || ''}
-          initialInvoiceId={paymentModalCtx?.initialInvoiceId || ''}
-          outstandingPaise={paymentModalCtx?.outstandingPaise}
-          onSuccess={(result) => {
-            reloadFinanceLedger('payment');
-            if (balanceStudentId) loadStudentBalance(balanceStudentId);
-            showToast({
-              variant: 'success',
-              title: result?.idempotentReplay
-                ? 'Payment already recorded (idempotent)'
-                : 'Payment recorded',
-              message: `Recorded ${formatINR(result?.payment?.amountPaidPaise || 0)}.`,
-            });
-          }}
-          onReceiptIssued={(receipt, payment) => {
-            const st = studentMap.get(payment?.studentId);
-            setReceiptModalData({
-              receipt: {
-                ...receipt,
-                studentId: payment?.studentId,
-                amountPaidPaise: payment?.amountPaidPaise,
-                paymentMethod: payment?.paymentMethod,
-                paymentStatus: payment?.status,
-                transactionReference: payment?.transactionReference,
-              },
-              studentName: st?.fullName,
-              admissionNumber: st?.admissionNumber,
-              transactionReference: payment?.transactionReference,
-              allocations: payment?.allocations ?? [],
-            });
-          }}
-        />
+        {detailInvoiceId ? (
+          <Suspense fallback={null}>
+            <InvoiceDetailDialog
+              key={detailInvoiceId}
+              invoiceId={detailInvoiceId}
+              onClose={() => setDetailInvoiceId(null)}
+              studentLabel={studentLabel}
+              studentMap={studentMap}
+              receiptNumberForPayment={receiptNumberForPayment}
+              todayIso={todayIso}
+              onRecordPayment={(inv) => {
+                setDetailInvoiceId(null);
+                setPaymentModalCtx({
+                  studentId: inv.studentId,
+                  studentName: inv.studentName || studentLabel(inv.studentId),
+                  initialInvoiceId: inv.id,
+                  outstandingPaise: inv.outstandingPaise,
+                });
+              }}
+              onAddAdjustment={(inv) => {
+                setDetailInvoiceId(null);
+                setAdjustmentModalCtx({
+                  studentId: inv.studentId,
+                  studentName: inv.studentName || '',
+                  enrollmentId: inv.enrollmentId,
+                  invoiceId: inv.id,
+                });
+              }}
+              onVoidAdjustment={(adj) => {
+                resetVoidError();
+                setVoidTarget(adj);
+                setVoidReason('');
+              }}
+              onViewReceipt={(paymentId) => openReceiptViewer({ paymentId })}
+            />
+          </Suspense>
+        ) : null}
+
+        {paymentModalCtx ? (
+          <Suspense fallback={null}>
+            <PaymentModal
+              open={Boolean(paymentModalCtx)}
+              onClose={() => setPaymentModalCtx(null)}
+              studentId={paymentModalCtx?.studentId || ''}
+              studentName={paymentModalCtx?.studentName || ''}
+              initialInvoiceId={paymentModalCtx?.initialInvoiceId || ''}
+              outstandingPaise={paymentModalCtx?.outstandingPaise}
+              onSuccess={(result) => {
+                reloadFinanceLedger('payment');
+                if (balanceStudentId) loadStudentBalance(balanceStudentId);
+                showToast({
+                  variant: 'success',
+                  title: result?.idempotentReplay
+                    ? 'Payment already recorded (idempotent)'
+                    : 'Payment recorded',
+                  message: `Recorded ${formatINR(result?.payment?.amountPaidPaise || 0)}.`,
+                });
+              }}
+              onReceiptIssued={(receipt, payment) => {
+                const st = studentMap.get(payment?.studentId);
+                setReceiptModalData({
+                  receipt: {
+                    ...receipt,
+                    studentId: payment?.studentId,
+                    amountPaidPaise: payment?.amountPaidPaise,
+                    paymentMethod: payment?.paymentMethod,
+                    paymentStatus: payment?.status,
+                    transactionReference: payment?.transactionReference,
+                  },
+                  studentName: st?.fullName,
+                  admissionNumber: st?.admissionNumber,
+                  transactionReference: payment?.transactionReference,
+                  allocations: payment?.allocations ?? [],
+                });
+              }}
+            />
+          </Suspense>
+        ) : null}
 
         {allocatePaymentTarget ? (
-          <AllocatePaymentDialog
-            key={allocatePaymentTarget.id}
-            payment={allocatePaymentTarget}
-            studentMap={studentMap}
-            invoiceMap={invoiceMap}
-            onClose={() => setAllocatePaymentTarget(null)}
-            onAllocated={() => {
-              reloadFinanceLedger('allocation');
-              if (balanceStudentId) loadStudentBalance(balanceStudentId);
-              showToast({
-                variant: 'success',
-                title: 'Payment allocated',
-                message: 'Invoice balance and status updated.',
-              });
-            }}
-          />
+          <Suspense fallback={null}>
+            <AllocatePaymentDialog
+              key={allocatePaymentTarget.id}
+              payment={allocatePaymentTarget}
+              studentMap={studentMap}
+              invoiceMap={invoiceMap}
+              onClose={() => setAllocatePaymentTarget(null)}
+              onAllocated={() => {
+                reloadFinanceLedger('allocation');
+                if (balanceStudentId) loadStudentBalance(balanceStudentId);
+                showToast({
+                  variant: 'success',
+                  title: 'Payment allocated',
+                  message: 'Invoice balance and status updated.',
+                });
+              }}
+            />
+          </Suspense>
         ) : null}
 
         <Dialog
@@ -862,14 +925,16 @@ function AdminFinanceContent() {
             ) : receiptModalData?.error ? (
               <ErrorBanner title="Receipt unavailable" message={receiptModalData.error} />
             ) : receiptModalData?.receipt ? (
-              <ReceiptView
-                variant="plain"
-                receipt={receiptModalData.receipt}
-                studentName={receiptModalData.studentName}
-                admissionNumber={receiptModalData.admissionNumber}
-                transactionReference={receiptModalData.transactionReference}
-                allocations={receiptModalData.allocations}
-              />
+              <Suspense fallback={<LoadingSkeleton variant="plain" rows={3} />}>
+                <ReceiptView
+                  variant="plain"
+                  receipt={receiptModalData.receipt}
+                  studentName={receiptModalData.studentName}
+                  admissionNumber={receiptModalData.admissionNumber}
+                  transactionReference={receiptModalData.transactionReference}
+                  allocations={receiptModalData.allocations}
+                />
+              </Suspense>
             ) : null}
             <div className={FORM_FOOTER}>
               <Button type="button" variant="outline" onClick={() => setReceiptModalData(null)}>
@@ -951,22 +1016,24 @@ function AdminFinanceContent() {
         ) : null}
 
         {adjustmentModalCtx ? (
-          <CreateAdjustmentDialog
-            key={`${adjustmentModalCtx.studentId || ''}-${adjustmentModalCtx.invoiceId || ''}`}
-            initialContext={adjustmentModalCtx}
-            components={components.data}
-            onClose={() => setAdjustmentModalCtx(null)}
-            onCreated={() => {
-              if (adjustmentsVisited) reloadAdjustments();
-              if (billsVisited) reloadInvoices();
-              if (balanceStudentId) loadStudentBalance(balanceStudentId);
-              showToast({
-                variant: 'success',
-                title: 'Discount / fine saved',
-                message: 'Invoice net payable and status updated.',
-              });
-            }}
-          />
+          <Suspense fallback={null}>
+            <CreateAdjustmentDialog
+              key={`${adjustmentModalCtx.studentId || ''}-${adjustmentModalCtx.invoiceId || ''}`}
+              initialContext={adjustmentModalCtx}
+              components={components.data}
+              onClose={() => setAdjustmentModalCtx(null)}
+              onCreated={() => {
+                if (adjustmentsVisited) reloadAdjustments();
+                if (billsVisited) reloadInvoices();
+                if (balanceStudentId) loadStudentBalance(balanceStudentId);
+                showToast({
+                  variant: 'success',
+                  title: 'Discount / fine saved',
+                  message: 'Invoice net payable and status updated.',
+                });
+              }}
+            />
+          </Suspense>
         ) : null}
 
         <Dialog
@@ -1038,46 +1105,52 @@ function AdminFinanceContent() {
         </Dialog>
 
         {componentDialog ? (
-          <FeeComponentDialog
-            key={componentDialog.component?.id || 'new-comp'}
-            dialogState={componentDialog}
-            onClose={() => setComponentDialog(null)}
-            onSaved={() => {
-              components.reload();
-              showToast({ variant: 'success', title: 'Fee type saved' });
-            }}
-          />
+          <Suspense fallback={null}>
+            <FeeComponentDialog
+              key={componentDialog.component?.id || 'new-comp'}
+              dialogState={componentDialog}
+              onClose={() => setComponentDialog(null)}
+              onSaved={() => {
+                components.reload();
+                showToast({ variant: 'success', title: 'Fee type saved' });
+              }}
+            />
+          </Suspense>
         ) : null}
 
         {structureDialog ? (
-          <FeeStructureDialog
-            key={structureDialog.structure?.id || 'new-struct'}
-            dialogState={structureDialog}
-            sessions={sessions.data}
-            defaultSessionId={activeSession?.id || ''}
-            classes={classes.data}
-            components={components.data}
-            onClose={() => setStructureDialog(null)}
-            onSaved={() => {
-              structures.reload();
-              showToast({ variant: 'success', title: 'Class fee rate saved' });
-            }}
-          />
+          <Suspense fallback={null}>
+            <FeeStructureDialog
+              key={structureDialog.structure?.id || 'new-struct'}
+              dialogState={structureDialog}
+              sessions={sessions.data}
+              defaultSessionId={activeSession?.id || ''}
+              classes={classes.data}
+              components={components.data}
+              onClose={() => setStructureDialog(null)}
+              onSaved={() => {
+                structures.reload();
+                showToast({ variant: 'success', title: 'Class fee rate saved' });
+              }}
+            />
+          </Suspense>
         ) : null}
 
         {overrideDialog ? (
-          <StudentOverrideDialog
-            key={overrideDialog.override?.id || 'new-override'}
-            dialogState={overrideDialog}
-            components={components.data}
-            sessionLabel={sessionLabel}
-            classLabel={classLabel}
-            onClose={() => setOverrideDialog(null)}
-            onSaved={() => {
-              overrides.reload();
-              showToast({ variant: 'success', title: 'Custom student rate saved' });
-            }}
-          />
+          <Suspense fallback={null}>
+            <StudentOverrideDialog
+              key={overrideDialog.override?.id || 'new-override'}
+              dialogState={overrideDialog}
+              components={components.data}
+              sessionLabel={sessionLabel}
+              classLabel={classLabel}
+              onClose={() => setOverrideDialog(null)}
+              onSaved={() => {
+                overrides.reload();
+                showToast({ variant: 'success', title: 'Custom student rate saved' });
+              }}
+            />
+          </Suspense>
         ) : null}
       </PortalRoleGuard>
     </PortalShell>

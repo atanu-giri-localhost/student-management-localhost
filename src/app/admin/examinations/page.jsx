@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { EmptyState } from '@/components/data-display/empty-state';
 import { ErrorBanner } from '@/components/data-display/error-banner';
@@ -11,10 +11,6 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { PortalTabs } from '@/components/layout/portal-tabs';
-import { ExamFormDialog, EXAM_TYPES } from '@/components/performance/exam-form-dialog';
-import { ExamSubjectDialog } from '@/components/performance/exam-subject-dialog';
-import { MarksEntryPanel } from '@/components/performance/marks-entry-panel';
-import { ReportCardView } from '@/components/performance/report-card-view';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,6 +28,23 @@ import { useSession } from '@/lib/auth/use-session';
 import { todayIsoDate } from '@/lib/dates/format';
 import { apiFetch } from '@/lib/http/api-client';
 import { hasAnyRole } from '@/lib/portals';
+
+const EXAM_TYPES = ['UNIT_TEST', 'MONTHLY_TEST', 'HALF_YEARLY', 'FINAL'];
+
+const ExamFormDialog = lazy(() =>
+  import('@/components/performance/exam-form-dialog').then((m) => ({ default: m.ExamFormDialog }))
+);
+const ExamSubjectDialog = lazy(() =>
+  import('@/components/performance/exam-subject-dialog').then((m) => ({
+    default: m.ExamSubjectDialog,
+  }))
+);
+const MarksEntryPanel = lazy(() =>
+  import('@/components/performance/marks-entry-panel').then((m) => ({ default: m.MarksEntryPanel }))
+);
+const ReportCardView = lazy(() =>
+  import('@/components/performance/report-card-view').then((m) => ({ default: m.ReportCardView }))
+);
 
 const TABS = [
   { key: 'exams', label: 'Examinations' },
@@ -757,28 +770,30 @@ function AdminExaminationsContent() {
               </Card>
 
               {selectedExamSubject && selectedMarksExam ? (
-                <MarksEntryPanel
-                  key={selectedExamSubject.id}
-                  exam={selectedMarksExam}
-                  examSubject={selectedExamSubject}
-                  classLabel={classLabel(selectedExamSubject.classId)}
-                  subjectLabel={subjectLabel(selectedExamSubject.subjectId)}
-                  rosterMode="admin"
-                  onSaved={() => {
-                    showToast({
-                      variant: 'success',
-                      title: 'Marks saved',
-                      message: `Updated marks for ${subjectLabel(selectedExamSubject.subjectId)}.`,
-                    });
-                  }}
-                  onError={(msg) => {
-                    showToast({
-                      variant: 'error',
-                      title: 'Marks update failed',
-                      message: msg,
-                    });
-                  }}
-                />
+                <Suspense fallback={<LoadingSkeleton variant="table" rows={6} columns={5} />}>
+                  <MarksEntryPanel
+                    key={selectedExamSubject.id}
+                    exam={selectedMarksExam}
+                    examSubject={selectedExamSubject}
+                    classLabel={classLabel(selectedExamSubject.classId)}
+                    subjectLabel={subjectLabel(selectedExamSubject.subjectId)}
+                    rosterMode="admin"
+                    onSaved={() => {
+                      showToast({
+                        variant: 'success',
+                        title: 'Marks saved',
+                        message: `Updated marks for ${subjectLabel(selectedExamSubject.subjectId)}.`,
+                      });
+                    }}
+                    onError={(msg) => {
+                      showToast({
+                        variant: 'error',
+                        title: 'Marks update failed',
+                        message: msg,
+                      });
+                    }}
+                  />
+                </Suspense>
               ) : null}
             </div>
           ) : null}
@@ -983,19 +998,21 @@ function AdminExaminationsContent() {
                       Close Preview
                     </Button>
                   </div>
-                  <ReportCardView
-                    result={reportCardTarget}
-                    studentMeta={{
-                      fullName: reportCardTarget.fullName,
-                      admissionNumber: reportCardTarget.admissionNumber,
-                      rollNumber: reportCardTarget.rollNumber,
-                    }}
-                    classLabel={classLabel(effectiveResultsClassId)}
-                    sessionName={
-                      sessionMap.get(reportCardTarget.examination?.academicSessionId) || ''
-                    }
-                    subjectMap={subjectMap}
-                  />
+                  <Suspense fallback={<LoadingSkeleton variant="table" rows={6} columns={5} />}>
+                    <ReportCardView
+                      result={reportCardTarget}
+                      studentMeta={{
+                        fullName: reportCardTarget.fullName,
+                        admissionNumber: reportCardTarget.admissionNumber,
+                        rollNumber: reportCardTarget.rollNumber,
+                      }}
+                      classLabel={classLabel(effectiveResultsClassId)}
+                      sessionName={
+                        sessionMap.get(reportCardTarget.examination?.academicSessionId) || ''
+                      }
+                      subjectMap={subjectMap}
+                    />
+                  </Suspense>
                 </div>
               ) : null}
             </div>
@@ -1353,44 +1370,48 @@ function AdminExaminationsContent() {
         </div>
 
         {examDialog ? (
-          <ExamFormDialog
-            key={examDialog.item?.id || 'new-exam'}
-            mode={examDialog.mode}
-            item={examDialog.item}
-            sessions={sessions.data}
-            defaultSessionId={activeSession?.id || ''}
-            classOptions={classOptions}
-            requireClass={false}
-            onClose={() => setExamDialog(null)}
-            onSaved={(saved) => {
-              list.reload();
-              allExamsLookup.reload();
-              showToast({
-                variant: 'success',
-                title: examDialog.mode === 'create' ? 'Examination created' : 'Examination updated',
-                message: saved?.name,
-              });
-            }}
-          />
+          <Suspense fallback={null}>
+            <ExamFormDialog
+              key={examDialog.item?.id || 'new-exam'}
+              mode={examDialog.mode}
+              item={examDialog.item}
+              sessions={sessions.data}
+              defaultSessionId={activeSession?.id || ''}
+              classOptions={classOptions}
+              requireClass={false}
+              onClose={() => setExamDialog(null)}
+              onSaved={(saved) => {
+                list.reload();
+                allExamsLookup.reload();
+                showToast({
+                  variant: 'success',
+                  title: examDialog.mode === 'create' ? 'Examination created' : 'Examination updated',
+                  message: saved?.name,
+                });
+              }}
+            />
+          </Suspense>
         ) : null}
 
         {examSubjectDialog && selectedMarksExam ? (
-          <ExamSubjectDialog
-            key={examSubjectDialog.item?.id || 'new-exam-subject'}
-            mode={examSubjectDialog.mode}
-            item={examSubjectDialog.item}
-            exam={selectedMarksExam}
-            classOptions={classOptions}
-            subjects={subjects.data}
-            onClose={() => setExamSubjectDialog(null)}
-            onSaved={() => {
-              examSubjects.reload();
-              showToast({
-                variant: 'success',
-                title: examSubjectDialog.mode === 'create' ? 'Exam subject added' : 'Exam subject updated',
-              });
-            }}
-          />
+          <Suspense fallback={null}>
+            <ExamSubjectDialog
+              key={examSubjectDialog.item?.id || 'new-exam-subject'}
+              mode={examSubjectDialog.mode}
+              item={examSubjectDialog.item}
+              exam={selectedMarksExam}
+              classOptions={classOptions}
+              subjects={subjects.data}
+              onClose={() => setExamSubjectDialog(null)}
+              onSaved={() => {
+                examSubjects.reload();
+                showToast({
+                  variant: 'success',
+                  title: examSubjectDialog.mode === 'create' ? 'Exam subject added' : 'Exam subject updated',
+                });
+              }}
+            />
+          </Suspense>
         ) : null}
 
         {scaleDialog ? (

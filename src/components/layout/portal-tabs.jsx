@@ -4,6 +4,25 @@ import Link from 'next/link';
 import { cn } from '@/lib/utils';
 
 /**
+ * Run a UI update inside a same-document View Transition when supported and
+ * reduced motion is not requested; otherwise run it directly.
+ *
+ * @param {() => void} callback
+ */
+function runWithViewTransition(callback) {
+  if (
+    typeof window !== 'undefined' &&
+    typeof document !== 'undefined' &&
+    typeof document.startViewTransition === 'function' &&
+    !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+  ) {
+    document.startViewTransition(callback);
+    return;
+  }
+  callback();
+}
+
+/**
  * Horizontal scrollable underline tab bar shared across multi-section portal
  * pages. Renders `<Link>` when `tab.href` is supplied, otherwise a `<button>`.
  *
@@ -83,7 +102,14 @@ export function PortalTabs({
             type="button"
             role="tab"
             aria-selected={isActive}
-            onClick={() => onChange?.(tab.key)}
+            onClick={() => {
+              if (!onChange) return;
+              if (tab.key === activeKey) {
+                onChange(tab.key);
+                return;
+              }
+              runWithViewTransition(() => onChange(tab.key));
+            }}
             className={tabClass}
           >
             {content}

@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { ToastBanner } from '@/components/ui/toast';
+import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/http/api-client';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -47,6 +47,7 @@ export function EntityFilesPanel({
   allowDelete = true,
   onPhotoUpdated,
 }) {
+  const { showToast } = useToast();
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(Boolean(ownerEntityType && ownerEntityId));
   const [errorMsg, setErrorMsg] = useState('');
@@ -54,7 +55,6 @@ export function EntityFilesPanel({
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [actionError, setActionError] = useState('');
-  const [actionSuccess, setActionSuccess] = useState('');
   const [deletingId, setDeletingId] = useState('');
   const [brokenPreviewIds, setBrokenPreviewIds] = useState({});
   const [reloadTick, setReloadTick] = useState(0);
@@ -106,7 +106,6 @@ export function EntityFilesPanel({
   async function handleUpload(event) {
     event.preventDefault();
     setActionError('');
-    setActionSuccess('');
 
     if (!selectedFile) {
       setActionError('Choose a file to upload.');
@@ -151,7 +150,7 @@ export function EntityFilesPanel({
         await onPhotoUpdated(uploaded.id);
       }
 
-      setActionSuccess('File uploaded.');
+      showToast({ variant: 'success', title: 'File uploaded.' });
       loadFiles();
     } catch (err) {
       setActionError(err?.message || 'Unable to upload file.');
@@ -163,14 +162,13 @@ export function EntityFilesPanel({
   async function handleDelete(fileId) {
     if (!fileId) return;
     setActionError('');
-    setActionSuccess('');
     setDeletingId(fileId);
     try {
       await apiFetch(`/api/v1/files/${fileId}`, { method: 'DELETE' });
       if (fileId === effectivePhotoId && typeof onPhotoUpdated === 'function') {
         await onPhotoUpdated(null);
       }
-      setActionSuccess('File deleted.');
+      showToast({ variant: 'success', title: 'File deleted.' });
       loadFiles();
     } catch (err) {
       setActionError(err?.message || 'Unable to delete file.');
@@ -182,10 +180,9 @@ export function EntityFilesPanel({
   async function handleSetAsPhoto(fileId) {
     if (!fileId || typeof onPhotoUpdated !== 'function') return;
     setActionError('');
-    setActionSuccess('');
     try {
       await onPhotoUpdated(fileId);
-      setActionSuccess('Profile photo updated.');
+      showToast({ variant: 'success', title: 'Profile photo updated.' });
     } catch (err) {
       setActionError(err?.message || 'Unable to set profile photo.');
     }
@@ -203,13 +200,6 @@ export function EntityFilesPanel({
       </CardHeader>
       <CardContent className="space-y-5 pt-0">
         {actionError ? <ErrorBanner title="File action failed" message={actionError} /> : null}
-        {actionSuccess ? (
-          <ToastBanner
-            variant="success"
-            title={actionSuccess}
-            onDismiss={() => setActionSuccess('')}
-          />
-        ) : null}
 
         {supportsPhoto ? (
           <div className="flex flex-col gap-4 rounded-xl border border-line bg-cream/40 px-3.5 py-3 sm:flex-row sm:items-center">

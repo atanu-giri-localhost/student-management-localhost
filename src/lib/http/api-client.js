@@ -38,6 +38,141 @@ function isJsonSerializableBody(body) {
   return true;
 }
 
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+export const RETRYABLE_GET_STATUSES = new Set([502, 503, 504]);
+
+/**
+ * Determine whether a failed request should be retried once.
+ * Only idempotent `GET` requests on attempt `0` with a retryable gateway status qualify.
+ *
+ * @param {string | undefined} method
+ * @param {number} status
+ * @param {number} attempt
+ * @returns {boolean}
+ */
+export function shouldRetryGetRequest(method, status, attempt) {
+  return (
+    String(method || 'GET').toUpperCase() === 'GET' &&
+    attempt === 0 &&
+    RETRYABLE_GET_STATUSES.has(status)
+  );
+}
+
+function createAbortError(name, message) {
+  if (typeof DOMException === 'function') {
+    return new DOMException(message, name);
+  }
+  const err = new Error(message);
+  err.name = name;
+  return err;
+}
+
+/**
+ * Compose a per-attempt timeout signal with an optional caller `AbortSignal`.
+ * Falls back safely to `AbortController` + `setTimeout` when `AbortSignal.any` or
+ * `AbortSignal.timeout` is unavailable.
+ *
+ * @param {AbortSignal | null | undefined} callerSignal
+ * @param {number} timeoutMs
+ * @returns {{ signal: AbortSignal | undefined, cleanup: () => void }}
+ */
+function createAttemptSignal(callerSignal, timeoutMs) {
+  const hasTimeout =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function';
+  const hasAny =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function';
+
+  if (hasTimeout && hasAny) {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const signal = callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal;
+    return { signal, cleanup: () => {} };
+  }
+
+  if (hasTimeout && !callerSignal) {
+    return { signal: AbortSignal.timeout(timeoutMs), cleanup: () => {} };
+  }
+
+  if (typeof AbortController === 'undefined') {
+    return { signal: callerSignal ?? undefined, cleanup: () => {} };
+  }
+
+  const controller = new AbortController();
+  let timerId = null;
+
+  const onCallerAbort = () => {
+    controller.abort(
+      callerSignal?.reason ?? createAbortError('AbortError', 'The operation was aborted.')
+    );
+  };
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      onCallerAbort();
+      return { signal: controller.signal, cleanup: () => {} };
+    }
+    callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+
+  if (timeoutMs > 0) {
+    timerId = setTimeout(() => {
+      controller.abort(createAbortError('TimeoutError', 'The operation timed out.'));
+    }, timeoutMs);
+  }
+
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      if (callerSignal) {
+        callerSignal.removeEventListener('abort', onCallerAbort);
+      }
+    },
+  };
+}
+
+/**
+ * Wait briefly before retrying a GET request, aborting immediately if the caller cancels.
+ *
+ * @param {number} delayMs
+ * @param {AbortSignal | null | undefined} callerSignal
+ * @returns {Promise<void>}
+ */
+function waitForRetry(delayMs, callerSignal) {
+  if (callerSignal?.aborted) {
+    return Promise.reject(
+      callerSignal.reason ?? createAbortError('AbortError', 'The operation was aborted.')
+    );
+  }
+
+  return new Promise((resolve, reject) => {
+    let timerId = null;
+    const onAbort = () => {
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      reject(
+        callerSignal?.reason ?? createAbortError('AbortError', 'The operation was aborted.')
+      );
+    };
+
+    if (callerSignal) {
+      callerSignal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    timerId = setTimeout(() => {
+      timerId = null;
+      if (callerSignal) {
+        callerSignal.removeEventListener('abort', onAbort);
+      }
+      resolve();
+    }, delayMs);
+  });
+}
+
 let unauthorizedHandler = null;
 
 /**
@@ -70,15 +205,50 @@ export async function apiFetch(url, options = {}) {
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(url, {
-    credentials: 'include',
-    ...restOptions,
-    body,
-    headers,
-    ...(signal !== undefined ? { signal } : {}),
-  });
+  const method = String(restOptions.method || 'GET').toUpperCase();
+  let response;
+  let payload = null;
+  let attemptCleanup = () => {};
 
-  const payload = await response.json().catch(() => null);
+  try {
+    for (let attempt = 0; attempt <= 1; attempt += 1) {
+      const attemptAbort = createAttemptSignal(signal, DEFAULT_REQUEST_TIMEOUT_MS);
+      attemptCleanup = attemptAbort.cleanup;
+
+      try {
+        response = await fetch(url, {
+          credentials: 'include',
+          ...restOptions,
+          body,
+          headers,
+          ...(attemptAbort.signal !== undefined ? { signal: attemptAbort.signal } : {}),
+        });
+      } catch (err) {
+        attemptCleanup();
+        attemptCleanup = () => {};
+        throw err;
+      }
+
+      if (shouldRetryGetRequest(method, response.status, attempt) && !signal?.aborted) {
+        attemptCleanup();
+        attemptCleanup = () => {};
+        try {
+          response.body?.cancel?.()?.catch?.(() => {});
+        } catch {
+          // Ignore stream cancel errors before retrying.
+        }
+        const retryDelayMs = 150 + Math.floor(Math.random() * 200);
+        await waitForRetry(retryDelayMs, signal);
+        continue;
+      }
+
+      break;
+    }
+
+    payload = await response.json().catch(() => null);
+  } finally {
+    attemptCleanup();
+  }
 
   if (!response.ok) {
     if (

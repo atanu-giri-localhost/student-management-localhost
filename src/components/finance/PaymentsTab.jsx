@@ -250,13 +250,13 @@ export function PaymentsTab({
               }
               activeFilterCount={paymentActiveFilterCount}
               onClearFilters={() => onPaymentFilterChange({ status: '', studentId: '' })}
+              loading={Boolean(payments.isFetching ?? payments.loading)}
+              refreshing={Boolean(payments.isRefreshing)}
               showPagination={false}
             />
             <CardContent className="p-0">
               {payments.loading ? (
-                <div className="p-4">
-                  <LoadingSkeleton rows={4} />
-                </div>
+                <LoadingSkeleton variant="table" rows={5} columns={8} />
               ) : payments.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner
@@ -275,7 +275,12 @@ export function PaymentsTab({
                 </div>
               ) : (
                 <>
-                  <div className="space-y-3 p-4 lg:hidden">
+                  <div
+                    className={cn(
+                      'space-y-3 p-4 transition-opacity duration-150 lg:hidden',
+                      payments.isRefreshing && 'opacity-60'
+                    )}
+                  >
                     {payments.data.map((p) => {
                       const linkedReceipt = mapGet(receiptByPaymentMap, p.id);
                       const receiptNumber =
@@ -372,10 +377,13 @@ export function PaymentsTab({
                   </div>
 
                   <div className="hidden lg:block">
-                    <Table variant="plain">
+                    <Table variant="plain" refreshing={Boolean(payments.isRefreshing)}>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className={STICKY_HEAD_CLASS}>Date</TableHead>
+                          <TableHead className={cn(STICKY_HEAD_CLASS, 'w-14 pl-5 pr-2')}>
+                            Sl No
+                          </TableHead>
+                          <TableHead>Date</TableHead>
                           <TableHead>Student</TableHead>
                           <TableHead>Receipt / Ref</TableHead>
                           <TableHead>Method</TableHead>
@@ -385,7 +393,7 @@ export function PaymentsTab({
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {payments.data.map((p) => {
+                        {payments.data.map((p, i) => {
                           const linkedReceipt = mapGet(receiptByPaymentMap, p.id);
                           const receiptNumber =
                             p.receipt?.receiptNumber || linkedReceipt?.receiptNumber || null;
@@ -403,9 +411,12 @@ export function PaymentsTab({
                               <TableCell
                                 className={cn(
                                   STICKY_CELL_CLASS,
-                                  'whitespace-nowrap text-xs text-fk-muted tabular-nums'
+                                  'w-14 pl-5 pr-2 text-fk-muted tabular-nums'
                                 )}
                               >
+                                {(payments.page - 1) * payments.pageSize + i + 1}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-xs text-fk-muted tabular-nums">
                                 {formatDateShort(p.paymentDate)}
                               </TableCell>
                               <TableCell>
@@ -498,7 +509,8 @@ export function PaymentsTab({
                 total={payments.total}
                 pageSize={payments.pageSize}
                 onPageChange={payments.setPage}
-                loading={payments.loading}
+                loading={Boolean(payments.isFetching ?? payments.loading)}
+                refreshing={Boolean(payments.isRefreshing)}
               />
             </div>
           </div>
@@ -526,13 +538,13 @@ export function PaymentsTab({
               }
               activeFilterCount={receiptActiveFilterCount}
               onClearFilters={() => onReceiptFilterChange({ status: '' })}
+              loading={Boolean(receipts.isFetching ?? receipts.loading)}
+              refreshing={Boolean(receipts.isRefreshing)}
               showPagination={false}
             />
             <CardContent className="p-0">
               {receipts.loading ? (
-                <div className="p-4">
-                  <LoadingSkeleton rows={3} />
-                </div>
+                <LoadingSkeleton variant="table" rows={5} columns={8} />
               ) : receipts.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner
@@ -551,7 +563,12 @@ export function PaymentsTab({
                 </div>
               ) : (
                 <>
-                  <div className="space-y-3 p-4 lg:hidden">
+                  <div
+                    className={cn(
+                      'space-y-3 p-4 transition-opacity duration-150 lg:hidden',
+                      receipts.isRefreshing && 'opacity-60'
+                    )}
+                  >
                     {receipts.data.map((r) => (
                       <div
                         key={r.id}
@@ -591,10 +608,13 @@ export function PaymentsTab({
                   </div>
 
                   <div className="hidden lg:block">
-                    <Table variant="plain">
+                    <Table variant="plain" refreshing={Boolean(receipts.isRefreshing)}>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className={STICKY_HEAD_CLASS}>Receipt #</TableHead>
+                          <TableHead className={cn(STICKY_HEAD_CLASS, 'w-14 pl-5 pr-2')}>
+                            Sl No
+                          </TableHead>
+                          <TableHead>Receipt #</TableHead>
                           <TableHead>Student</TableHead>
                           <TableHead>Method</TableHead>
                           <TableHead>Issued</TableHead>
@@ -604,14 +624,17 @@ export function PaymentsTab({
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {receipts.data.map((r) => (
+                        {receipts.data.map((r, i) => (
                           <TableRow key={r.id} className="group">
                             <TableCell
                               className={cn(
                                 STICKY_CELL_CLASS,
-                                'font-mono text-xs font-semibold text-fk-ink'
+                                'w-14 pl-5 pr-2 text-fk-muted tabular-nums'
                               )}
                             >
+                              {(receipts.page - 1) * receipts.pageSize + i + 1}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs font-semibold text-fk-ink">
                               {r.receiptNumber || '—'}
                             </TableCell>
                             <TableCell className="text-fk-ink">
@@ -655,7 +678,8 @@ export function PaymentsTab({
                 total={receipts.total}
                 pageSize={receipts.pageSize}
                 onPageChange={receipts.setPage}
-                loading={receipts.loading}
+                loading={Boolean(receipts.isFetching ?? receipts.loading)}
+                refreshing={Boolean(receipts.isRefreshing)}
               />
             </div>
           </div>
@@ -665,9 +689,7 @@ export function PaymentsTab({
           <div id="payments-panel-reversals" role="tabpanel">
             <CardContent className="p-0">
               {reversals.loading ? (
-                <div className="p-4">
-                  <LoadingSkeleton rows={2} />
-                </div>
+                <LoadingSkeleton variant="table" rows={5} columns={7} />
               ) : reversals.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner
@@ -686,7 +708,12 @@ export function PaymentsTab({
                 </div>
               ) : (
                 <>
-                  <div className="space-y-3 p-4 lg:hidden">
+                  <div
+                    className={cn(
+                      'space-y-3 p-4 transition-opacity duration-150 lg:hidden',
+                      reversals.isRefreshing && 'opacity-60'
+                    )}
+                  >
                     {reversals.data.map((rev) => {
                       const linkedReceipt = mapGet(receiptByPaymentMap, rev.paymentId);
                       const linkedPayment = mapGet(paymentMap, rev.paymentId);
@@ -744,10 +771,13 @@ export function PaymentsTab({
                   </div>
 
                   <div className="hidden lg:block">
-                    <Table variant="plain">
+                    <Table variant="plain" refreshing={Boolean(reversals.isRefreshing)}>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className={STICKY_HEAD_CLASS}>Receipt</TableHead>
+                          <TableHead className={cn(STICKY_HEAD_CLASS, 'w-14 pl-5 pr-2')}>
+                            Sl No
+                          </TableHead>
+                          <TableHead>Receipt</TableHead>
                           <TableHead>Student</TableHead>
                           <TableHead className="text-right tabular-nums">Reversed Amount</TableHead>
                           <TableHead>Reason</TableHead>
@@ -756,7 +786,7 @@ export function PaymentsTab({
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {reversals.data.map((rev) => {
+                        {reversals.data.map((rev, i) => {
                           const linkedReceipt = mapGet(receiptByPaymentMap, rev.paymentId);
                           const linkedPayment = mapGet(paymentMap, rev.paymentId);
                           const linkedStudentId = linkedPayment?.studentId || linkedReceipt?.studentId;
@@ -781,7 +811,15 @@ export function PaymentsTab({
                               : '—');
                           return (
                             <TableRow key={rev.id} className="group">
-                              <TableCell className={cn(STICKY_CELL_CLASS, 'whitespace-nowrap')}>
+                              <TableCell
+                                className={cn(
+                                  STICKY_CELL_CLASS,
+                                  'w-14 pl-5 pr-2 text-fk-muted tabular-nums'
+                                )}
+                              >
+                                {(reversals.page - 1) * reversals.pageSize + i + 1}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap">
                                 <div className="font-mono text-xs font-semibold text-fk-ink">
                                   {receiptNumber}
                                 </div>
@@ -820,7 +858,8 @@ export function PaymentsTab({
                 total={reversals.total}
                 pageSize={reversals.pageSize}
                 onPageChange={reversals.setPage}
-                loading={reversals.loading}
+                loading={Boolean(reversals.isFetching ?? reversals.loading)}
+                refreshing={Boolean(reversals.isRefreshing)}
               />
             </div>
           </div>

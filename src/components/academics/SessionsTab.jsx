@@ -14,21 +14,36 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
-import { ArrowRightIcon, ChevronDownIcon, ChevronRightIcon } from '@/components/ui/icons';
+import {
+  ArrowRightIcon,
+  CalendarIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+} from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 
-const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
+const FORM_FOOTER =
+  'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 sm:flex-row sm:justify-end';
 
 /**
- * Academic Years management card and list for Step 1 of `/admin/academics`.
+ * Academic Years management card and table/card list for Step 1 of `/admin/academics`.
  *
  * @param {{
  *   sessions: {
  *     data: Array<{ id: string, name: string, startDate: string, endDate: string, isActive: boolean }>,
  *     loading: boolean,
+ *     isRefreshing?: boolean,
  *     errorMsg: string,
  *     reload: () => void,
  *     page: number,
@@ -40,6 +55,7 @@ const FORM_FOOTER = 'flex flex-col-reverse gap-2 border-t border-fk-border pt-4 
  *   sessionFilters: { isActive?: string },
  *   setSessionFilters: (filters: { isActive: string }) => void,
  *   hasActiveSession?: boolean,
+ *   activeSessionName?: string,
  *   activatingId?: string,
  *   onActivateSession: (session: { id: string, name: string, isActive: boolean }) => void,
  *   onOpenDialog: (dialog: { mode: 'create' | 'edit', item?: object }) => void,
@@ -51,21 +67,34 @@ export function SessionsTab({
   sessionFilters,
   setSessionFilters,
   hasActiveSession = false,
+  activeSessionName = '',
   activatingId = '',
   onActivateSession,
   onOpenDialog,
   onNextStep,
 }) {
+  const activeSessionInData = sessions.data.find((s) => s.isActive) || null;
+  const highlightName = activeSessionInData?.name || activeSessionName || '';
+  const highlightDates = activeSessionInData
+    ? formatReadableDateRange(activeSessionInData.startDate, activeSessionInData.endDate)
+    : '';
+
   return (
     <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <CardTitle className="font-serif text-lg font-semibold text-navy">Academic Years</CardTitle>
+          <CardTitle className="font-serif text-lg font-semibold text-navy">
+            Academic Years
+          </CardTitle>
           <CardDescription className="text-xs sm:text-sm">
             Only one academic year can be active at a time.
           </CardDescription>
         </div>
-        <Button onClick={() => onOpenDialog({ mode: 'create' })} size="sm" className="shrink-0 max-sm:min-h-[44px]">
+        <Button
+          onClick={() => onOpenDialog({ mode: 'create' })}
+          size="sm"
+          className="shrink-0 max-sm:min-h-11"
+        >
           + New Academic Year
         </Button>
       </CardHeader>
@@ -92,66 +121,159 @@ export function SessionsTab({
         showPagination={false}
       />
 
-      <CardContent className="space-y-2.5">
-        {sessions.loading ? (
-          <LoadingSkeleton rows={3} />
-        ) : sessions.errorMsg ? (
-          <ErrorBanner
-            title="Could not load academic years"
-            message={sessions.errorMsg}
-            onRetry={sessions.reload}
-          />
-        ) : sessions.data.length === 0 ? (
-          <EmptyState
-            variant="plain"
-            title="No academic years yet"
-            description="Create your current academic year to start setting up classes and admissions."
-            action={
-              <Button size="sm" className="max-sm:min-h-[44px]" onClick={() => onOpenDialog({ mode: 'create' })}>
-                + Create First Academic Year
-              </Button>
-            }
-          />
-        ) : (
-          sessions.data.map((s) => (
-            <div
-              key={s.id}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-cream/40 px-4 py-3 sm:flex-row sm:items-center"
-            >
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-navy">{s.name}</p>
-                  <Badge variant={s.isActive ? 'success' : 'default'}>
-                    {s.isActive ? 'ACTIVE' : 'INACTIVE'}
-                  </Badge>
-                </div>
-                <p className="mt-0.5 text-xs text-fk-muted">
-                  {formatReadableDateRange(s.startDate, s.endDate)}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {!s.isActive ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="max-sm:min-h-[44px]"
-                    disabled={activatingId === s.id}
-                    onClick={() => onActivateSession(s)}
-                  >
-                    {activatingId === s.id ? 'Activating…' : 'Activate'}
-                  </Button>
+      {highlightName ? (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line bg-cream/60 px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gold/40 bg-gold/15 text-gold-text">
+              <CalendarIcon className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-gold-text">
+                Current Active Academic Year
+              </p>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="text-sm font-semibold text-navy">{highlightName}</span>
+                {highlightDates && highlightDates !== '—' ? (
+                  <span className="text-xs text-fk-muted">{highlightDates}</span>
                 ) : null}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="max-sm:min-h-[44px]"
-                  onClick={() => onOpenDialog({ mode: 'edit', item: s })}
-                >
-                  Edit
-                </Button>
               </div>
             </div>
-          ))
+          </div>
+          <Badge variant="success">ACTIVE</Badge>
+        </div>
+      ) : null}
+
+      <CardContent className="p-0">
+        {sessions.loading ? (
+          <div className="p-4">
+            <LoadingSkeleton rows={3} />
+          </div>
+        ) : sessions.errorMsg ? (
+          <div className="p-4">
+            <ErrorBanner
+              title="Could not load academic years"
+              message={sessions.errorMsg}
+              onRetry={sessions.reload}
+            />
+          </div>
+        ) : sessions.data.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              variant="plain"
+              title="No academic years yet"
+              description="Create your current academic year to start setting up classes and admissions."
+              action={
+                <Button
+                  size="sm"
+                  className="max-sm:min-h-11"
+                  onClick={() => onOpenDialog({ mode: 'create' })}
+                >
+                  + Create First Academic Year
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <div className="hidden md:block">
+              <Table variant="plain" refreshing={Boolean(sessions.isRefreshing)}>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-canvas pl-5 pr-2">
+                      Sl No
+                    </TableHead>
+                    <TableHead className="pl-4">Academic Year</TableHead>
+                    <TableHead>Dates</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="pr-5 text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {sessions.data.map((s, i) => (
+                    <TableRow key={s.id} className="group">
+                      <TableCell className="sticky left-0 z-[1] w-14 border-r border-fk-border/60 bg-fk-surface pl-5 pr-2 text-fk-muted tabular-nums group-hover:bg-fk-tint">
+                        {(sessions.page - 1) * sessions.pageSize + i + 1}
+                      </TableCell>
+                      <TableCell className="pl-4 font-medium text-navy">{s.name}</TableCell>
+                      <TableCell className="text-fk-muted">
+                        {formatReadableDateRange(s.startDate, s.endDate)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={s.isActive ? 'success' : 'default'}>
+                          {s.isActive ? 'ACTIVE' : 'INACTIVE'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="pr-5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          {!s.isActive ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={activatingId === s.id}
+                              onClick={() => onActivateSession(s)}
+                            >
+                              {activatingId === s.id ? 'Activating…' : 'Activate'}
+                            </Button>
+                          ) : null}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => onOpenDialog({ mode: 'edit', item: s })}
+                          >
+                            Edit
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="space-y-2.5 p-4 md:hidden">
+              {sessions.data.map((s) => (
+                <div
+                  key={s.id}
+                  className="sms-cv-row rounded-xl border border-line bg-cream/40 p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-navy">{s.name}</p>
+                        <Badge variant={s.isActive ? 'success' : 'default'}>
+                          {s.isActive ? 'ACTIVE' : 'INACTIVE'}
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 text-xs text-fk-muted">
+                        {formatReadableDateRange(s.startDate, s.endDate)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {!s.isActive ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1 max-sm:min-h-11"
+                        disabled={activatingId === s.id}
+                        onClick={() => onActivateSession(s)}
+                      >
+                        {activatingId === s.id ? 'Activating…' : 'Activate'}
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className={s.isActive ? 'w-full max-sm:min-h-11' : 'max-sm:min-h-11'}
+                      onClick={() => onOpenDialog({ mode: 'edit', item: s })}
+                    >
+                      Edit
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </CardContent>
 
@@ -167,7 +289,7 @@ export function SessionsTab({
             variant={hasActiveSession ? 'default' : 'outline'}
             size="sm"
             onClick={onNextStep}
-            className="shrink-0 max-sm:min-h-[44px]"
+            className="shrink-0 max-sm:min-h-11"
           >
             Next: Add Classes
             <ArrowRightIcon className="h-3.5 w-3.5" />
@@ -286,7 +408,7 @@ export function SessionFormDialog({ mode, item, hasActiveSession = false, onClos
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={loading ? undefined : onClose}
       title={isEdit ? 'Edit Academic Year' : 'Create Academic Year'}
       titleClassName="text-base"
       description="Enter the academic year name (e.g. 2026-2027). Dates default automatically to April–March."
@@ -324,7 +446,7 @@ export function SessionFormDialog({ mode, item, hasActiveSession = false, onClos
                 aria-expanded={showDates}
                 aria-controls={datesPanelId}
                 onClick={() => setManualDatesToggle(!showDates)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-fk-ink hover:text-fk-blue-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue focus-visible:ring-offset-1"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-fk-ink hover:text-fk-blue-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fk-blue focus-visible:ring-offset-1 max-sm:min-h-11"
               >
                 {showDates ? (
                   <ChevronDownIcon className="h-3.5 w-3.5 text-fk-muted" />
@@ -382,7 +504,10 @@ export function SessionFormDialog({ mode, item, hasActiveSession = false, onClos
         <section className="space-y-3">
           <h3 className="text-sm font-semibold text-fk-ink">Activation</h3>
           <div className="space-y-1">
-            <label htmlFor={activeCheckboxId} className="flex items-center gap-2 text-sm font-medium text-fk-ink">
+            <label
+              htmlFor={activeCheckboxId}
+              className="flex items-center gap-2 text-sm font-medium text-fk-ink max-sm:min-h-11"
+            >
               <input
                 id={activeCheckboxId}
                 type="checkbox"
@@ -399,10 +524,16 @@ export function SessionFormDialog({ mode, item, hasActiveSession = false, onClos
         </section>
 
         <div className={FORM_FOOTER}>
-          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={loading}
+            className="max-sm:min-h-11"
+          >
             Cancel
           </Button>
-          <Button type="submit" disabled={loading}>
+          <Button type="submit" disabled={loading} className="max-sm:min-h-11">
             {loading ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Academic Year'}
           </Button>
         </div>

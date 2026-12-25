@@ -637,15 +637,14 @@ export default function AdminNoticesPage() {
               total={list.total}
               pageSize={list.pageSize}
               onPageChange={list.setPage}
-              loading={list.loading}
+              loading={Boolean(list.isFetching)}
+              refreshing={Boolean(list.isRefreshing)}
               showPagination={false}
             />
 
             <CardContent className="p-0">
               {list.loading ? (
-                <div className="p-4">
-                  <LoadingSkeleton rows={5} />
-                </div>
+                <LoadingSkeleton variant="table" rows={6} columns={8} />
               ) : list.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner
@@ -669,9 +668,10 @@ export default function AdminNoticesPage() {
               ) : (
                 <>
                   <div className="hidden lg:block">
-                    <Table variant="plain">
+                    <Table variant="plain" refreshing={Boolean(list.isRefreshing)}>
                       <TableHeader>
                         <TableRow>
+                          <TableHead className="w-14 pl-4 pr-2">Sl No</TableHead>
                           <TableHead>Notice</TableHead>
                           <TableHead>Category</TableHead>
                           <TableHead>Audience</TableHead>
@@ -682,7 +682,7 @@ export default function AdminNoticesPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {notices.map((notice) => {
+                        {notices.map((notice, i) => {
                           const categoryMeta = getNoticeCategoryMeta(notice.category);
                           const statusMeta = getStatusMeta(notice.status);
                           const isExpired = Boolean(notice.expiresAt && notice.expiresAt < todayIst);
@@ -690,6 +690,9 @@ export default function AdminNoticesPage() {
 
                           return (
                             <TableRow key={notice.id}>
+                              <TableCell className="w-14 pl-4 pr-2 text-fk-muted tabular-nums">
+                                {(list.page - 1) * list.pageSize + i + 1}
+                              </TableCell>
                               <TableCell className="min-w-[220px] max-w-[360px] whitespace-normal">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {notice.isPinned ? (
@@ -777,7 +780,7 @@ export default function AdminNoticesPage() {
                     </Table>
                   </div>
 
-                  <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
+                  <ul className={cn('space-y-2.5 p-3.5 transition-opacity duration-150 sm:p-4 lg:hidden', list.isRefreshing && 'opacity-60')}>
                     {notices.map((notice) => {
                       const categoryMeta = getNoticeCategoryMeta(notice.category);
                       const statusMeta = getStatusMeta(notice.status);
@@ -787,7 +790,7 @@ export default function AdminNoticesPage() {
                       return (
                         <li
                           key={notice.id}
-                          className="space-y-2.5 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                          className="sms-cv-row space-y-2.5 rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
                         >
                           <div className="flex flex-wrap items-center gap-1.5">
                             {notice.isPinned ? (
@@ -888,7 +891,8 @@ export default function AdminNoticesPage() {
                 total={list.total}
                 pageSize={list.pageSize}
                 onPageChange={list.setPage}
-                loading={list.loading}
+                loading={Boolean(list.isFetching)}
+                refreshing={Boolean(list.isRefreshing)}
               />
             </div>
           </Card>

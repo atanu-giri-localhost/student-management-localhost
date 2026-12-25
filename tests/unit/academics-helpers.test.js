@@ -4,11 +4,15 @@ import { describe, expect, it } from 'vitest';
 import {
   COMMON_SUBJECT_PRESETS,
   deriveSessionDatesFromName,
+  formatClassDisplayName,
   formatReadableDateRange,
+  groupClassTeachersByClassId,
   inferGradeLevelFromName,
   parseSectionList,
+  resolveDefaultAcademicsTab,
   suggestDefaultSessionName,
   suggestSubjectCode,
+  summarizeClassAssignments,
 } from '@/components/academics/academics-helpers';
 import { AcademicsSetupStepper } from '@/components/academics/AcademicsSetupStepper';
 
@@ -122,6 +126,175 @@ describe('academics-helpers', () => {
     expect(suggestSubjectCode('   ')).toBe('');
     expect(suggestSubjectCode('---!@#')).toBe('');
     expect(suggestSubjectCode(null)).toBe('');
+  });
+
+  it('formats class display names with and without section and handles null or missing values', () => {
+    expect(formatClassDisplayName({ name: 'Class 10', section: 'A' })).toBe('Class 10 - A');
+    expect(formatClassDisplayName({ name: '  Class 10  ', section: '  B  ' })).toBe('Class 10 - B');
+    expect(formatClassDisplayName({ name: 'Class 9', section: '' })).toBe('Class 9');
+    expect(formatClassDisplayName({ name: 'Class 9', section: '   ' })).toBe('Class 9');
+    expect(formatClassDisplayName({ name: 'Class 9', section: null })).toBe('Class 9');
+    expect(formatClassDisplayName({ name: 'Class 9' })).toBe('Class 9');
+
+    expect(formatClassDisplayName(null)).toBe('');
+    expect(formatClassDisplayName(undefined)).toBe('');
+    expect(formatClassDisplayName({})).toBe('');
+    expect(formatClassDisplayName({ name: '   ', section: 'A' })).toBe('');
+    expect(formatClassDisplayName({ name: null, section: 'A' })).toBe('');
+  });
+
+  it('resolves default academics tab while preserving explicit valid tabs', () => {
+    expect(resolveDefaultAcademicsTab('sessions', true)).toBe('sessions');
+    expect(resolveDefaultAcademicsTab('sessions', false)).toBe('sessions');
+    expect(resolveDefaultAcademicsTab('classes', true)).toBe('classes');
+    expect(resolveDefaultAcademicsTab('classes', false)).toBe('classes');
+    expect(resolveDefaultAcademicsTab('curriculum', true)).toBe('curriculum');
+    expect(resolveDefaultAcademicsTab('curriculum', false)).toBe('curriculum');
+
+    expect(resolveDefaultAcademicsTab(undefined, true)).toBe('classes');
+    expect(resolveDefaultAcademicsTab(null, true)).toBe('classes');
+    expect(resolveDefaultAcademicsTab('', true)).toBe('classes');
+    expect(resolveDefaultAcademicsTab('subjects', true)).toBe('classes');
+    expect(resolveDefaultAcademicsTab('unknown', true)).toBe('classes');
+
+    expect(resolveDefaultAcademicsTab(undefined, false)).toBe('sessions');
+    expect(resolveDefaultAcademicsTab(null, false)).toBe('sessions');
+    expect(resolveDefaultAcademicsTab('', false)).toBe('sessions');
+    expect(resolveDefaultAcademicsTab('subjects', false)).toBe('sessions');
+    expect(resolveDefaultAcademicsTab('unknown', false)).toBe('sessions');
+    expect(resolveDefaultAcademicsTab(undefined)).toBe('sessions');
+  });
+
+  it('summarizes unique subjects, unique teachers, and deduplicated CLASS_TEACHER entries', () => {
+    const classSubjects = [
+      { subjectId: 'sub-math' },
+      { subjectId: 'sub-sci' },
+      { subjectId: 'sub-math' },
+      { subjectId: '' },
+      null,
+    ];
+    const teacherAssignments = [
+      {
+        teacherProfileId: 't-1',
+        teacherName: 'Anita Verma',
+        responsibilityCategory: 'CLASS_TEACHER',
+      },
+      {
+        teacherProfileId: 't-1',
+        teacherName: 'Anita Verma',
+        responsibilityCategory: 'CLASS_TEACHER',
+      },
+      {
+        teacherProfileId: 't-1',
+        teacherName: 'Anita Verma',
+        responsibilityCategory: 'REGULAR_TEACHER',
+      },
+      {
+        teacherProfileId: 't-2',
+        teacherName: 'Rohan Das',
+        responsibilityCategory: 'REGULAR_TEACHER',
+      },
+      {
+        teacherProfileId: 't-3',
+        teacherName: null,
+        responsibilityCategory: 'CLASS_TEACHER',
+      },
+      {
+        teacherProfileId: '',
+        teacherName: 'Ignored',
+        responsibilityCategory: 'CLASS_TEACHER',
+      },
+      null,
+    ];
+
+    expect(summarizeClassAssignments(classSubjects, teacherAssignments)).toEqual({
+      subjectCount: 2,
+      teacherCount: 3,
+      classTeachers: [
+        { teacherProfileId: 't-1', teacherName: 'Anita Verma' },
+        { teacherProfileId: 't-3', teacherName: '' },
+      ],
+    });
+
+    expect(summarizeClassAssignments()).toEqual({
+      subjectCount: 0,
+      teacherCount: 0,
+      classTeachers: [],
+    });
+    expect(summarizeClassAssignments(null, null)).toEqual({
+      subjectCount: 0,
+      teacherCount: 0,
+      classTeachers: [],
+    });
+  });
+
+  it('groups deduplicated CLASS_TEACHER assignments by classId and ignores REGULAR_TEACHER', () => {
+    const grouped = groupClassTeachersByClassId([
+      {
+        classId: 'cls-10a',
+        teacherProfileId: 't-1',
+        teacherName: 'Anita Verma',
+        responsibilityCategory: 'CLASS_TEACHER',
+      },
+      {
+        classId: 'cls-10a',
+        teacherProfileId: 't-1',
+        teacherName: 'Anita Verma',
+        responsibilityCategory: 'CLASS_TEACHER',
+      },
+      {
+        classId: 'cls-10a',
+        teacherProfileId: 't-2',
+        teacherName: 'Rohan Das',
+        responsibilityCategory: 'REGULAR_TEACHER',
+      },
+      {
+        classId: 'cls-10b',
+        teacherProfileId: 't-1',
+        teacherName: 'Anita Verma',
+        responsibilityCategory: 'CLASS_TEACHER',
+      },
+      {
+        classId: 'cls-10b',
+        teacherProfileId: 't-3',
+        teacherName: undefined,
+        responsibilityCategory: 'CLASS_TEACHER',
+      },
+      {
+        classId: '',
+        teacherProfileId: 't-4',
+        teacherName: 'Missing Class',
+        responsibilityCategory: 'CLASS_TEACHER',
+      },
+      {
+        classId: 'cls-10c',
+        teacherProfileId: '',
+        teacherName: 'Missing Teacher',
+        responsibilityCategory: 'CLASS_TEACHER',
+      },
+      {
+        classId: 'cls-10c',
+        teacherProfileId: 't-5',
+        teacherName: 'Subject Only',
+        responsibilityCategory: 'REGULAR_TEACHER',
+      },
+      null,
+    ]);
+
+    expect(grouped).toBeInstanceOf(Map);
+    expect(grouped.size).toBe(2);
+    expect(grouped.get('cls-10a')).toEqual([
+      { teacherProfileId: 't-1', teacherName: 'Anita Verma' },
+    ]);
+    expect(grouped.get('cls-10b')).toEqual([
+      { teacherProfileId: 't-1', teacherName: 'Anita Verma' },
+      { teacherProfileId: 't-3', teacherName: '' },
+    ]);
+    expect(grouped.has('cls-10c')).toBe(false);
+
+    const empty = groupClassTeachersByClassId(null);
+    expect(empty).toBeInstanceOf(Map);
+    expect(empty.size).toBe(0);
   });
 });
 

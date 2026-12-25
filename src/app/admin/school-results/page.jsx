@@ -1150,26 +1150,50 @@ export default function AdminSchoolResultsPage() {
               total={list.total}
               pageSize={list.pageSize}
               onPageChange={list.setPage}
-              loading={list.loading}
+              loading={Boolean(list.isFetching)}
+              refreshing={Boolean(list.isRefreshing)}
               showPagination={false}
             />
 
             <CardContent className="p-0">
-              <SchoolResultsView
-                items={items}
-                loading={list.loading}
-                error={list.errorMsg}
-                onRetry={list.reload}
-                showStudentColumn
-                rowActionLabel="View / Edit"
-                onRowAction={(item) => setDetailItem(item)}
-                emptyTitle="No school results found"
-                emptyDescription={
-                  activeFilterCount > 0
-                    ? 'Try clearing your search or filters.'
-                    : 'Use Add School Result to record a student’s external school examination marks.'
-                }
-              />
+              {list.loading ? (
+                <LoadingSkeleton variant="table" rows={6} columns={8} />
+              ) : (
+                <div
+                  className="relative"
+                  aria-busy={list.isRefreshing ? 'true' : undefined}
+                >
+                  {list.isRefreshing ? (
+                    <div
+                      aria-hidden="true"
+                      className="sms-refresh-bar pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5"
+                    />
+                  ) : null}
+                  <div
+                    className={
+                      list.isRefreshing
+                        ? 'opacity-60 transition-opacity duration-150'
+                        : 'transition-opacity duration-150'
+                    }
+                  >
+                    <SchoolResultsView
+                      items={items}
+                      loading={false}
+                      error={list.errorMsg}
+                      onRetry={list.reload}
+                      showStudentColumn
+                      rowActionLabel="View / Edit"
+                      onRowAction={(item) => setDetailItem(item)}
+                      emptyTitle="No school results found"
+                      emptyDescription={
+                        activeFilterCount > 0
+                          ? 'Try clearing your search or filters.'
+                          : 'Use Add School Result to record a student’s external school examination marks.'
+                      }
+                    />
+                  </div>
+                </div>
+              )}
             </CardContent>
 
             <div className="border-t border-fk-border px-4 py-3 sm:px-5">
@@ -1179,7 +1203,8 @@ export default function AdminSchoolResultsPage() {
                 total={list.total}
                 pageSize={list.pageSize}
                 onPageChange={list.setPage}
-                loading={list.loading}
+                loading={Boolean(list.isFetching)}
+                refreshing={Boolean(list.isRefreshing)}
               />
             </div>
           </Card>

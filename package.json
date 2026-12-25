@@ -17,7 +17,6 @@
     "db:reset:local": "rm -rf .wrangler/state/v3/d1 && npm run db:init:local"
   },
   "dependencies": {
-    "chart.js": "^4.6.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-server-dom-webpack": "^19.3.1",

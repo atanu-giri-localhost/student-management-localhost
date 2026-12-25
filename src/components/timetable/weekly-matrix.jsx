@@ -143,7 +143,7 @@ function timesOverlap(a, b) {
 }
 
 /**
- * Weekly timetable grid matrix — Mon–Sat (plus Sun if present), dynamic periods,
+ * Weekly timetable grid matrix — Mon–Sun (7 days), min 10 periods,
  * subject code color accents, teacher/room labels, collision badges, and click hooks.
  *
  * @param {{
@@ -177,9 +177,8 @@ export function WeeklyMatrix({
   );
 
   const { days, periods, byCell, conflictsBySlotId } = useMemo(() => {
-    const hasSunday = normalized.some((s) => s.dayOfWeek === 7);
-    const activeDays = hasSunday ? [...BASE_DAYS, SUNDAY] : BASE_DAYS;
-    const maxPeriod = normalized.reduce((max, s) => Math.max(max, s.periodNumber || 0), 8);
+    const activeDays = [...BASE_DAYS, SUNDAY];
+    const maxPeriod = normalized.reduce((max, s) => Math.max(max, s.periodNumber || 0), 10);
     const activePeriods = Array.from({ length: maxPeriod }, (_, i) => i + 1);
 
     const cellMap = new Map();
@@ -247,17 +246,20 @@ export function WeeklyMatrix({
     };
   }, [normalized, externalWarningsBySlotId]);
 
-  const colTemplate = days.length === 7 ? 'grid-cols-[56px_repeat(7,minmax(110px,1fr))]' : 'grid-cols-[56px_repeat(6,minmax(115px,1fr))]';
+  const colTemplate = 'grid-cols-[64px_repeat(7,minmax(116px,1fr))]';
 
   return (
     <div className={cn('w-full overflow-x-auto rounded-xl border border-line bg-white', className)}>
-      <div className="min-w-[740px]">
+      <div className="min-w-[880px]">
         <div className={cn('grid border-b border-line bg-cream', colTemplate)}>
           <div className="px-2 py-2 text-center text-xs font-semibold text-fk-muted">Period</div>
           {days.map((day) => (
             <div
               key={day.dayOfWeek}
-              className="border-l border-line px-2 py-2 text-center text-xs font-semibold text-navy"
+              className={cn(
+                'border-l border-line px-2 py-2 text-center text-xs font-semibold',
+                day.dayOfWeek === 7 ? 'bg-cream-2/70 text-navy' : 'text-navy'
+              )}
             >
               {day.label}
             </div>

@@ -12,6 +12,43 @@ import {
   toPublicFileDto,
 } from '@/modules/files/files.service';
 
+const FILE_CACHE_CONTROL = 'private, max-age=3600';
+
+/**
+ * Compare an HTTP `If-None-Match` header value against an object ETag,
+ * ignoring weak (`W/`) prefixes and surrounding quotes and supporting lists.
+ *
+ * @param {string | null | undefined} ifNoneMatchHeader
+ * @param {string | null | undefined} httpEtag
+ * @returns {boolean}
+ */
+function matchesIfNoneMatch(ifNoneMatchHeader, httpEtag) {
+  if (!ifNoneMatchHeader || !httpEtag) return false;
+  const normalize = (value) =>
+    String(value).trim().replace(/^W\//i, '').replace(/^"|"$/g, '');
+  const target = normalize(httpEtag);
+  if (!target) return false;
+  const raw = String(ifNoneMatchHeader).trim();
+  if (raw === '*') return true;
+  return raw
+    .split(',')
+    .map((part) => normalize(part))
+    .some((candidate) => candidate.length > 0 && candidate === target);
+}
+
+function buildNotModifiedResponse(httpEtag, requestId) {
+  const headers = {
+    'Cache-Control': FILE_CACHE_CONTROL,
+    Vary: 'Cookie',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Request-Id': requestId,
+  };
+  if (httpEtag) {
+    headers.ETag = httpEtag;
+  }
+  return new Response(null, { status: 304, headers });
+}
+
 export async function GET(request, context) {
   const requestId = createRequestId(request);
   try {
@@ -42,13 +79,26 @@ export async function GET(request, context) {
     }
 
     const storage = getStorage(auth.workerEnv);
+    const ifNoneMatch = request.headers.get('if-none-match');
+    if (ifNoneMatch && typeof storage.head === 'function') {
+      const headObj = await storage.head(fileRecord.r2ObjectKey);
+      if (headObj?.httpEtag && matchesIfNoneMatch(ifNoneMatch, headObj.httpEtag)) {
+        return buildNotModifiedResponse(headObj.httpEtag, requestId);
+      }
+    }
+
     const { bytes, mimeType, httpEtag } = await downloadFileFromStorage(storage, fileRecord);
+    if (ifNoneMatch && matchesIfNoneMatch(ifNoneMatch, httpEtag)) {
+      return buildNotModifiedResponse(httpEtag, requestId);
+    }
+
     const ext = MIME_TO_EXT[mimeType] || 'bin';
     const disposition = mimeType === 'application/pdf' ? 'attachment' : 'inline';
     const headers = {
       'Content-Type': mimeType,
       'Content-Disposition': `${disposition}; filename="${fileRecord.id}.${ext}"`,
-      'Cache-Control': 'private, no-store',
+      'Cache-Control': FILE_CACHE_CONTROL,
+      Vary: 'Cookie',
       'X-Content-Type-Options': 'nosniff',
       'X-Request-Id': requestId,
     };

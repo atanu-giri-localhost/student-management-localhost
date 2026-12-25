@@ -69,10 +69,18 @@ function computeRetryDelayMs(retryAfterHeader, configuredDelayMs) {
 /**
  * Format the plain-text WhatsApp OTP message body.
  *
- * @param {{ otpCode: string, expiryMinutes: number, instituteName?: string }} params
+ * @param {{ otpCode: string, expiryMinutes: number, instituteName?: string, purpose?: string }} params
  * @returns {string}
  */
-export function buildOtpMessageText({ otpCode, expiryMinutes, instituteName = 'Shri Ramkrishna Bhaban' }) {
+export function buildOtpMessageText({
+  otpCode,
+  expiryMinutes,
+  instituteName = 'Shri Ramkrishna Bhaban',
+  purpose,
+}) {
+  if (purpose === 'admission_enquiry') {
+    return `Your ${instituteName} admission enquiry OTP is ${otpCode}. Valid for ${expiryMinutes} minutes. Do not share this code with anyone.`;
+  }
   return `Your ${instituteName} login OTP is ${otpCode}. Valid for ${expiryMinutes} minutes. Do not share this code with anyone.`;
 }
 
@@ -80,11 +88,12 @@ export function buildOtpMessageText({ otpCode, expiryMinutes, instituteName = 'S
  * Derive an Ogensync-compliant Idempotency-Key (`8..128` chars matching `^[A-Za-z0-9._:-]+$`).
  *
  * @param {string} challengeId
+ * @param {string} [keyPrefix='sms-otp-']
  * @returns {string}
  */
-export function buildIdempotencyKey(challengeId) {
+export function buildIdempotencyKey(challengeId, keyPrefix = 'sms-otp-') {
   const sanitized = String(challengeId).replace(/[^A-Za-z0-9._:-]/g, '');
-  const key = `sms-otp-${sanitized}`.slice(0, 128);
+  const key = `${keyPrefix}${sanitized}`.slice(0, 128);
   if (!SAFE_IDEMPOTENCY_PATTERN.test(key)) {
     throw new RangeError('Unable to derive valid Idempotency-Key from challengeId.');
   }
@@ -122,15 +131,15 @@ export function createOgensyncWhatsAppProvider(config) {
    * Retries at most once on deterministic HTTP 429/503 using the exact same key;
    * never automatically retries unknown outcomes (timeouts / transport failures).
    *
-   * @param {{ phoneNormalized: string, otpCode: string, challengeId: string, expiryMinutes: number }} params
+   * @param {{ phoneNormalized: string, otpCode: string, challengeId: string, expiryMinutes: number, purpose?: string, keyPrefix?: string }} params
    * @returns {Promise<{ ok: boolean, providerJobId: string | null, status: string, chargePaise?: number, replayed?: boolean, errorCode?: string, httpStatus?: number }>}
    */
-  async function sendOtp({ phoneNormalized, otpCode, challengeId, expiryMinutes }) {
-    const idempotencyKey = buildIdempotencyKey(challengeId);
+  async function sendOtp({ phoneNormalized, otpCode, challengeId, expiryMinutes, purpose, keyPrefix }) {
+    const idempotencyKey = buildIdempotencyKey(challengeId, keyPrefix);
     const payload = JSON.stringify({
       phone: phoneNormalized,
       type: 'text',
-      message: buildOtpMessageText({ otpCode, expiryMinutes, instituteName }),
+      message: buildOtpMessageText({ otpCode, expiryMinutes, instituteName, purpose }),
     });
 
     const maxAttempts = 2;

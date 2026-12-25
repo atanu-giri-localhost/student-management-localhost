@@ -214,8 +214,28 @@ export async function feeCollectionReportService(workerEnv, query) {
   };
 }
 
+const DASHBOARD_CACHE_KEY = 'https://sms-internal-cache.invalid/dashboard-summary/v1';
+const DASHBOARD_CACHE_TTL_SECONDS = 30;
+
 /** Compose the dashboard's complete, explicitly scoped totals from their owning D1 databases. */
 export async function dashboardReportService(workerEnv, { nowDate = new Date() } = {}) {
+  const cache =
+    workerEnv?.ENVIRONMENT !== 'test' && typeof caches !== 'undefined' && caches?.default
+      ? caches.default
+      : null;
+  const cacheRequest = cache ? new Request(DASHBOARD_CACHE_KEY) : null;
+
+  if (cache && cacheRequest) {
+    try {
+      const cached = await cache.match(cacheRequest);
+      if (cached) {
+        return await cached.json();
+      }
+    } catch {
+      // Ignore Cache API read errors and fall through to live D1 queries.
+    }
+  }
+
   const academicsDb = getDomainDb(workerEnv, D1_BINDINGS.ACADEMICS);
   const financeDb = getDomainDb(workerEnv, D1_BINDINGS.FINANCE);
   const throughDate = todayIsoDate({ nowDate });
@@ -254,7 +274,7 @@ export async function dashboardReportService(workerEnv, { nowDate = new Date() }
 
   const { monthlyPayments, ...financeTotals } = finance;
   const paidByMonth = new Map(monthlyPayments.map(({ month, amountPaise }) => [month, amountPaise]));
-  return {
+  const report = {
     academicSession,
     classCount: classes.length,
     attendance,
@@ -266,4 +286,22 @@ export async function dashboardReportService(workerEnv, { nowDate = new Date() }
       months: calendarMonths.map((month) => ({ month, amountPaise: paidByMonth.get(month) ?? 0 })),
     },
   };
+
+  if (cache && cacheRequest) {
+    try {
+      await cache.put(
+        cacheRequest,
+        new Response(JSON.stringify({ ...report }), {
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': `public, max-age=${DASHBOARD_CACHE_TTL_SECONDS}`,
+          },
+        })
+      );
+    } catch {
+      // Ignore Cache API write errors and return freshly computed report.
+    }
+  }
+
+  return report;
 }

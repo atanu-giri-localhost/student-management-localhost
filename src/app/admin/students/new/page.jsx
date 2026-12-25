@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { CloseIcon } from '@/components/ui/icons';
-import { ToastBanner } from '@/components/ui/toast';
+import { useToast } from '@/components/ui/toast';
 import { useApiList } from '@/lib/auth/use-api-list';
 import { useApiSubmit } from '@/lib/auth/use-api-submit';
 import { useSession } from '@/lib/auth/use-session';
@@ -94,6 +94,7 @@ function AdminNewStudentContent() {
   const activeSession = sessions.data.find((s) => s.isActive) || sessions.data[0] || null;
 
   const router = useRouter();
+  const { showToast } = useToast();
   const [form, setForm] = useState(() => ({
     ...EMPTY_FORM,
     admissionNumber: suggestAdmissionNumber(),
@@ -105,7 +106,6 @@ function AdminNewStudentContent() {
   const [validationMsg, setValidationMsg] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [createdStudentId, setCreatedStudentId] = useState('');
-  const [lastCreated, setLastCreated] = useState(null);
   const [parentMatchNote, setParentMatchNote] = useState('');
   const [parentChecking, setParentChecking] = useState(false);
   const { submit, loading: submitting, errorMsg: submitError } = useApiSubmit('POST');
@@ -301,7 +301,11 @@ function AdminNewStudentContent() {
       });
 
       if (addAnother) {
-        setLastCreated({ id: studentId, name: form.fullName.trim() });
+        showToast({
+          variant: 'success',
+          title: `${form.fullName.trim()} registered`,
+          message: 'Open the student profile to issue a setup code.',
+        });
         setCreatedStudentId('');
         setParentMatchNote('');
         setForm((f) => ({
@@ -394,13 +398,6 @@ function AdminNewStudentContent() {
               <form onSubmit={handleSubmit} className="space-y-6">
                 {validationMsg || submitError ? (
                   <ErrorBanner title="Registration warning" message={validationMsg || submitError} />
-                ) : null}
-                {lastCreated ? (
-                  <ToastBanner
-                    variant="success"
-                    title={`${lastCreated.name} registered`}
-                    message="Open the student profile to issue a setup code."
-                  />
                 ) : null}
                 {createdStudentId ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-fk-blue/40 bg-fk-blue/5 px-4 py-3 text-sm text-fk-blue">

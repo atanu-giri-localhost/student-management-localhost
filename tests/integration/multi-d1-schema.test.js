@@ -15,7 +15,7 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
     }
   });
 
-  it('initializes all 8 D1 databases with exact table counts (56 tables total) and enforces PRAGMA foreign_keys', async () => {
+  it('initializes all 8 D1 databases with exact table counts (57 tables total) and enforces PRAGMA foreign_keys', async () => {
     let totalTables = 0;
     for (const spec of DOMAIN_D1_SPECS) {
       const db = ctx.dbs[spec.binding];
@@ -30,11 +30,11 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
           "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('_cf_KV', 'd1_migrations')"
         )
         .first();
-      // multi-d1-proxy.js DOMAIN_D1_SPECS tracks all 56 tables (including DB_IDENTITY.otp_rate_limits, DB_IDENTITY.notices, DB_STUDENTS admission queries, and DB_PERFORMANCE school results).
+      // multi-d1-proxy.js DOMAIN_D1_SPECS tracks all 57 tables (including DB_IDENTITY.otp_rate_limits, DB_IDENTITY.notices, DB_STUDENTS admission queries + OTP challenges, and DB_PERFORMANCE school results).
       expect(row?.count).toBe(spec.tables);
       totalTables += row?.count ?? 0;
     }
-    expect(totalTables).toBe(56);
+    expect(totalTables).toBe(57);
 
     const idMigrations = await ctx.dbs[D1_BINDINGS.IDENTITY]
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')
@@ -109,23 +109,25 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
     const studentsMigrationNames = (studentsMigrations.results || []).map((r) => r.name);
     expect(studentsMigrationNames).toContain('0003_guards_and_indexes.sql');
     expect(studentsMigrationNames).toContain('0004_admission_queries.sql');
+    expect(studentsMigrationNames).toContain('0005_admission_query_otp.sql');
 
     const admissionQueryTables = await ctx.dbs[D1_BINDINGS.STUDENTS]
       .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?) ORDER BY name ASC"
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?) ORDER BY name ASC"
       )
-      .bind('admission_queries', 'admission_query_rate_limits')
+      .bind('admission_queries', 'admission_query_otp_challenges', 'admission_query_rate_limits')
       .all();
     expect((admissionQueryTables.results || []).map((r) => r.name)).toEqual([
       'admission_queries',
+      'admission_query_otp_challenges',
       'admission_query_rate_limits',
     ]);
 
     const admissionQueryIndexes = await ctx.dbs[D1_BINDINGS.STUDENTS]
       .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN (?, ?) AND name LIKE 'idx_%' ORDER BY name ASC"
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN (?, ?, ?) AND name LIKE 'idx_%' ORDER BY name ASC"
       )
-      .bind('admission_queries', 'admission_query_rate_limits')
+      .bind('admission_queries', 'admission_query_otp_challenges', 'admission_query_rate_limits')
       .all();
     const admissionQueryIndexNames = (admissionQueryIndexes.results || []).map((r) => r.name);
     expect(admissionQueryIndexNames).toContain('idx_admission_queries_status_created');
@@ -133,6 +135,8 @@ describe('8-D1 migrations, table ownership, constraints, and seeds', () => {
     expect(admissionQueryIndexNames).toContain('idx_admission_queries_phone_created');
     expect(admissionQueryIndexNames).toContain('idx_adm_query_rl_bucket_key_created');
     expect(admissionQueryIndexNames).toContain('idx_adm_query_rl_created');
+    expect(admissionQueryIndexNames).toContain('idx_adm_otp_phone_created');
+    expect(admissionQueryIndexNames).toContain('idx_adm_otp_expires');
 
     const financeMigrations = await ctx.dbs[D1_BINDINGS.FINANCE]
       .prepare('SELECT name FROM d1_migrations ORDER BY name ASC')

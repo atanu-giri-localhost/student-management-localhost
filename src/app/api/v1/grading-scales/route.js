@@ -52,7 +52,10 @@ export async function GET(request) {
     return jsonPaginated(
       gradingScales.map(toGradingScaleDto),
       { page: effectiveQuery.page, pageSize: effectiveQuery.pageSize, total },
-      { requestId }
+      {
+        requestId,
+        headers: { 'Cache-Control': 'private, max-age=60, stale-while-revalidate=300' },
+      }
     );
   } catch (error) {
     if (error instanceof PerformanceServiceError) {

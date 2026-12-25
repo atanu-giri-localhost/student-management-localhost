@@ -235,10 +235,10 @@ export function FeeOutstandingReportTab() {
           <Table variant="plain">
             <TableHeader>
               <TableRow>
-                <TableHead className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-canvas pl-4 sm:pl-5">
-                  Invoice #
+                <TableHead className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-canvas pl-4 pr-2 sm:pl-5">
+                  Sl No
                 </TableHead>
-                <TableHead>Sl No</TableHead>
+                <TableHead>Invoice #</TableHead>
                 <TableHead>Student</TableHead>
                 <TableHead>Period / Type</TableHead>
                 <TableHead className="text-right">Net Payable</TableHead>
@@ -254,11 +254,11 @@ export function FeeOutstandingReportTab() {
                 const showOverdueBadge = overdue && outstanding > 0;
                 return (
                   <TableRow key={inv.id} className="group">
-                    <TableCell className="sticky left-0 z-10 border-r border-fk-border/60 bg-fk-surface pl-4 font-mono text-xs text-fk-ink transition group-hover:bg-fk-tint sm:pl-5">
-                      {inv.invoiceNumber}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-fk-muted tabular-nums">
+                    <TableCell className="sticky left-0 z-10 w-14 border-r border-fk-border/60 bg-fk-surface pl-4 pr-2 whitespace-nowrap text-fk-muted tabular-nums transition group-hover:bg-fk-tint sm:pl-5">
                       {(page - 1) * PAGE_SIZE + i + 1}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-fk-ink">
+                      {inv.invoiceNumber}
                     </TableCell>
                     <TableCell className="text-fk-ink">
                       {student.canLink ? (

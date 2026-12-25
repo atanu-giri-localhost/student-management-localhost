@@ -228,12 +228,13 @@ export default function AdminParentsPage() {
               total={list.total}
               pageSize={list.pageSize}
               onPageChange={list.setPage}
-              loading={list.loading}
+              loading={Boolean(list.isFetching)}
+              refreshing={Boolean(list.isRefreshing)}
               showPagination={false}
             />
             <CardContent className="p-0">
               {list.loading ? (
-                <div className="p-4"><LoadingSkeleton rows={4} /></div>
+                <LoadingSkeleton variant="table" rows={6} columns={6} />
               ) : list.errorMsg ? (
                 <div className="p-4">
                   <ErrorBanner title="Could not load parents" message={list.errorMsg} onRetry={list.reload} />
@@ -245,7 +246,7 @@ export default function AdminParentsPage() {
               ) : (
                 <>
                   <div className="hidden lg:block">
-                    <Table variant="plain">
+                    <Table variant="plain" refreshing={Boolean(list.isRefreshing)}>
                       <TableHeader>
                         <TableRow>
                           <TableHead>Sl No</TableHead>
@@ -282,13 +283,13 @@ export default function AdminParentsPage() {
                     </Table>
                   </div>
 
-                  <ul className="space-y-2.5 p-3.5 sm:p-4 lg:hidden">
+                  <ul className={list.isRefreshing ? 'space-y-2.5 p-3.5 opacity-60 transition-opacity duration-150 sm:p-4 lg:hidden' : 'space-y-2.5 p-3.5 transition-opacity duration-150 sm:p-4 lg:hidden'}>
                     {parents.map((p) => {
                       const childCount = p.linkedChildrenCount;
                       return (
                         <li
                           key={p.id}
-                          className="rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
+                          className="sms-cv-row rounded-xl border border-line bg-cream/40 px-3.5 py-3 transition-colors hover:border-navy/30 hover:bg-cream-2"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -322,7 +323,8 @@ export default function AdminParentsPage() {
                 total={list.total}
                 pageSize={list.pageSize}
                 onPageChange={list.setPage}
-                loading={list.loading}
+                loading={Boolean(list.isFetching)}
+                refreshing={Boolean(list.isRefreshing)}
               />
             </div>
           </Card>

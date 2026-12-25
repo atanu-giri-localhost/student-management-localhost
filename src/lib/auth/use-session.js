@@ -1,15 +1,20 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { useSessionSeed } from '@/components/auth/session-seed-provider';
 import { apiFetch, setUnauthorizedHandler } from '@/lib/http/api-client';
+import { clearApiListCache } from '@/lib/auth/use-api-list';
+import { enqueueFlashToast } from '@/lib/ui/flash-toast';
 
 let cachedSessionPromise = null;
 let cachedSessionData = null;
-let redirectingToLogin = false;
+let lastVerifiedAt = 0;
+let redirectingToHome = false;
+let seedEpoch = 0;
 
 const LOGOUT_CHANNEL_NAME = 'sms-auth-logout';
 const PUBLIC_AUTH_PATHS = new Set(['/', '/login', '/verify-otp']);
+const IDLE_RECHECK_MS = 60_000;
 
 function broadcastLogout() {
   if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return;
@@ -22,11 +27,44 @@ function broadcastLogout() {
   }
 }
 
-function buildLoginRedirectPath(portalKey) {
-  if (typeof portalKey === 'string' && portalKey.trim().length > 0) {
-    return `/login?portal=${encodeURIComponent(portalKey.trim())}`;
+/**
+ * Determine whether an auth failure on the given pathname should redirect to `/`.
+ *
+ * @param {string} pathname
+ * @returns {boolean}
+ */
+export function shouldRedirectOnAuthFailure(pathname) {
+  if (typeof pathname !== 'string' || pathname.length === 0) {
+    return false;
   }
-  return '/login';
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return !PUBLIC_AUTH_PATHS.has(normalized);
+}
+
+/**
+ * Return the landing-page flash toast notice for a given session exit reason.
+ *
+ * @param {'expired' | 'other_tab' | 'manual' | string} reason
+ * @returns {{ variant: 'warning' | 'info', title: string, message: string } | null}
+ */
+export function getFlashNoticeForReason(reason) {
+  switch (reason) {
+    case 'expired':
+      return {
+        variant: 'warning',
+        title: 'Session expired',
+        message: 'Please sign in again to continue.',
+      };
+    case 'other_tab':
+      return {
+        variant: 'info',
+        title: 'Signed out',
+        message: 'You were signed out in another tab.',
+      };
+    case 'manual':
+    default:
+      return null;
+  }
 }
 
 /**
@@ -35,17 +73,30 @@ function buildLoginRedirectPath(portalKey) {
 export function resetClientSessionCache() {
   cachedSessionPromise = null;
   cachedSessionData = null;
+  lastVerifiedAt = 0;
+  seedEpoch += 1;
+  clearApiListCache();
+}
+
+function redirectToLandingWithNotice(reason = 'expired') {
+  resetClientSessionCache();
+  lastVerifiedAt = 0;
+  if (typeof window === 'undefined') return;
+  const pathname = window.location?.pathname || '';
+  if (!shouldRedirectOnAuthFailure(pathname) || redirectingToHome) {
+    return;
+  }
+  redirectingToHome = true;
+  const notice = getFlashNoticeForReason(reason);
+  if (notice) {
+    enqueueFlashToast(notice);
+  }
+  window.location.replace('/');
 }
 
 if (typeof window !== 'undefined') {
   setUnauthorizedHandler(() => {
-    resetClientSessionCache();
-    const pathname = window.location?.pathname || '';
-    if (PUBLIC_AUTH_PATHS.has(pathname) || redirectingToLogin) {
-      return;
-    }
-    redirectingToLogin = true;
-    window.location.assign('/login');
+    redirectToLandingWithNotice('expired');
   });
 }
 
@@ -64,7 +115,8 @@ async function fetchSessionOnce(forceRefresh = false) {
       if (isBrowser) {
         cachedSessionData = data;
         if (data) {
-          redirectingToLogin = false;
+          lastVerifiedAt = Date.now();
+          redirectingToHome = false;
         }
       }
       return data;
@@ -112,7 +164,11 @@ export async function switchClientSessionPortal(portalKey) {
     cachedSessionData = nextSession;
     cachedSessionPromise = null;
     if (nextSession) {
-      redirectingToLogin = false;
+      lastVerifiedAt = Date.now();
+      redirectingToHome = false;
+    } else {
+      lastVerifiedAt = 0;
+      seedEpoch += 1;
     }
   }
   return nextSession;
@@ -127,33 +183,42 @@ export async function switchClientSessionPortal(portalKey) {
  * @param {{ redirectOnUnauthenticated?: boolean, portalKey?: string | null }} [options]
  */
 export function useSession(options = {}) {
-  const { redirectOnUnauthenticated = false, portalKey = null } = options;
-  const router = useRouter();
-  const initialCache = typeof window !== 'undefined' ? cachedSessionData : null;
+  const { redirectOnUnauthenticated = true } = options;
+  const seededSession = useSessionSeed();
+  const isBrowser = typeof window !== 'undefined';
+  const [initialSeedEpoch] = useState(() => (isBrowser ? seedEpoch : 0));
+  const hasValidSeed = Boolean(
+    seededSession && (!isBrowser || (!redirectingToHome && seedEpoch === initialSeedEpoch))
+  );
+  const initialCache = isBrowser
+    ? cachedSessionData ?? (hasValidSeed ? seededSession : null)
+    : seededSession ?? null;
   const [sessionData, setSessionData] = useState(initialCache);
   const [loading, setLoading] = useState(!initialCache);
   const [switchingPortal, setSwitchingPortal] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const loginRedirectPath = buildLoginRedirectPath(portalKey);
-
   const applySessionResult = useCallback(
     (data) => {
       if (!data) {
         setSessionData(null);
+        const pathname = typeof window !== 'undefined' ? window.location?.pathname || '' : '';
+        if (redirectOnUnauthenticated && shouldRedirectOnAuthFailure(pathname)) {
+          setErrorMsg('');
+          setLoading(true);
+          redirectToLandingWithNotice('expired');
+          return;
+        }
         setErrorMsg('Your session has expired or you are not signed in.');
         setLoading(false);
-        if (redirectOnUnauthenticated) {
-          router.replace(loginRedirectPath);
-        }
         return;
       }
-      redirectingToLogin = false;
+      redirectingToHome = false;
       setSessionData(data);
       setErrorMsg('');
       setLoading(false);
     },
-    [loginRedirectPath, redirectOnUnauthenticated, router]
+    [redirectOnUnauthenticated]
   );
 
   const applySessionError = useCallback(
@@ -161,19 +226,34 @@ export function useSession(options = {}) {
       resetClientSessionCache();
       setSessionData(null);
       if (err?.status === 401) {
-        setErrorMsg('Your session has expired or you are not signed in.');
-        if (redirectOnUnauthenticated) {
-          router.replace(loginRedirectPath);
+        const pathname = typeof window !== 'undefined' ? window.location?.pathname || '' : '';
+        if (redirectOnUnauthenticated && shouldRedirectOnAuthFailure(pathname)) {
+          setErrorMsg('');
+          setLoading(true);
+          redirectToLandingWithNotice('expired');
+          return;
         }
+        setErrorMsg('Your session has expired or you are not signed in.');
       } else {
         setErrorMsg(err?.message || 'Unable to verify session. Please try again.');
       }
       setLoading(false);
     },
-    [loginRedirectPath, redirectOnUnauthenticated, router]
+    [redirectOnUnauthenticated]
   );
 
   useEffect(() => {
+    const seedIsActive = Boolean(
+      seededSession && !redirectingToHome && seedEpoch === initialSeedEpoch
+    );
+    if (seedIsActive) {
+      if (!cachedSessionData) {
+        cachedSessionData = seededSession;
+        lastVerifiedAt = Date.now();
+      }
+      return undefined;
+    }
+
     let cancelled = false;
     fetchSessionOnce(false).then(
       (data) => {
@@ -186,7 +266,39 @@ export function useSession(options = {}) {
     return () => {
       cancelled = true;
     };
-  }, [applySessionError, applySessionResult]);
+  }, [applySessionError, applySessionResult, initialSeedEpoch, seededSession]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+    let cancelled = false;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible' || redirectingToHome) return;
+      const pathname = window.location?.pathname || '';
+      if (!redirectOnUnauthenticated || !shouldRedirectOnAuthFailure(pathname)) return;
+      if (Date.now() - lastVerifiedAt <= IDLE_RECHECK_MS) return;
+
+      fetchSessionOnce(true).then(
+        (data) => {
+          if (cancelled) return;
+          if (!data) {
+            redirectToLandingWithNotice('expired');
+          }
+        },
+        (err) => {
+          if (cancelled) return;
+          if (err?.status === 401) {
+            redirectToLandingWithNotice('expired');
+          }
+          // Ignore transient non-401 network/5xx errors on idle recheck.
+        }
+      );
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [redirectOnUnauthenticated]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return undefined;
@@ -196,11 +308,15 @@ export function useSession(options = {}) {
       channel.onmessage = (event) => {
         if (event?.data?.type === 'logout') {
           const hadActiveSession = Boolean(cachedSessionData);
-          resetClientSessionCache();
-          setSessionData(null);
-          if (redirectOnUnauthenticated || hadActiveSession) {
-            setErrorMsg('You were signed out in another tab.');
-            router.replace(loginRedirectPath);
+          const pathname = window.location?.pathname || '';
+          if ((redirectOnUnauthenticated || hadActiveSession) && shouldRedirectOnAuthFailure(pathname)) {
+            setSessionData(null);
+            setErrorMsg('');
+            setLoading(true);
+            redirectToLandingWithNotice('other_tab');
+          } else {
+            resetClientSessionCache();
+            setSessionData(null);
           }
         }
       };
@@ -210,7 +326,7 @@ export function useSession(options = {}) {
     return () => {
       channel.close();
     };
-  }, [loginRedirectPath, redirectOnUnauthenticated, router]);
+  }, [redirectOnUnauthenticated]);
 
   const handleRetry = useCallback(() => {
     setLoading(true);
@@ -222,14 +338,18 @@ export function useSession(options = {}) {
     try {
       await apiFetch('/api/v1/auth/logout', { method: 'POST' });
     } catch {
-      // Proceed with local cleanup and login redirect even if session was already expired.
+      // Proceed with local cleanup and home redirect even if session was already expired.
     } finally {
       resetClientSessionCache();
+      lastVerifiedAt = 0;
       broadcastLogout();
       setSessionData(null);
-      router.replace(loginRedirectPath);
+      redirectingToHome = true;
+      if (typeof window !== 'undefined') {
+        window.location.replace('/');
+      }
     }
-  }, [loginRedirectPath, router]);
+  }, []);
 
   const switchPortal = useCallback(async (nextPortalKey) => {
     setSwitchingPortal(true);

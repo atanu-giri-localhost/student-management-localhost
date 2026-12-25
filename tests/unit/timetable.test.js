@@ -1,4 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { WeeklyMatrix } from '@/components/timetable/weekly-matrix';
 import {
   assertCanManageTimetable,
   assertCanReadClassTimetable,
@@ -794,5 +799,57 @@ describe('Timetable Conflict Logic & TimetableServiceError', () => {
       code: 'VALIDATION_ERROR',
       status: 400,
     });
+  });
+});
+
+describe('WeeklyMatrix & Admin Timetable UI', () => {
+  it('always renders Mon through Sun and P1 through P10 even with zero slots, expanding for P11+', () => {
+    const emptyHtml = renderToStaticMarkup(React.createElement(WeeklyMatrix, { slots: [] }));
+    for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+      expect(emptyHtml).toContain(`>${day}<`);
+    }
+    for (let p = 1; p <= 10; p += 1) {
+      expect(emptyHtml).toContain(`>P${p}<`);
+    }
+    expect(emptyHtml).not.toContain('>P11<');
+
+    const p11Html = renderToStaticMarkup(
+      React.createElement(WeeklyMatrix, {
+        slots: [
+          {
+            id: 'slot-p11',
+            dayOfWeek: 7,
+            periodNumber: 11,
+            startTime: '16:30',
+            endTime: '17:15',
+            subjectId: 'sub-1',
+            subjectName: 'Physics',
+            classId: 'cls-1',
+          },
+        ],
+      })
+    );
+    expect(p11Html).toContain('>P11<');
+    expect(p11Html).toContain('Physics');
+  });
+
+  it('removes top-right + Add Slot button and makes Day, Period, Time, and Room editable in TimetableSlotDialog', () => {
+    const adminPageSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/app/admin/timetable/page.jsx'),
+      'utf8'
+    );
+    const studentPageSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/app/student/timetable/page.jsx'),
+      'utf8'
+    );
+
+    expect(adminPageSrc).not.toContain('+ Add Slot');
+    expect(adminPageSrc).toContain('setDayOfWeek');
+    expect(adminPageSrc).toContain('setPeriodNumber');
+    expect(adminPageSrc).toContain('setStartTime');
+    expect(adminPageSrc).toContain('setEndTime');
+    expect(adminPageSrc).toContain('setRoomId');
+    expect(adminPageSrc).toContain('defaultTimesForPeriod');
+    expect(studentPageSrc).toContain('grid-cols-7');
   });
 });
